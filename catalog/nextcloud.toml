@@ -1,0 +1,48 @@
+id = "nextcloud"
+name = "Nextcloud"
+category = "files"
+website = "https://nextcloud.com"
+icon = "nextcloud"
+keywords = ["cloud", "fichiers", "files", "agenda", "contacts", "drive"]
+description = { fr = "Cloud personnel : fichiers, agenda, contacts", en = "Personal cloud: files, calendar, contacts" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+
+[health]
+kind = "http"
+path = "/status.php"
+expect = "status:200"
+maintenance = "maintenance"
+
+[api]
+kind = "rest"
+base = "/ocs/v2.php/apps/serverinfo/api/v1/info"
+docs = "https://github.com/nextcloud/serverinfo"
+auth = "header"
+header = "NC-Token"
+extra_headers = { "OCS-APIRequest" = "true" }
+key_help = { fr = "Horizon génère un jeton ; enregistrez-le dans Nextcloud avec la commande affichée (par exemple : docker exec -u www-data nextcloud php occ config:app:set serverinfo token --value \"<jeton>\").", en = "Horizon generates a token; register it in Nextcloud with the command shown (for example: docker exec -u www-data nextcloud php occ config:app:set serverinfo token --value \"<token>\")." }
+least_privilege = { fr = "Ce jeton ne donne accès qu'aux statistiques du serveur.", en = "This token only grants access to server statistics." }
+generated_token = true
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton de supervision", en = "Monitoring token" }
+secret = true
+
+[[widgets]]
+id = "active_users"
+name = { fr = "Utilisateurs actifs", en = "Active users" }
+
+[[widgets]]
+id = "storage"
+name = { fr = "Stockage", en = "Storage" }
+
+[[widgets]]
+id = "system"
+name = { fr = "Système", en = "System" }

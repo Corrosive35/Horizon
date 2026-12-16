@@ -1,17 +1,19 @@
 use std::borrow::Cow;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{FromRequest, FromRequestParts, Request, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Json, Router, middleware};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 use crate::auth;
 use crate::db::{DbError, now_ms};
+use crate::{dashboard, icons};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const USERNAME_MAX_CHARS: usize = 64;
@@ -24,7 +26,19 @@ pub fn router() -> Router<AppState> {
         .route("/setup", post(setup))
         .route("/login", post(login))
         .route("/logout", post(logout))
+        .merge(dashboard::router())
+        .merge(icons::router())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found", "Ressource introuvable.") })
+        .layer(middleware::map_response(no_store_by_default))
+}
+
+async fn no_store_by_default(mut response: Response) -> Response {
+    if !response.headers().contains_key(header::CACHE_CONTROL) {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
 }
 
 #[derive(Debug)]
@@ -43,11 +57,11 @@ impl ApiError {
         }
     }
 
-    fn invalid(code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
+    pub(crate) fn invalid(code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, code, message)
     }
 
-    fn internal(detail: impl std::fmt::Display) -> Self {
+    pub(crate) fn internal(detail: impl std::fmt::Display) -> Self {
         tracing::error!("{detail}");
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -98,6 +112,45 @@ where
             .await
             .map(|Json(v)| Self(v))
             .map_err(ApiError::from)
+    }
+}
+
+/// Utilisateur connecté, sinon 401.
+pub struct CurrentUser(pub UserView);
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let unauthenticated = || ApiError::new(StatusCode::UNAUTHORIZED, "unauthenticated", "Connectez-vous.");
+        let hash = auth::session_cookie_from(&parts.headers)
+            .and_then(auth::hash_token)
+            .ok_or_else(unauthenticated)?;
+        state
+            .db
+            .call(move |conn| user_for_session(conn, &hash))
+            .await?
+            .map(Self)
+            .ok_or_else(unauthenticated)
+    }
+}
+
+/// Administrateur connecté, sinon 401 ou 403.
+pub struct AdminUser(pub UserView);
+
+impl FromRequestParts<AppState> for AdminUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let CurrentUser(user) = CurrentUser::from_request_parts(parts, state).await?;
+        if !user.is_admin {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "Réservé aux administrateurs.",
+            ));
+        }
+        Ok(Self(user))
     }
 }
 

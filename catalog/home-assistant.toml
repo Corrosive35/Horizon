@@ -1,0 +1,41 @@
+id = "home-assistant"
+name = "Home Assistant"
+category = "home"
+website = "https://www.home-assistant.io"
+icon = "home-assistant"
+keywords = ["domotique", "home automation", "maison", "capteurs", "sensors"]
+description = { fr = "Domotique", en = "Home automation" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 8123
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://developers.home-assistant.io/docs/api/rest/"
+auth = "bearer"
+key_help = { fr = "Dans Home Assistant : votre profil (en bas à gauche) › onglet Sécurité › Jetons d'accès longue durée › Créer un jeton.", en = "In Home Assistant: your profile (bottom left) › Security tab › Long-lived access tokens › Create token." }
+least_privilege = { fr = "Créez le jeton avec un utilisateur dédié non administrateur.", en = "Create the token with a dedicated non-administrator user." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'accès longue durée", en = "Long-lived access token" }
+secret = true
+
+[[widgets]]
+id = "entities"
+name = { fr = "Entités choisies", en = "Selected entities" }
+
+[[actions]]
+id = "call_service"
+name = { fr = "Appeler un service (lumière, scène, interrupteur)", en = "Call a service (light, scene, switch)" }
+risk = "medium"

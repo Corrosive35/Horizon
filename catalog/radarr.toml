@@ -1,0 +1,54 @@
+id = "radarr"
+name = "Radarr"
+category = "media"
+website = "https://radarr.video"
+icon = "radarr"
+keywords = ["films", "movies", "arr"]
+description = { fr = "Gestion automatique des films", en = "Automatic movie management" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 7878
+path = "/"
+
+[health]
+kind = "http"
+path = "/ping"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v3"
+docs = "https://radarr.video"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Dans Radarr : Settings › General › Security › API Key.", en = "In Radarr: Settings › General › Security › API Key." }
+least_privilege = { fr = "Radarr n'a qu'une clé, aux droits complets : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Radarr has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "queue"
+name = { fr = "File de téléchargement", en = "Download queue" }
+
+[[widgets]]
+id = "calendar"
+name = { fr = "Sorties à venir", en = "Upcoming releases" }
+
+[[widgets]]
+id = "missing"
+name = { fr = "Films manquants", en = "Missing movies" }
+
+[[widgets]]
+id = "health"
+name = { fr = "Alertes", en = "Health alerts" }
+
+[[actions]]
+id = "search_missing"
+name = { fr = "Rechercher les films manquants", en = "Search missing movies" }
+risk = "low"

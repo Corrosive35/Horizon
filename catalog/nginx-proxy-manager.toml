@@ -1,0 +1,53 @@
+id = "nginx-proxy-manager"
+name = "Nginx Proxy Manager"
+category = "network"
+website = "https://nginxproxymanager.com"
+icon = "nginx-proxy-manager"
+keywords = ["proxy", "reverse proxy", "certificats", "certificates", "ssl", "npm"]
+description = { fr = "Reverse proxy avec certificats Let's Encrypt", en = "Reverse proxy with Let's Encrypt certificates" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 81
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/NginxProxyManager/nginx-proxy-manager"
+auth = "session"
+key_help = { fr = "Dans Nginx Proxy Manager : Users › Add User, puis Permissions : « View Only » pour les hôtes proxy et les certificats. Saisissez l'e-mail et le mot de passe de cet utilisateur.", en = "In Nginx Proxy Manager: Users › Add User, then Permissions: \"View Only\" for proxy hosts and certificates. Enter that user's email and password." }
+least_privilege = { fr = "Utilisateur dédié en « View Only ».", en = "Dedicated \"View Only\" user." }
+
+[api.session]
+login = "POST /api/tokens"
+body = '{"identity": "{email}", "secret": "{password}"}'
+token = "token"
+header = "Authorization"
+prefix = "Bearer "
+refresh = "GET /api/tokens"
+
+[[api.fields]]
+id = "email"
+label = { fr = "E-mail", en = "Email" }
+secret = false
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+
+[[widgets]]
+id = "proxy_hosts"
+name = { fr = "Hôtes proxy", en = "Proxy hosts" }
+
+[[widgets]]
+id = "certificates"
+name = { fr = "Certificats à renouveler", en = "Certificates to renew" }

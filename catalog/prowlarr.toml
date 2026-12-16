@@ -1,0 +1,41 @@
+id = "prowlarr"
+name = "Prowlarr"
+category = "media"
+website = "https://prowlarr.com"
+icon = "prowlarr"
+keywords = ["indexeurs", "indexers", "arr", "torrent", "usenet"]
+description = { fr = "Gestion des indexeurs", en = "Indexer manager" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 9696
+path = "/"
+
+[health]
+kind = "http"
+path = "/ping"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://prowlarr.com"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Dans Prowlarr : Settings › General › Security › API Key.", en = "In Prowlarr: Settings › General › Security › API Key." }
+least_privilege = { fr = "Prowlarr n'a qu'une clé, aux droits complets : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Prowlarr has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "indexers"
+name = { fr = "Indexeurs", en = "Indexers" }
+
+[[widgets]]
+id = "health"
+name = { fr = "Alertes", en = "Health alerts" }

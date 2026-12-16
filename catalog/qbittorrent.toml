@@ -1,0 +1,54 @@
+id = "qbittorrent"
+name = "qBittorrent"
+category = "downloads"
+website = "https://www.qbittorrent.org"
+icon = "qbittorrent"
+keywords = ["torrent", "téléchargement", "download", "bittorrent"]
+description = { fr = "Client BitTorrent", en = "BitTorrent client" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v2"
+docs = "https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-(qBittorrent-5.0)"
+auth = "bearer"
+min_version = "5.2"
+key_help = { fr = "qBittorrent 5.2 et plus : Options › Web UI › clé d'API. Versions plus anciennes : saisissez l'identifiant et le mot de passe du Web UI.", en = "qBittorrent 5.2 and later: Options › Web UI › API key. Older versions: enter the Web UI username and password." }
+least_privilege = { fr = "qBittorrent n'a pas de droits en lecture seule. Attention : plusieurs échecs de connexion font bannir l'adresse d'Horizon.", en = "qBittorrent has no read-only rights. Beware: repeated login failures get Horizon's address banned." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API (5.2 et plus)", en = "API key (5.2 and later)" }
+secret = true
+
+[api.legacy]
+before = "5.2"
+auth = "session"
+login = "POST /api/v2/auth/login"
+form = "username={username}&password={password}"
+cookie = "SID"
+requires_referer = true
+
+[[widgets]]
+id = "transfer"
+name = { fr = "Débits", en = "Transfer speeds" }
+
+[[widgets]]
+id = "downloading"
+name = { fr = "Téléchargements en cours", en = "Active downloads" }
+
+[[actions]]
+id = "alt_speed"
+name = { fr = "Basculer les limites de vitesse alternatives", en = "Toggle alternative speed limits" }
+risk = "low"

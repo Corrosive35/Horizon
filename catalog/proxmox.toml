@@ -1,0 +1,56 @@
+id = "proxmox"
+name = "Proxmox VE"
+category = "server"
+website = "https://www.proxmox.com/proxmox-virtual-environment"
+icon = "proxmox"
+keywords = ["virtualisation", "virtualization", "vm", "lxc", "hyperviseur", "hypervisor"]
+description = { fr = "Plateforme de virtualisation (VM et conteneurs LXC)", en = "Virtualization platform (VMs and LXC containers)" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "https"
+port = 8006
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api2/json"
+docs = "https://pve.proxmox.com/wiki/Proxmox_VE_API"
+auth = "authorization"
+format = "PVEAPIToken={token_id}={token_secret}"
+key_help = { fr = "1. Datacenter › Permissions › API Tokens › Add : nommez le jeton « horizon », laissez « Privilege Separation » coché, copiez le secret. 2. Datacenter › Permissions › Add › API Token Permission : chemin /, ce jeton, rôle PVEAuditor, « Propagate » coché.", en = "1. Datacenter › Permissions › API Tokens › Add: name the token \"horizon\", keep \"Privilege Separation\" checked, copy the secret. 2. Datacenter › Permissions › Add › API Token Permission: path /, this token, role PVEAuditor, \"Propagate\" checked." }
+least_privilege = { fr = "Rôle PVEAuditor (lecture seule).", en = "PVEAuditor role (read-only)." }
+
+[[api.fields]]
+id = "token_id"
+label = { fr = "Identifiant du jeton (ex. root@pam!horizon)", en = "Token ID (e.g. root@pam!horizon)" }
+secret = false
+
+[[api.fields]]
+id = "token_secret"
+label = { fr = "Secret du jeton", en = "Token secret" }
+secret = true
+
+[[widgets]]
+id = "overview"
+name = { fr = "Vue d'ensemble (nœuds, VM, conteneurs)", en = "Overview (nodes, VMs, containers)" }
+
+[[widgets]]
+id = "node"
+name = { fr = "Ressources d'un nœud", en = "Node resources" }
+
+[[widgets]]
+id = "storage"
+name = { fr = "Stockage", en = "Storage" }
+
+[[actions]]
+id = "guest_power"
+name = { fr = "Démarrer, arrêter ou redémarrer une VM ou un conteneur", en = "Start, stop or reboot a VM or container" }
+risk = "medium"

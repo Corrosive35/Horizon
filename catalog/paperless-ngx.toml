@@ -1,0 +1,41 @@
+id = "paperless-ngx"
+name = "Paperless-ngx"
+category = "files"
+website = "https://docs.paperless-ngx.com"
+icon = "paperless-ngx"
+keywords = ["documents", "papiers", "paperwork", "ocr", "archives", "factures"]
+description = { fr = "Gestion et archivage de documents", en = "Document management and archiving" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.paperless-ngx.com/api"
+auth = "authorization"
+format = "Token {api_key}"
+key_help = { fr = "Dans Paperless-ngx : menu utilisateur › Mon profil › jeton d'API › bouton flèche circulaire.", en = "In Paperless-ngx: user menu › My Profile › API token › circular arrow button." }
+least_privilege = { fr = "Créez un utilisateur dédié qui n'a que la permission « voir » sur les documents.", en = "Create a dedicated user with only the \"view\" permission on documents." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "statistics"
+name = { fr = "Documents", en = "Documents" }
+
+[[widgets]]
+id = "failed_tasks"
+name = { fr = "Échecs de traitement", en = "Processing failures" }

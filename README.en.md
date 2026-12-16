@@ -43,6 +43,18 @@ docker run -d --name horizon -p 7480:7480 -v horizon-data:/data --restart unless
 
 Install the `unraid/horizon.xml` template (Community Applications), then open the WebUI.
 
+## Usage
+
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (Jellyfin, Unraid, mailcow…): name, icon
+  and usual address are already filled in. For any other site, paste its address: Horizon fetches its name and
+  icon.
+- **Organise**: sections and boards (tabs); drag tiles, or use the arrow keys on their handle.
+- **Find**: press `/` (or Ctrl+K) to search all tiles.
+- **Customise**: account menu › Appearance (background, color, tile size, clock).
+
+Catalog icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0). Logos remain
+trademarks of their owners and are only used to identify the apps.
+
 ## Behind a reverse proxy
 
 Horizon works on a subdomain (`horizon.example.com`) with no configuration. For a sub-path (`example.com/horizon`),

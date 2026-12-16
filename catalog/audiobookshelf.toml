@@ -1,0 +1,40 @@
+id = "audiobookshelf"
+name = "Audiobookshelf"
+category = "media"
+website = "https://www.audiobookshelf.org"
+icon = "audiobookshelf"
+keywords = ["livres audio", "audiobooks", "podcasts"]
+description = { fr = "Serveur de livres audio et de podcasts", en = "Audiobook and podcast server" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 13378
+path = "/"
+
+[health]
+kind = "http"
+path = "/healthcheck"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://api.audiobookshelf.org"
+auth = "bearer"
+key_help = { fr = "Dans Audiobookshelf (compte administrateur) : Settings › API Keys › créer une clé et choisir l'utilisateur au nom duquel elle agit.", en = "In Audiobookshelf (administrator account): Settings › API Keys › create a key and pick the user it acts as." }
+least_privilege = { fr = "Faites agir la clé au nom d'un utilisateur sans droits d'administration.", en = "Make the key act as a user without administrator rights." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "libraries"
+name = { fr = "Bibliothèques", en = "Libraries" }
+
+[[widgets]]
+id = "in_progress"
+name = { fr = "En cours d'écoute", en = "In progress" }

@@ -1,0 +1,47 @@
+id = "portainer"
+name = "Portainer"
+category = "server"
+website = "https://www.portainer.io"
+icon = "portainer"
+keywords = ["docker", "conteneurs", "containers", "stacks"]
+description = { fr = "Gestion de conteneurs Docker", en = "Docker container management" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "https"
+port = 9443
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/api/system/status"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.portainer.io/api/access"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans Portainer : menu utilisateur › My account › Access tokens › Add access token.", en = "In Portainer: user menu › My account › Access tokens › Add access token." }
+least_privilege = { fr = "Créez un utilisateur standard dédié, limité aux environnements à afficher.", en = "Create a dedicated standard user limited to the environments to display." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'accès", en = "Access token" }
+secret = true
+
+[[widgets]]
+id = "environments"
+name = { fr = "Environnements", en = "Environments" }
+
+[[widgets]]
+id = "containers"
+name = { fr = "Conteneurs", en = "Containers" }
+
+[[actions]]
+id = "container_power"
+name = { fr = "Démarrer, arrêter ou redémarrer un conteneur", en = "Start, stop or restart a container" }
+risk = "medium"

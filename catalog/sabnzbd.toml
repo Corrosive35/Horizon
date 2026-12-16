@@ -1,0 +1,46 @@
+id = "sabnzbd"
+name = "SABnzbd"
+category = "downloads"
+website = "https://sabnzbd.org"
+icon = "sabnzbd"
+keywords = ["usenet", "nzb", "téléchargement", "download"]
+description = { fr = "Client Usenet", en = "Usenet client" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/sabnzbd/"
+
+[health]
+kind = "http"
+path = "/sabnzbd/api?mode=version&output=json"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/sabnzbd/api"
+docs = "https://sabnzbd.org/wiki/configuration/4.5/api"
+auth = "query"
+param = "apikey"
+key_help = { fr = "Dans SABnzbd : Config › General › Security › API Key (pas la « NZB Key »).", en = "In SABnzbd: Config › General › Security › API Key (not the \"NZB Key\")." }
+least_privilege = { fr = "La clé d'API donne tous les droits : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "The API key grants full access: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "queue"
+name = { fr = "File de téléchargement", en = "Download queue" }
+
+[[widgets]]
+id = "history"
+name = { fr = "Derniers téléchargements", en = "Recent downloads" }
+
+[[actions]]
+id = "pause_resume"
+name = { fr = "Mettre en pause ou reprendre", en = "Pause or resume" }
+risk = "low"

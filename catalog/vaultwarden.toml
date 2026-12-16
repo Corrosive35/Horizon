@@ -1,0 +1,20 @@
+id = "vaultwarden"
+name = "Vaultwarden"
+category = "security"
+website = "https://github.com/dani-garcia/vaultwarden"
+icon = "vaultwarden"
+keywords = ["mots de passe", "passwords", "bitwarden", "coffre", "vault"]
+description = { fr = "Gestionnaire de mots de passe compatible Bitwarden", en = "Bitwarden-compatible password manager" }
+studied = "2026-12-16"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+hint = { fr = "Le coffre web exige HTTPS : utilisez son nom de domaine.", en = "The web vault requires HTTPS: use its domain name." }
+
+[health]
+kind = "http"
+path = "alive"
+expect = "status:200"

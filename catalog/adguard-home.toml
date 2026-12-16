@@ -1,0 +1,48 @@
+id = "adguard-home"
+name = "AdGuard Home"
+category = "network"
+website = "https://adguard.com/adguard-home/overview.html"
+icon = "adguard-home"
+keywords = ["dns", "publicité", "ads", "bloqueur", "blocker"]
+description = { fr = "Bloqueur de publicités et de pistage au niveau DNS", en = "Network-wide DNS ad and tracker blocker" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/control"
+docs = "https://github.com/AdguardTeam/AdGuardHome/tree/master/openapi"
+auth = "basic"
+key_help = { fr = "Saisissez l'identifiant et le mot de passe d'AdGuard Home. AdGuard Home n'a pas de clé d'API.", en = "Enter your AdGuard Home username and password. AdGuard Home has no API keys." }
+least_privilege = { fr = "AdGuard Home n'a pas de rôle en lecture seule : ces identifiants sont ceux d'un administrateur, Horizon les chiffre et ne les renvoie jamais au navigateur.", en = "AdGuard Home has no read-only role: these are administrator credentials; Horizon encrypts them and never sends them back to the browser." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Identifiant", en = "Username" }
+secret = false
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "summary"
+name = { fr = "Requêtes et blocages", en = "Queries and blocks" }
+
+[[actions]]
+id = "pause_protection"
+name = { fr = "Suspendre la protection quelques minutes", en = "Pause protection for a few minutes" }
+risk = "low"

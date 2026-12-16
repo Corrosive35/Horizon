@@ -43,6 +43,19 @@ docker run -d --name horizon -p 7480:7480 -v horizon-data:/data --restart unless
 
 Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez la WebUI.
 
+## Utilisation
+
+- **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
+  (Jellyfin, Unraid, mailcow…) : nom, icône et adresse habituelle sont déjà remplis. Pour n'importe quel autre
+  site, collez son adresse : Horizon récupère son nom et son icône.
+- **Organiser** : sections et tableaux (onglets) ; glissez les tuiles, ou utilisez les flèches du clavier sur leur
+  poignée.
+- **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
+- **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge).
+
+Les icônes du catalogue viennent de [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0).
+Les logos restent des marques de leurs propriétaires et servent uniquement à identifier les applications.
+
 ## Derrière un reverse proxy
 
 Horizon fonctionne en sous-domaine (`horizon.exemple.fr`) sans aucun réglage. Pour un sous-chemin

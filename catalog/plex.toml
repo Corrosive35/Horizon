@@ -1,0 +1,46 @@
+id = "plex"
+name = "Plex"
+category = "media"
+website = "https://www.plex.tv"
+icon = "plex"
+keywords = ["films", "movies", "séries", "tv", "streaming", "musique", "music"]
+description = { fr = "Serveur multimédia", en = "Media server" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 32400
+path = "/web"
+
+[health]
+kind = "http"
+path = "/identity"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/"
+docs = "https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/"
+auth = "header"
+header = "X-Plex-Token"
+accept = "application/json"
+key_help = { fr = "Dans Plex Web, ouvrez un film › ⋯ › Obtenir des infos › Afficher le XML. Dans l'adresse qui s'ouvre, copiez la valeur après « X-Plex-Token= ».", en = "In Plex Web, open a movie › ⋯ › Get Info › View XML. In the address that opens, copy the value after \"X-Plex-Token=\"." }
+least_privilege = { fr = "Utilisez le jeton du compte propriétaire du serveur. Plex n'a pas de jeton en lecture seule.", en = "Use the server owner's token. Plex has no read-only token." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton Plex (X-Plex-Token)", en = "Plex token (X-Plex-Token)" }
+secret = true
+
+[[widgets]]
+id = "now_playing"
+name = { fr = "Lectures en cours", en = "Now playing" }
+
+[[widgets]]
+id = "libraries"
+name = { fr = "Bibliothèques", en = "Libraries" }
+
+[[widgets]]
+id = "latest"
+name = { fr = "Derniers ajouts", en = "Recently added" }

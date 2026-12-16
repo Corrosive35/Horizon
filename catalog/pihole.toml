@@ -1,0 +1,53 @@
+id = "pihole"
+name = "Pi-hole"
+category = "network"
+website = "https://pi-hole.net"
+icon = "pi-hole"
+keywords = ["dns", "publicité", "ads", "bloqueur", "blocker"]
+description = { fr = "Bloqueur de publicités au niveau DNS", en = "Network-wide DNS ad blocker" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/admin/"
+
+[health]
+kind = "http"
+path = "/admin/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.pi-hole.net/api/auth/"
+auth = "session"
+min_version = "6.0"
+key_help = { fr = "Dans Pi-hole : Settings › Web interface / API › Configure app password (mode expert). Collez le mot de passe d'application ci-dessous.", en = "In Pi-hole: Settings › Web interface / API › Configure app password (expert mode). Paste the app password below." }
+least_privilege = { fr = "Pi-hole n'a pas de droits fins : utilisez un mot de passe d'application, révocable à tout moment.", en = "Pi-hole has no fine-grained rights: use an app password, which can be revoked at any time." }
+
+[api.session]
+login = "POST /api/auth"
+body = '{"password": "{app_password}"}'
+token = "session.sid"
+header = "X-FTL-SID"
+logout = "DELETE /api/auth"
+
+[[api.fields]]
+id = "app_password"
+label = { fr = "Mot de passe d'application", en = "App password" }
+secret = true
+
+[[widgets]]
+id = "summary"
+name = { fr = "Requêtes et blocages", en = "Queries and blocks" }
+
+[[widgets]]
+id = "top_blocked"
+name = { fr = "Domaines les plus bloqués", en = "Top blocked domains" }
+
+[[actions]]
+id = "pause_blocking"
+name = { fr = "Suspendre le blocage quelques minutes", en = "Pause blocking for a few minutes" }
+risk = "low"

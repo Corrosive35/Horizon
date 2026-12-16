@@ -1,0 +1,41 @@
+id = "immich"
+name = "Immich"
+category = "files"
+website = "https://immich.app"
+icon = "immich"
+keywords = ["photos", "vidéos", "videos", "galerie", "gallery", "sauvegarde"]
+description = { fr = "Photos et vidéos auto-hébergées", en = "Self-hosted photos and videos" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 2283
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/server/ping"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://immich.app/docs/api/get-api-key"
+auth = "header"
+header = "x-api-key"
+key_help = { fr = "Dans Immich, avec un compte administrateur : Paramètres du compte › API Keys › New API Key. Cochez seulement les permissions de lecture du serveur (statistiques, stockage).", en = "In Immich, with an administrator account: Account Settings › API Keys › New API Key. Only tick the server read permissions (statistics, storage)." }
+least_privilege = { fr = "Clé limitée aux permissions de lecture du serveur.", en = "Key limited to server read permissions." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "statistics"
+name = { fr = "Médiathèque", en = "Library" }
+
+[[widgets]]
+id = "storage"
+name = { fr = "Stockage", en = "Storage" }

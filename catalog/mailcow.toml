@@ -1,0 +1,49 @@
+id = "mailcow"
+name = "mailcow"
+category = "mail"
+website = "https://mailcow.email"
+icon = "mailcow"
+keywords = ["mail", "e-mail", "courriel", "messagerie", "smtp", "imap"]
+description = { fr = "Serveur de messagerie complet", en = "Complete mail server suite" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://github.com/mailcow/mailcow-dockerized/blob/master/data/web/api/openapi.yaml"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans mailcow : System › Configuration › Access › Edit administrator details › API. Activez la clé en LECTURE SEULE, ajoutez l'adresse IP d'Horizon aux IP autorisées, enregistrez puis copiez la clé.", en = "In mailcow: System › Configuration › Access › Edit administrator details › API. Enable the READ-ONLY key, add Horizon's IP address to the allowed IPs, save, then copy the key." }
+least_privilege = { fr = "Utilisez uniquement la clé en lecture seule.", en = "Only use the read-only key." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API (lecture seule)", en = "API key (read-only)" }
+secret = true
+
+[[widgets]]
+id = "containers"
+name = { fr = "État des services", en = "Services status" }
+
+[[widgets]]
+id = "queue"
+name = { fr = "File d'attente", en = "Mail queue" }
+
+[[widgets]]
+id = "quarantine"
+name = { fr = "Quarantaine", en = "Quarantine" }
+
+[[widgets]]
+id = "mailboxes"
+name = { fr = "Boîtes et quotas", en = "Mailboxes and quotas" }

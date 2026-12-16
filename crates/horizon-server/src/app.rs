@@ -8,24 +8,34 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Router, middleware};
 use tower::ServiceExt;
 
+use crate::catalog::Catalog;
 use crate::config::Config;
 use crate::db::Db;
-use crate::{api, web};
+use crate::{api, icons, web};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
     pub db: Db,
     pub index_html: Option<Arc<str>>,
+    pub catalog: Arc<Catalog>,
+    pub http: Option<reqwest::Client>,
 }
 
 impl AppState {
     pub fn new(config: Config, db: Db) -> Self {
         let index_html = web::render_index(&config.base_path).map(Arc::from);
+        // Le catalogue est compilé dans le binaire et vérifié par les tests : une erreur ici est un bug de build.
+        let catalog = Catalog::load().expect("catalogue embarqué invalide");
+        let http = icons::http_client()
+            .inspect_err(|e| tracing::warn!("Client HTTP indisponible, pas de récupération de favicon : {e}"))
+            .ok();
         Self {
             config: Arc::new(config),
             db,
             index_html,
+            catalog: Arc::new(catalog),
+            http,
         }
     }
 }

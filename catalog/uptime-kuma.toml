@@ -1,0 +1,41 @@
+id = "uptime-kuma"
+name = "Uptime Kuma"
+category = "monitoring"
+website = "https://uptime.kuma.pet"
+icon = "uptime-kuma"
+keywords = ["supervision", "monitoring", "uptime", "disponibilité", "status"]
+description = { fr = "Supervision de la disponibilité des services", en = "Service uptime monitoring" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 3001
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "prometheus"
+base = "/metrics"
+docs = "https://github.com/louislam/uptime-kuma/wiki/Internal-API"
+auth = "basic"
+key_help = { fr = "Dans Uptime Kuma : Settings › API Keys › Add API Key. Collez la clé ci-dessous.", en = "In Uptime Kuma: Settings › API Keys › Add API Key. Paste the key below." }
+least_privilege = { fr = "La clé ne donne accès qu'aux métriques (lecture).", en = "The key only grants access to metrics (read)." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "monitors"
+name = { fr = "Résumé des sondes", en = "Monitors summary" }
+
+[[widgets]]
+id = "certificates"
+name = { fr = "Certificats bientôt expirés", en = "Expiring certificates" }

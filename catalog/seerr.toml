@@ -1,0 +1,42 @@
+id = "seerr"
+name = "Seerr"
+category = "media"
+website = "https://docs.seerr.dev"
+icon = "seerr"
+keywords = ["jellyseerr", "overseerr", "demandes", "requests", "films", "séries"]
+description = { fr = "Demandes de films et de séries (Jellyseerr, Overseerr)", en = "Movie and TV requests (Jellyseerr, Overseerr)" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 5055
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/v1/status"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://docs.seerr.dev"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Dans Seerr (ou Jellyseerr, Overseerr) : Settings › General › API Key.", en = "In Seerr (or Jellyseerr, Overseerr): Settings › General › API Key." }
+least_privilege = { fr = "Clé unique aux droits d'administration : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Single administrator key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "requests"
+name = { fr = "Demandes", en = "Requests" }
+
+[[actions]]
+id = "approve_request"
+name = { fr = "Approuver ou refuser une demande", en = "Approve or decline a request" }
+risk = "low"

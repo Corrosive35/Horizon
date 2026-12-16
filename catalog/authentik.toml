@@ -1,0 +1,40 @@
+id = "authentik"
+name = "authentik"
+category = "security"
+website = "https://goauthentik.io"
+icon = "authentik"
+keywords = ["sso", "authentification", "authentication", "identité", "identity", "oidc"]
+description = { fr = "Fournisseur d'identité (SSO)", en = "Identity provider (SSO)" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 9000
+path = "/"
+
+[health]
+kind = "http"
+path = "/-/health/live/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v3"
+docs = "https://docs.goauthentik.io/developer-docs/api"
+auth = "bearer"
+key_help = { fr = "Dans authentik : Admin › Directory › Users › Create Service account (nommez-le « horizon ») et copiez le jeton généré.", en = "In authentik: Admin › Directory › Users › Create Service account (name it \"horizon\") and copy the generated token." }
+least_privilege = { fr = "Donnez au compte de service uniquement des permissions de lecture, jamais les droits d'administrateur.", en = "Give the service account read permissions only, never administrator rights." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton", en = "Token" }
+secret = true
+
+[[widgets]]
+id = "version"
+name = { fr = "Version et mises à jour", en = "Version and updates" }
+
+[[widgets]]
+id = "failed_logins"
+name = { fr = "Connexions échouées récentes", en = "Recent failed logins" }

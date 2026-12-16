@@ -22,6 +22,7 @@ RUN xx-apk add --no-cache musl-dev gcc
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates ./crates
+COPY catalog ./catalog
 COPY --from=web /web/dist ./web/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=horizon-target-${TARGETPLATFORM} \
@@ -34,6 +35,7 @@ FROM scratch
 LABEL org.opencontainers.image.title="Horizon" \
       org.opencontainers.image.description="Tableau de bord auto-hébergé : vos apps et raccourcis, simplement."
 COPY --from=build /horizon /usr/local/bin/horizon
+COPY catalog/icons/LICENSE catalog/icons/NOTICE.md /licenses/dashboard-icons/
 # Pas d'instruction VOLUME : un volume anonyme masquerait l'avertissement « /data n'est pas un volume » et serait
 # perdu à la mise à jour. Un volume nommé hérite des droits 99:100 de ce dossier.
 COPY --from=build --chown=99:100 /rootfs/ /

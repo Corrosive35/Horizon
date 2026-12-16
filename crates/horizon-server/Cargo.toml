@@ -14,16 +14,21 @@ argon2 = "0.6"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "tracing"] }
 getrandom = "0.4"
 hex = "0.4.3"
+# Récupération des favicons ; certificats racines embarqués (l'image n'a pas de magasin système).
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rust-embed = { version = "8.14", features = ["mime-guess"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11"
 thiserror = "2.0.21"
+toml = { version = "1.2", default-features = false, features = ["parse", "serde"] }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+webpki-root-certs = "1.0.12"
 
 [lints]
 workspace = true

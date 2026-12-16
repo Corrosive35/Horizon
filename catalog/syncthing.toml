@@ -1,0 +1,46 @@
+id = "syncthing"
+name = "Syncthing"
+category = "files"
+website = "https://syncthing.net"
+icon = "syncthing"
+keywords = ["synchronisation", "sync", "fichiers", "files", "p2p"]
+description = { fr = "Synchronisation de fichiers entre appareils", en = "File synchronization between devices" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 8384
+path = "/"
+
+[health]
+kind = "http"
+path = "/rest/noauth/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/rest"
+docs = "https://docs.syncthing.net/dev/rest.html"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans Syncthing : Actions › Settings › General › API Key.", en = "In Syncthing: Actions › Settings › General › API Key." }
+least_privilege = { fr = "Syncthing n'a qu'une clé, aux pleins pouvoirs : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Syncthing has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "devices"
+name = { fr = "Appareils connectés", en = "Connected devices" }
+
+[[widgets]]
+id = "folders"
+name = { fr = "Dossiers", en = "Folders" }
+
+[[actions]]
+id = "rescan"
+name = { fr = "Relancer l'analyse d'un dossier", en = "Rescan a folder" }
+risk = "low"

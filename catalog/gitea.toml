@@ -1,0 +1,45 @@
+id = "gitea"
+name = "Gitea"
+category = "dev"
+website = "https://about.gitea.com"
+icon = "gitea"
+keywords = ["git", "code", "dépôts", "repositories", "forge"]
+description = { fr = "Forge logicielle (Git)", en = "Software forge (Git)" }
+studied = "2026-12-16"
+level = 3
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/healthz"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://forgejo.org/docs/latest/user/api-usage/"
+auth = "authorization"
+format = "token {api_key}"
+key_help = { fr = "Dans Gitea : Paramètres › Applications › Générer un nouveau jeton, avec les portées en lecture : notification, repository, issue.", en = "In Gitea: Settings › Applications › Generate new token, with read scopes: notification, repository, issue." }
+least_privilege = { fr = "Portées en lecture seule uniquement.", en = "Read-only scopes only." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'accès", en = "Access token" }
+secret = true
+
+[[widgets]]
+id = "notifications"
+name = { fr = "Notifications non lues", en = "Unread notifications" }
+
+[[widgets]]
+id = "pull_requests"
+name = { fr = "Pull requests ouvertes", en = "Open pull requests" }
+
+[[widgets]]
+id = "recent_repos"
+name = { fr = "Dépôts récents", en = "Recent repositories" }

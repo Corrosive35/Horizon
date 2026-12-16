@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/horizon-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = true
+
+# Argon2 non optimisé met plusieurs secondes par hachage : les tests deviendraient inutilisables.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

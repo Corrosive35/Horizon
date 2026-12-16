@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Horizon</Name>
+  <Repository>ghcr.io/corrosive35/horizon:latest</Repository>
+  <Registry>https://github.com/Corrosive35/Horizon/pkgs/container/horizon</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Corrosive35/Horizon/issues</Support>
+  <Project>https://github.com/Corrosive35/Horizon</Project>
+  <Overview>Horizon : tableau de bord auto-hébergé pour ranger vos applications et vos raccourcis, et les partager avec d'autres utilisateurs.&#xD;
+&#xD;
+Premier démarrage : ouvrez l'interface web (WebUI) et créez le compte administrateur. Tout le reste se règle depuis l'interface.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:7480]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Corrosive35/Horizon/main/unraid/horizon.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Corrosive35/Horizon/main/unraid/horizon.png</Icon>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Port de l'interface" Target="7480" Default="7480" Mode="tcp" Description="Port de l'interface web." Type="Port" Display="always" Required="true" Mask="false">7480</Config>
+  <Config Name="Données" Target="/data" Default="/mnt/cache/appdata/horizon" Mode="rw" Description="Dossier de la base SQLite et des réglages : sur le cache (ou un autre pool), avec un chemin /mnt/cache/… ou /mnt/&lt;pool&gt;/…, jamais /mnt/user/… (SQLite y est peu fiable)." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/horizon</Config>
+  <Config Name="Sous-chemin" Target="HORIZON_BASE_PATH" Default="" Mode="" Description="À remplir seulement si votre reverse proxy sert Horizon sous un sous-chemin (ex. /horizon). Vide : à la racine." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Niveau de journal" Target="HORIZON_LOG" Default="info" Mode="" Description="info, debug ou warn." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
+</Container>

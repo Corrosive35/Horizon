@@ -1,0 +1,29 @@
+[package]
+name = "horizon-server"
+description = "Tableau de bord auto-hébergé Horizon."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "horizon"
+path = "src/main.rs"
+
+[dependencies]
+argon2 = "0.6"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "tracing"] }
+getrandom = "0.4"
+hex = "0.4.3"
+rusqlite = { version = "0.44", features = ["bundled"] }
+rust-embed = { version = "8.14", features = ["mime-guess"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11"
+thiserror = "2.0.21"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+
+[lints]
+workspace = true

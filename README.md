@@ -1,0 +1,72 @@
+# Horizon
+
+[English](README.en.md)
+
+Tableau de bord auto-hébergé pour ranger vos applications et vos raccourcis, et les partager avec d'autres
+utilisateurs. Puissant, mais simple : une image, un volume, un port, et tout se règle depuis l'interface.
+
+> Horizon est en tout début de développement (version 0.1). Les tableaux, les tuiles, les utilisateurs, la
+> découverte Docker et les widgets arrivent dans les prochaines versions.
+
+## Installation
+
+### Docker Compose
+
+```yaml
+services:
+  horizon:
+    image: ghcr.io/corrosive35/horizon:latest
+    container_name: horizon
+    restart: unless-stopped
+    ports:
+      - "7480:7480"
+    volumes:
+      - horizon-data:/data
+
+volumes:
+  horizon-data:
+```
+
+```bash
+docker compose up -d
+```
+
+Ouvrez ensuite `http://<adresse-du-serveur>:7480` et créez le compte administrateur. C'est tout.
+
+### Docker
+
+```bash
+docker run -d --name horizon -p 7480:7480 -v horizon-data:/data --restart unless-stopped ghcr.io/corrosive35/horizon:latest
+```
+
+### Unraid
+
+Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez la WebUI.
+
+## Derrière un reverse proxy
+
+Horizon fonctionne en sous-domaine (`horizon.exemple.fr`) sans aucun réglage. Pour un sous-chemin
+(`exemple.fr/horizon`), indiquez-le avec `HORIZON_BASE_PATH=/horizon` et transmettez le chemin complet au conteneur.
+
+Horizon lit `X-Forwarded-Proto` pour savoir que la connexion est en HTTPS et protège alors son cookie de session.
+
+## Réglages avancés
+
+| Variable | Par défaut | Rôle |
+|----------|------------|------|
+| `HORIZON_PORT` | `7480` | Port d'écoute dans le conteneur |
+| `HORIZON_BASE_PATH` | `/` | Sous-chemin, si le proxy sert Horizon sous un préfixe |
+| `HORIZON_LOG` | `info` | Niveau de journal (`warn`, `info`, `debug`) |
+| `HORIZON_DATA_DIR` | `/data` | Dossier de la base |
+
+Le conteneur tourne avec l'utilisateur `99:100`. Avec un dossier de l'hôte plutôt qu'un volume nommé, donnez-lui
+ces droits : `chown -R 99:100 /chemin/vers/horizon`.
+
+## Développement
+
+```bash
+cd web && npm ci && npm run dev          # interface sur http://localhost:5173
+HORIZON_DATA_DIR=./data cargo run        # serveur sur le port 7480, à lancer à la racine
+```
+
+Build complet : `docker build -t horizon:dev .`

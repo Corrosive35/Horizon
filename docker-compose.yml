@@ -1,0 +1,14 @@
+services:
+  horizon:
+    image: ghcr.io/corrosive35/horizon:latest
+    container_name: horizon
+    restart: unless-stopped
+    ports:
+      - "7480:7480"
+    volumes:
+      - horizon-data:/data
+    # environment:
+    #   HORIZON_BASE_PATH: /horizon   # seulement si Horizon est servi sous un sous-chemin du proxy
+
+volumes:
+  horizon-data:

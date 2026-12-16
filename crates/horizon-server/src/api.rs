@@ -1,0 +1,382 @@
+use std::borrow::Cow;
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRequest, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+use crate::app::AppState;
+use crate::auth;
+use crate::db::{DbError, now_ms};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const USERNAME_MAX_CHARS: usize = 64;
+const DISPLAY_NAME_MAX_CHARS: usize = 80;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(health))
+        .route("/session", get(session))
+        .route("/setup", post(setup))
+        .route("/login", post(login))
+        .route("/logout", post(logout))
+        .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found", "Ressource introuvable.") })
+}
+
+#[derive(Debug)]
+pub struct ApiError {
+    status: StatusCode,
+    code: &'static str,
+    message: Cow<'static, str>,
+}
+
+impl ApiError {
+    pub fn new(status: StatusCode, code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+        }
+    }
+
+    fn invalid(code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, code, message)
+    }
+
+    fn internal(detail: impl std::fmt::Display) -> Self {
+        tracing::error!("{detail}");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "Erreur interne du serveur, voir le journal.",
+        )
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = serde_json::json!({ "error": self.code, "message": self.message });
+        (self.status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+    }
+}
+
+impl From<DbError> for ApiError {
+    fn from(e: DbError) -> Self {
+        Self::internal(e)
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(e: JsonRejection) -> Self {
+        match e {
+            JsonRejection::MissingJsonContentType(_) => Self::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "json_required",
+                "Le corps de la requête doit être du JSON.",
+            ),
+            other => Self::invalid("invalid_json", format!("Requête illisible : {}", other.body_text())),
+        }
+    }
+}
+
+/// `Json` qui répond avec le format d'erreur d'Horizon. N'accepter que du JSON fait partie de la protection CSRF.
+pub struct JsonBody<T>(pub T);
+
+impl<T, S> FromRequest<S> for JsonBody<T>
+where
+    Json<T>: FromRequest<S, Rejection = JsonRejection>,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        Json::<T>::from_request(req, state)
+            .await
+            .map(|Json(v)| Self(v))
+            .map_err(ApiError::from)
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserView {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub is_admin: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionView {
+    pub version: &'static str,
+    pub needs_setup: bool,
+    pub user: Option<UserView>,
+}
+
+async fn health() -> impl IntoResponse {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({ "status": "ok", "version": VERSION })),
+    )
+}
+
+async fn session(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<SessionView>, ApiError> {
+    let token_hash = auth::session_cookie_from(&headers).and_then(auth::hash_token);
+    let view = state
+        .db
+        .call(move |conn| {
+            let needs_setup = user_count(conn)? == 0;
+            let user = match token_hash {
+                Some(hash) => user_for_session(conn, &hash)?,
+                None => None,
+            };
+            Ok(SessionView {
+                version: VERSION,
+                needs_setup,
+                user,
+            })
+        })
+        .await?;
+    Ok(Json(view))
+}
+
+#[derive(Debug, Deserialize)]
+struct SetupRequest {
+    username: String,
+    #[serde(default)]
+    display_name: Option<String>,
+    password: String,
+}
+
+async fn setup(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(req): JsonBody<SetupRequest>,
+) -> Result<Response, ApiError> {
+    let username = validate_username(&req.username)?;
+    let display_name = validate_display_name(req.display_name.as_deref(), &username)?;
+    validate_password(&req.password)?;
+
+    let password = req.password;
+    let password_hash = tokio::task::spawn_blocking(move || auth::hash_password(&password))
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(ApiError::internal)?;
+    let token = auth::new_session_token().map_err(ApiError::internal)?;
+    let token_hash = token.hash;
+
+    let user = state
+        .db
+        .call(move |conn| {
+            let tx = conn.transaction()?;
+            // Vérifié dans la transaction : deux assistants ouverts en même temps ne créent qu'un administrateur.
+            if user_count(&tx)? > 0 {
+                return Ok(None);
+            }
+            let now = now_ms();
+            tx.execute(
+                "INSERT INTO users (username, display_name, password_hash, is_admin, created_ms) VALUES (?1, ?2, ?3, 1, ?4)",
+                params![username, display_name, password_hash, now],
+            )?;
+            let id = tx.last_insert_rowid();
+            insert_session(&tx, &token_hash, id, now)?;
+            tx.commit()?;
+            Ok(Some(UserView { id, username, display_name, is_admin: true }))
+        })
+        .await?
+        .ok_or_else(|| {
+            ApiError::new(StatusCode::CONFLICT, "already_setup", "Horizon est déjà configuré : connectez-vous.")
+        })?;
+
+    tracing::info!("Compte administrateur « {} » créé.", user.username);
+    Ok(signed_in(&state, &headers, &token.cookie_value, user))
+}
+
+#[derive(Debug, Deserialize)]
+struct LoginRequest {
+    username: String,
+    password: String,
+}
+
+async fn login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(req): JsonBody<LoginRequest>,
+) -> Result<Response, ApiError> {
+    let invalid = || {
+        ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "invalid_credentials",
+            "Identifiant ou mot de passe incorrect.",
+        )
+    };
+    if req.password.len() > auth::PASSWORD_MAX_BYTES {
+        return Err(invalid());
+    }
+
+    let username = req.username.trim().to_owned();
+    let found = state
+        .db
+        .call(move |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT id, username, display_name, password_hash, is_admin FROM users WHERE username = ?1",
+                    [username],
+                    |row| {
+                        Ok((
+                            UserView {
+                                id: row.get(0)?,
+                                username: row.get(1)?,
+                                display_name: row.get(2)?,
+                                is_admin: row.get(4)?,
+                            },
+                            row.get::<_, Option<String>>(3)?,
+                        ))
+                    },
+                )
+                .optional()?)
+        })
+        .await?;
+
+    let password = req.password;
+    let (user, stored_hash) = match found {
+        Some((user, hash)) => (Some(user), hash),
+        None => (None, None),
+    };
+    let ok = tokio::task::spawn_blocking(move || auth::verify_password(stored_hash.as_deref(), &password))
+        .await
+        .map_err(ApiError::internal)?;
+    let Some(user) = user.filter(|_| ok) else {
+        tracing::warn!("Échec de connexion pour « {} ».", req.username.trim());
+        return Err(invalid());
+    };
+
+    let token = auth::new_session_token().map_err(ApiError::internal)?;
+    let token_hash = token.hash;
+    let user_id = user.id;
+    state
+        .db
+        .call(move |conn| {
+            let now = now_ms();
+            conn.execute("DELETE FROM sessions WHERE expires_ms <= ?1", [now])?;
+            insert_session(conn, &token_hash, user_id, now)?;
+            Ok(())
+        })
+        .await?;
+    Ok(signed_in(&state, &headers, &token.cookie_value, user))
+}
+
+async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(_): JsonBody<serde::de::IgnoredAny>,
+) -> Result<Response, ApiError> {
+    if let Some(hash) = auth::session_cookie_from(&headers).and_then(auth::hash_token) {
+        state
+            .db
+            .call(move |conn| {
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?1", [hash.as_slice()])?;
+                Ok(())
+            })
+            .await?;
+    }
+    let cookie = auth::clear_session_cookie(&state.config.base_path, auth::is_https(&headers));
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+fn signed_in(state: &AppState, headers: &HeaderMap, cookie_value: &str, user: UserView) -> Response {
+    let cookie = auth::set_session_cookie(cookie_value, &state.config.base_path, auth::is_https(headers));
+    let view = SessionView {
+        version: VERSION,
+        needs_setup: false,
+        user: Some(user),
+    };
+    (
+        [
+            (header::SET_COOKIE, cookie),
+            (header::CACHE_CONTROL, "no-store".parse().expect("valeur fixe")),
+        ],
+        Json(view),
+    )
+        .into_response()
+}
+
+fn user_count(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    conn.query_row("SELECT COUNT(*) FROM users", [], |row| row.get(0))
+}
+
+fn user_for_session(conn: &rusqlite::Connection, token_hash: &[u8; 32]) -> Result<Option<UserView>, DbError> {
+    Ok(conn
+        .query_row(
+            "SELECT u.id, u.username, u.display_name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ?1 AND s.expires_ms > ?2",
+            params![token_hash.as_slice(), now_ms()],
+            |row| {
+                Ok(UserView {
+                    id: row.get(0)?,
+                    username: row.get(1)?,
+                    display_name: row.get(2)?,
+                    is_admin: row.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+fn insert_session(conn: &rusqlite::Connection, token_hash: &[u8; 32], user_id: i64, now: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO sessions (token_hash, user_id, created_ms, expires_ms) VALUES (?1, ?2, ?3, ?4)",
+        params![token_hash.as_slice(), user_id, now, now + auth::SESSION_TTL_MS],
+    )?;
+    Ok(())
+}
+
+fn validate_username(raw: &str) -> Result<String, ApiError> {
+    let username = raw.trim();
+    if username.is_empty() {
+        return Err(ApiError::invalid("username_required", "Choisissez un identifiant."));
+    }
+    if username.chars().count() > USERNAME_MAX_CHARS {
+        return Err(ApiError::invalid(
+            "username_too_long",
+            format!("L'identifiant ne doit pas dépasser {USERNAME_MAX_CHARS} caractères."),
+        ));
+    }
+    if username.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(ApiError::invalid(
+            "username_invalid",
+            "L'identifiant ne doit pas contenir d'espace.",
+        ));
+    }
+    Ok(username.to_owned())
+}
+
+fn validate_display_name(raw: Option<&str>, username: &str) -> Result<String, ApiError> {
+    let name = raw.map(str::trim).filter(|n| !n.is_empty()).unwrap_or(username);
+    if name.chars().count() > DISPLAY_NAME_MAX_CHARS || name.chars().any(char::is_control) {
+        return Err(ApiError::invalid(
+            "display_name_invalid",
+            format!("Le nom affiché doit faire au plus {DISPLAY_NAME_MAX_CHARS} caractères, sans caractère spécial."),
+        ));
+    }
+    Ok(name.to_owned())
+}
+
+fn validate_password(password: &str) -> Result<(), ApiError> {
+    if password.chars().count() < auth::PASSWORD_MIN_CHARS {
+        return Err(ApiError::invalid(
+            "password_too_short",
+            format!(
+                "Le mot de passe doit faire au moins {} caractères.",
+                auth::PASSWORD_MIN_CHARS
+            ),
+        ));
+    }
+    if password.len() > auth::PASSWORD_MAX_BYTES {
+        return Err(ApiError::invalid("password_too_long", "Le mot de passe est trop long."));
+    }
+    Ok(())
+}

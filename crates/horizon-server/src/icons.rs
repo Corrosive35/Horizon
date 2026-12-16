@@ -12,7 +12,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::api::{AdminUser, ApiError, CurrentUser, JsonBody};
+use crate::api::{AdminUser, ApiError, JsonBody, Viewer};
 use crate::app::AppState;
 
 pub const MAX_ICON_BYTES: usize = 512 * 1024;
@@ -160,11 +160,7 @@ async fn store(state: &AppState, data: Vec<u8>, content_type: &'static str) -> R
     Ok(format!("upload:{id}"))
 }
 
-async fn serve_upload(
-    _: CurrentUser,
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<Response, ApiError> {
+async fn serve_upload(_: Viewer, State(state): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
     let not_found = || ApiError::new(StatusCode::NOT_FOUND, "not_found", "Icône introuvable.");
     if !valid_upload_id(&id) {
         return Err(not_found());

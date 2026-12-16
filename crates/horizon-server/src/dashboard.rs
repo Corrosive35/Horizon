@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -7,7 +7,7 @@ use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-use crate::api::{AdminUser, ApiError, CurrentUser, JsonBody};
+use crate::api::{AdminUser, ApiError, CurrentUser, JsonBody, Viewer};
 use crate::app::AppState;
 use crate::catalog::{self, Catalog};
 use crate::db::DbError;
@@ -30,12 +30,35 @@ pub fn router() -> Router<AppState> {
         .route("/tiles", post(create_tile))
         .route("/tiles/{id}", patch(update_tile).delete(delete_tile))
         .route("/appearance", put(set_appearance))
+        .route("/visibility/{kind}/{id}", put(set_visibility))
+}
+
+/// Qui regarde le tableau de bord : détermine ce qui est envoyé au navigateur.
+pub enum Audience {
+    Admin,
+    Member(HashSet<i64>),
+    Guest,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Access {
+    pub visibility: String,
+    pub groups: Vec<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GroupRef {
+    pub id: i64,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Dashboard {
     pub boards: Vec<Board>,
     pub appearance: Appearance,
+    /// Administrateurs seulement, comme les champs `access`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<GroupRef>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -43,6 +66,8 @@ pub struct Board {
     pub id: i64,
     pub name: String,
     pub sections: Vec<Section>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<Access>,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +75,8 @@ pub struct Section {
     pub id: i64,
     pub name: String,
     pub tiles: Vec<Tile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<Access>,
 }
 
 #[derive(Debug, Serialize)]
@@ -61,6 +88,8 @@ pub struct Tile {
     pub app_id: Option<String>,
     pub icon: Option<String>,
     pub new_tab: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<Access>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,8 +114,8 @@ impl Default for Appearance {
     }
 }
 
-async fn get_dashboard(_: CurrentUser, State(state): State<AppState>) -> Result<Json<Dashboard>, ApiError> {
-    Ok(Json(state.db.call(|conn| load(conn)).await?))
+async fn get_dashboard(viewer: Viewer, State(state): State<AppState>) -> Result<Json<Dashboard>, ApiError> {
+    Ok(Json(state.db.call(move |conn| load(conn, &viewer.audience)).await?))
 }
 
 async fn get_catalog(_: CurrentUser, State(state): State<AppState>) -> Json<Vec<catalog::App>> {
@@ -214,6 +243,10 @@ struct TileRequest {
     icon: Option<String>,
     #[serde(default = "default_new_tab")]
     new_tab: bool,
+    #[serde(default)]
+    visibility: Option<String>,
+    #[serde(default)]
+    groups: Vec<i64>,
 }
 
 fn default_new_tab() -> bool {
@@ -228,6 +261,7 @@ struct ValidTile {
     app_id: Option<String>,
     icon: Option<String>,
     new_tab: bool,
+    access: Option<(String, Vec<i64>)>,
 }
 
 fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<ValidTile, ApiError> {
@@ -268,6 +302,7 @@ fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<ValidTile, ApiEr
     if !icon_ok {
         return Err(ApiError::invalid("icon_invalid", "Icône introuvable."));
     }
+    let access = req.visibility.map(|v| validate_access(&v, req.groups)).transpose()?;
     Ok(ValidTile {
         section_id: req.section_id,
         name,
@@ -276,6 +311,7 @@ fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<ValidTile, ApiEr
         app_id,
         icon,
         new_tab: req.new_tab,
+        access,
     })
 }
 
@@ -307,7 +343,10 @@ async fn create_tile(
              VALUES (?1, (SELECT COALESCE(MAX(position), -1) + 1 FROM tiles WHERE section_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7)",
             params![t.section_id, t.name, t.url, t.description, t.app_id, t.icon, t.new_tab],
         )?;
-        Ok(Ok(()))
+        match t.access {
+            Some(access) => apply_access(tx, "tile", tx.last_insert_rowid(), access),
+            None => Ok(Ok(())),
+        }
     })
     .await
 }
@@ -343,7 +382,10 @@ async fn update_tile(
                 params![t.section_id, id],
             )?;
         }
-        Ok(Ok(()))
+        match t.access {
+            Some(access) => apply_access(tx, "tile", id, access),
+            None => Ok(Ok(())),
+        }
     })
     .await
 }
@@ -448,6 +490,81 @@ async fn set_appearance(
     .await
 }
 
+#[derive(Debug, Deserialize)]
+struct AccessRequest {
+    visibility: String,
+    #[serde(default)]
+    groups: Vec<i64>,
+}
+
+async fn set_visibility(
+    _: AdminUser,
+    State(state): State<AppState>,
+    Path((kind, id)): Path<(String, i64)>,
+    JsonBody(req): JsonBody<AccessRequest>,
+) -> Result<Json<Dashboard>, ApiError> {
+    let kind = match kind.as_str() {
+        "board" => "board",
+        "section" => "section",
+        "tile" => "tile",
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "Élément introuvable.",
+            ));
+        }
+    };
+    let access = validate_access(&req.visibility, req.groups)?;
+    mutate(&state, move |tx| {
+        let sql = format!("SELECT 1 FROM {kind}s WHERE id = ?1");
+        if !exists(tx, &sql, id)? {
+            return Ok(Err(not_found(kind)));
+        }
+        apply_access(tx, kind, id, access)
+    })
+    .await
+}
+
+fn validate_access(visibility: &str, mut groups: Vec<i64>) -> Result<(String, Vec<i64>), ApiError> {
+    match visibility {
+        "everyone" | "public" => Ok((visibility.to_owned(), Vec::new())),
+        "groups" if !groups.is_empty() => {
+            groups.sort_unstable();
+            groups.dedup();
+            Ok(("groups".to_owned(), groups))
+        }
+        "groups" => Err(ApiError::invalid("groups_required", "Choisissez au moins un groupe.")),
+        _ => Err(ApiError::invalid("visibility_invalid", "Visibilité invalide.")),
+    }
+}
+
+/// `kind` vient toujours d'une liste fermée (board, section, tile) : il peut composer le nom de la table.
+fn apply_access(
+    tx: &Transaction,
+    kind: &'static str,
+    id: i64,
+    (visibility, groups): (String, Vec<i64>),
+) -> Result<Result<(), ApiError>, DbError> {
+    for group in &groups {
+        if !exists(tx, "SELECT 1 FROM user_groups WHERE id = ?1", *group)? {
+            return Ok(Err(ApiError::invalid("group_unknown", "Groupe introuvable.")));
+        }
+    }
+    tx.execute(
+        &format!("UPDATE {kind}s SET visibility = ?1 WHERE id = ?2"),
+        params![visibility, id],
+    )?;
+    tx.execute(&format!("DELETE FROM {kind}_groups WHERE {kind}_id = ?1"), [id])?;
+    for group in groups {
+        tx.execute(
+            &format!("INSERT INTO {kind}_groups ({kind}_id, group_id) VALUES (?1, ?2)"),
+            params![id, group],
+        )?;
+    }
+    Ok(Ok(()))
+}
+
 /// Applique une modification puis renvoie le tableau de bord complet : l'interface remplace son état d'un bloc.
 async fn mutate<F>(state: &AppState, f: F) -> Result<Json<Dashboard>, ApiError>
 where
@@ -460,7 +577,7 @@ where
             if let Err(e) = f(&tx)? {
                 return Ok(Err(e));
             }
-            let dashboard = load(&tx)?;
+            let dashboard = load(&tx, &Audience::Admin)?;
             tx.commit()?;
             Ok(Ok(dashboard))
         })
@@ -468,45 +585,72 @@ where
     Ok(Json(dashboard))
 }
 
-fn load(conn: &Connection) -> Result<Dashboard, DbError> {
+fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, DbError> {
+    let groups_of = |kind: &str| -> Result<HashMap<i64, Vec<i64>>, DbError> {
+        let mut map: HashMap<i64, Vec<i64>> = HashMap::new();
+        let sql = format!("SELECT {kind}_id, group_id FROM {kind}_groups ORDER BY group_id");
+        for row in conn
+            .prepare(&sql)?
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+        {
+            let (item, group) = row?;
+            map.entry(item).or_default().push(group);
+        }
+        Ok(map)
+    };
+    let (board_groups, section_groups, tile_groups) = (groups_of("board")?, groups_of("section")?, groups_of("tile")?);
+    let access = |visibility: String, map: &HashMap<i64, Vec<i64>>, id: i64| {
+        Some(Access {
+            visibility,
+            groups: map.get(&id).cloned().unwrap_or_default(),
+        })
+    };
+
     let mut boards: Vec<Board> = conn
-        .prepare("SELECT id, name FROM boards ORDER BY position, id")?
+        .prepare("SELECT id, name, visibility FROM boards ORDER BY position, id")?
         .query_map([], |r| {
+            let id = r.get(0)?;
             Ok(Board {
-                id: r.get(0)?,
+                id,
                 name: r.get(1)?,
                 sections: Vec::new(),
+                access: access(r.get(2)?, &board_groups, id),
             })
         })?
         .collect::<Result<_, _>>()?;
     let mut sections: Vec<(i64, Section)> = conn
-        .prepare("SELECT board_id, id, name FROM sections ORDER BY position, id")?
+        .prepare("SELECT board_id, id, name, visibility FROM sections ORDER BY position, id")?
         .query_map([], |r| {
+            let id = r.get(1)?;
             Ok((
                 r.get(0)?,
                 Section {
-                    id: r.get(1)?,
+                    id,
                     name: r.get(2)?,
                     tiles: Vec::new(),
+                    access: access(r.get(3)?, &section_groups, id),
                 },
             ))
         })?
         .collect::<Result<_, _>>()?;
     let tiles: Vec<(i64, Tile)> = conn
         .prepare(
-            "SELECT section_id, id, name, url, description, app_id, icon, new_tab FROM tiles ORDER BY position, id",
+            "SELECT section_id, id, name, url, description, app_id, icon, new_tab, visibility FROM tiles
+             ORDER BY position, id",
         )?
         .query_map([], |r| {
+            let id = r.get(1)?;
             Ok((
                 r.get(0)?,
                 Tile {
-                    id: r.get(1)?,
+                    id,
                     name: r.get(2)?,
                     url: r.get(3)?,
                     description: r.get(4)?,
                     app_id: r.get(5)?,
                     icon: r.get(6)?,
                     new_tab: r.get(7)?,
+                    access: access(r.get(8)?, &tile_groups, id),
                 },
             ))
         })?
@@ -529,7 +673,56 @@ fn load(conn: &Connection) -> Result<Dashboard, DbError> {
         .optional()?
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
-    Ok(Dashboard { boards, appearance })
+
+    if matches!(audience, Audience::Admin) {
+        let groups = conn
+            .prepare("SELECT id, name FROM user_groups ORDER BY name COLLATE NOCASE")?
+            .query_map([], |r| {
+                Ok(GroupRef {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        return Ok(Dashboard {
+            boards,
+            appearance,
+            groups: Some(groups),
+        });
+    }
+
+    for board in &mut boards {
+        let board_access = board.access.take();
+        for section in &mut board.sections {
+            let section_access = section.access.take();
+            section.tiles.retain_mut(|tile| {
+                let tile_access = tile.access.take();
+                allowed(audience, [&board_access, &section_access, &tile_access])
+            });
+        }
+        board.sections.retain(|s| !s.tiles.is_empty());
+    }
+    boards.retain(|b| !b.sections.is_empty());
+    Ok(Dashboard {
+        boards,
+        appearance,
+        groups: None,
+    })
+}
+
+/// Un niveau « groups » restreint tout ce qu'il contient ; un visiteur ne voit que ce qu'un niveau a rendu public.
+fn allowed(audience: &Audience, levels: [&Option<Access>; 3]) -> bool {
+    let levels = levels.iter().filter_map(|a| a.as_ref());
+    match audience {
+        Audience::Admin => true,
+        Audience::Member(mine) => levels
+            .into_iter()
+            .all(|a| a.visibility != "groups" || a.groups.iter().any(|g| mine.contains(g))),
+        Audience::Guest => {
+            let levels: Vec<&Access> = levels.collect();
+            levels.iter().all(|a| a.visibility != "groups") && levels.iter().any(|a| a.visibility == "public")
+        }
+    }
 }
 
 fn exists(tx: &Transaction, sql: &str, id: i64) -> rusqlite::Result<bool> {

@@ -52,6 +52,11 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   poignée.
 - **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
 - **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge).
+- **Partager** : menu du compte › Utilisateurs. Créez un compte, Horizon génère un lien d'invitation (valable
+  7 jours, utilisable une fois) que vous envoyez à la personne : elle choisit elle-même son mot de passe. Les
+  groupes (« Famille », « Médias »…) permettent de réserver un tableau, une section ou une tuile à certaines
+  personnes. Un accès sans compte (désactivé par défaut) affiche uniquement ce que vous marquez « Public ».
+- **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue, tableau affiché à l'ouverture.
 
 Les icônes du catalogue viennent de [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0).
 Les logos restent des marques de leurs propriétaires et servent uniquement à identifier les applications.

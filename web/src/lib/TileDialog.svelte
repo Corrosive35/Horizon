@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { api, type CatalogApp, type Tile, type TileInput } from './api';
+  import { api, type CatalogApp, type GroupRef, type Tile, type TileInput } from './api';
   import Dialog from './Dialog.svelte';
   import TileIcon from './TileIcon.svelte';
+  import VisibilityPicker from './VisibilityPicker.svelte';
   import { errorText, locale, normalize, t } from './i18n';
 
   let {
     catalog,
     sections,
+    groups,
     sectionId,
     tile,
     onsave,
@@ -15,6 +17,7 @@
   }: {
     catalog: CatalogApp[];
     sections: { id: number; label: string }[];
+    groups: GroupRef[];
     sectionId: number;
     tile?: Tile;
     onsave: (input: TileInput) => Promise<void>;
@@ -35,6 +38,8 @@
     app_id: tile?.app_id ?? null,
     icon: tile?.icon ?? null,
     new_tab: tile?.new_tab ?? true,
+    visibility: tile?.access?.visibility ?? 'everyone',
+    groups: tile?.access?.groups ?? [],
   });
   let hint = $state('');
   let error = $state('');
@@ -115,7 +120,7 @@
     error = '';
     busy = true;
     try {
-      await onsave({ ...form });
+      await onsave({ ...form, groups: form.visibility === 'groups' ? form.groups : [] });
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -245,6 +250,7 @@
         </div>
       {/if}
       <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
+      <VisibilityPicker bind:visibility={form.visibility} bind:selected={form.groups} {groups} />
       {#if error}<p class="alert" role="alert">{error}</p>{/if}
     </form>
   {/if}

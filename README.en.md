@@ -51,6 +51,11 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 - **Organise**: sections and boards (tabs); drag tiles, or use the arrow keys on their handle.
 - **Find**: press `/` (or Ctrl+K) to search all tiles.
 - **Customise**: account menu › Appearance (background, color, tile size, clock).
+- **Share**: account menu › Users. Create an account and Horizon generates an invitation link (valid 7 days,
+  single use) to send to the person: they choose their own password. Groups ("Family", "Media"…) let you restrict
+  a board, a section or a tile to some people. Access without an account (off by default) only shows what you mark
+  "Public".
+- **My account**: display name, password, light or dark theme, language, board shown at start.
 
 Catalog icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0). Logos remain
 trademarks of their owners and are only used to identify the apps.

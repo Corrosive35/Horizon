@@ -4,7 +4,7 @@
   import PasswordInput from '../lib/PasswordInput.svelte';
   import { errorText, t } from '../lib/i18n';
 
-  let { onDone }: { onDone: (session: Session) => void } = $props();
+  let { onDone, onCancel }: { onDone: (session: Session) => void; onCancel?: () => void } = $props();
 
   let username = $state('');
   let password = $state('');
@@ -41,6 +41,9 @@
       <p class="alert" role="alert">{error}</p>
     {/if}
     <button class="btn btn-primary" type="submit" disabled={busy}>{t.loginSubmit}</button>
+    {#if onCancel}
+      <button class="btn btn-ghost" type="button" onclick={onCancel}>{t.back}</button>
+    {/if}
   </form>
 </AuthCard>
 

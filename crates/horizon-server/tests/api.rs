@@ -441,3 +441,282 @@ async fn catalog_and_icons() {
     let form = app.upload(png, "text/plain", &c).await;
     assert_eq!(form.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
+
+async fn invite(app: &TestApp, admin: &str, username: &str, password: &str) -> String {
+    let view = json_body(
+        app.post("/api/users", json!({ "username": username }), Some(admin))
+            .await,
+    )
+    .await;
+    let token = view["link"]["token"].as_str().unwrap().to_owned();
+    let accepted = app
+        .post(&format!("/api/invites/{token}"), json!({ "password": password }), None)
+        .await;
+    assert_eq!(accepted.status(), StatusCode::OK);
+    session_cookie(&accepted)
+}
+
+fn names(dashboard: &Value) -> Vec<String> {
+    dashboard["boards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|b| b["sections"].as_array().unwrap().iter())
+        .flat_map(|s| s["tiles"].as_array().unwrap().iter())
+        .map(|t| t["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn invitation_links_create_accounts() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let view = json_body(
+        app.post(
+            "/api/users",
+            json!({ "username": "lea", "display_name": "Léa" }),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(view["link"]["kind"], "invite");
+    let token = view["link"]["token"].as_str().unwrap().to_owned();
+    let lea = view["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "lea")
+        .unwrap();
+    assert_eq!(lea["has_password"], false);
+
+    let info = json_body(app.get(&format!("/api/invites/{token}"), None).await).await;
+    assert_eq!(info["display_name"], "Léa");
+    let accepted = app
+        .post(
+            &format!("/api/invites/{token}"),
+            json!({ "password": "motdepasse2" }),
+            None,
+        )
+        .await;
+    assert_eq!(accepted.status(), StatusCode::OK);
+    let lea_cookie = session_cookie(&accepted);
+    assert_eq!(
+        app.get(&format!("/api/invites/{token}"), None).await.status(),
+        StatusCode::NOT_FOUND
+    );
+
+    assert_eq!(
+        app.get("/api/users", Some(&lea_cookie)).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        app.post("/api/boards", json!({ "name": "X" }), Some(&lea_cookie))
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let login = app
+        .post(
+            "/api/login",
+            json!({ "username": "lea", "password": "motdepasse2" }),
+            None,
+        )
+        .await;
+    assert_eq!(login.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn visibility_by_groups_and_guests() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let users = json_body(app.post("/api/groups", json!({ "name": "Famille" }), Some(&c)).await).await;
+    let famille = users["groups"][0]["id"].as_i64().unwrap();
+    let lea = invite(&app, &c, "lea", "motdepasse2").await;
+
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let board = d["boards"][0]["id"].as_i64().unwrap();
+    let d = json_body(app.post("/api/sections", json!({ "board_id": board }), Some(&c)).await).await;
+    let section = d["boards"][0]["sections"][0]["id"].as_i64().unwrap();
+    for (name, visibility, groups) in [
+        ("Tous", "everyone", json!([])),
+        ("Famille", "groups", json!([famille])),
+        ("Public", "public", json!([])),
+    ] {
+        let tile = json!({ "section_id": section, "name": name, "url": "http://x", "visibility": visibility,
+            "groups": groups });
+        assert_eq!(app.post("/api/tiles", tile, Some(&c)).await.status(), StatusCode::OK);
+    }
+
+    let admin_view = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    assert_eq!(names(&admin_view), ["Tous", "Famille", "Public"]);
+    assert_eq!(
+        admin_view["boards"][0]["sections"][0]["tiles"][1]["access"]["groups"],
+        json!([famille])
+    );
+    assert_eq!(admin_view["groups"][0]["name"], "Famille");
+
+    let lea_view = json_body(app.get("/api/dashboard", Some(&lea)).await).await;
+    assert_eq!(names(&lea_view), ["Tous", "Public"]);
+    assert!(lea_view.get("groups").is_none());
+    assert!(lea_view["boards"][0].get("access").is_none());
+
+    let lea_id = users_view_id(&app, &c, "lea").await;
+    let patch = json!({ "display_name": "lea", "is_admin": false, "disabled": false, "groups": [famille] });
+    app.json("PATCH", &format!("/api/users/{lea_id}"), patch, Some(&c))
+        .await;
+    assert_eq!(
+        names(&json_body(app.get("/api/dashboard", Some(&lea)).await).await).len(),
+        3
+    );
+
+    assert_eq!(app.get("/api/dashboard", None).await.status(), StatusCode::UNAUTHORIZED);
+    app.json("PUT", "/api/guest-access", json!({ "enabled": true }), Some(&c))
+        .await;
+    assert_eq!(
+        json_body(app.get("/api/session", None).await).await["guest_access"],
+        true
+    );
+    assert_eq!(
+        names(&json_body(app.get("/api/dashboard", None).await).await),
+        ["Public"]
+    );
+
+    let restrict = json!({ "visibility": "groups", "groups": [famille] });
+    app.json("PUT", &format!("/api/visibility/board/{board}"), restrict, Some(&c))
+        .await;
+    assert!(names(&json_body(app.get("/api/dashboard", None).await).await).is_empty());
+    assert_eq!(
+        names(&json_body(app.get("/api/dashboard", Some(&lea)).await).await).len(),
+        3
+    );
+
+    let empty = json!({ "visibility": "groups", "groups": [] });
+    let response = app
+        .json("PUT", &format!("/api/visibility/board/{board}"), empty, Some(&c))
+        .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+async fn users_view_id(app: &TestApp, admin: &str, username: &str) -> i64 {
+    let view = json_body(app.get("/api/users", Some(admin)).await).await;
+    view["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == username)
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn admin_guards_and_disabled_accounts() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let me = users_view_id(&app, &c, "admin").await;
+
+    assert_eq!(
+        app.delete(&format!("/api/users/{me}"), &c).await.status(),
+        StatusCode::CONFLICT
+    );
+    let demote = json!({ "display_name": "admin", "is_admin": false, "disabled": false, "groups": [] });
+    let response = app
+        .json("PATCH", &format!("/api/users/{me}"), demote.clone(), Some(&c))
+        .await;
+    assert_eq!(json_body(response).await["error"], "last_admin");
+    app.post("/api/users", json!({ "username": "bob", "is_admin": true }), Some(&c))
+        .await;
+    let response = app.json("PATCH", &format!("/api/users/{me}"), demote, Some(&c)).await;
+    assert_eq!(
+        json_body(response).await["error"],
+        "last_admin",
+        "un admin sans mot de passe ne compte pas"
+    );
+
+    let lea = invite(&app, &c, "lea", "motdepasse2").await;
+    let lea_id = users_view_id(&app, &c, "lea").await;
+    let disable = json!({ "display_name": "lea", "is_admin": false, "disabled": true, "groups": [] });
+    app.json("PATCH", &format!("/api/users/{lea_id}"), disable, Some(&c))
+        .await;
+    assert_eq!(
+        json_body(app.get("/api/session", Some(&lea)).await).await["user"],
+        Value::Null
+    );
+    let login = app
+        .post(
+            "/api/login",
+            json!({ "username": "lea", "password": "motdepasse2" }),
+            None,
+        )
+        .await;
+    assert_eq!(json_body(login).await["error"], "account_disabled");
+}
+
+#[tokio::test]
+async fn repeated_failures_slow_down_login() {
+    let app = TestApp::new("/");
+    app.admin().await;
+    for _ in 0..5 {
+        let response = app
+            .post(
+                "/api/login",
+                json!({ "username": "admin", "password": "mauvais!" }),
+                None,
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let blocked = app
+        .post(
+            "/api/login",
+            json!({ "username": "Admin", "password": "motdepasse" }),
+            None,
+        )
+        .await;
+    assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(blocked.headers().contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test]
+async fn account_settings_and_password_change() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let other = session_cookie(
+        &app.post(
+            "/api/login",
+            json!({ "username": "admin", "password": "motdepasse" }),
+            None,
+        )
+        .await,
+    );
+
+    let me = json!({ "display_name": "Camille", "prefs": { "theme": "dark", "language": "fr", "home_board": null } });
+    let session = json_body(app.json("PATCH", "/api/me", me, Some(&c)).await).await;
+    assert_eq!(session["user"]["display_name"], "Camille");
+    assert_eq!(session["user"]["prefs"]["theme"], "dark");
+    let bad = json!({ "display_name": "Camille", "prefs": { "theme": "rose" } });
+    assert_eq!(
+        app.json("PATCH", "/api/me", bad, Some(&c)).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    let wrong = json!({ "current": "pas le bon", "new": "nouveaumotdepasse" });
+    assert_eq!(
+        app.post("/api/me/password", wrong, Some(&c)).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    let change = json!({ "current": "motdepasse", "new": "nouveaumotdepasse" });
+    assert_eq!(
+        app.post("/api/me/password", change, Some(&c)).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        json_body(app.get("/api/session", Some(&c)).await).await["user"]["prefs"]["theme"],
+        "dark"
+    );
+    assert_eq!(
+        json_body(app.get("/api/session", Some(&other)).await).await["user"],
+        Value::Null
+    );
+}

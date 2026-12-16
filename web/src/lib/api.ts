@@ -1,14 +1,34 @@
+export interface Prefs {
+  theme: 'auto' | 'light' | 'dark';
+  language: 'auto' | 'fr' | 'en';
+  home_board: number | null;
+}
+
 export interface User {
   id: number;
   username: string;
   display_name: string;
   is_admin: boolean;
+  prefs: Prefs;
 }
 
 export interface Session {
   version: string;
   needs_setup: boolean;
+  guest_access: boolean;
   user: User | null;
+}
+
+export type Visibility = 'everyone' | 'public' | 'groups';
+
+export interface Access {
+  visibility: Visibility;
+  groups: number[];
+}
+
+export interface GroupRef {
+  id: number;
+  name: string;
 }
 
 export interface Tile {
@@ -19,18 +39,21 @@ export interface Tile {
   app_id: string | null;
   icon: string | null;
   new_tab: boolean;
+  access?: Access;
 }
 
 export interface Section {
   id: number;
   name: string;
   tiles: Tile[];
+  access?: Access;
 }
 
 export interface Board {
   id: number;
   name: string;
   sections: Section[];
+  access?: Access;
 }
 
 export type Background = 'horizon' | 'dawn' | 'ocean' | 'forest' | 'plain';
@@ -47,6 +70,32 @@ export interface Appearance {
 export interface DashboardData {
   boards: Board[];
   appearance: Appearance;
+  groups?: GroupRef[];
+}
+
+export interface UserRow {
+  id: number;
+  username: string;
+  display_name: string;
+  is_admin: boolean;
+  disabled: boolean;
+  has_password: boolean;
+  last_login_ms: number | null;
+  link_expires_ms: number | null;
+  groups: number[];
+}
+
+export interface UsersData {
+  users: UserRow[];
+  groups: (GroupRef & { members: number })[];
+  guest_access: boolean;
+  link?: { user_id: number; kind: 'invite' | 'reset'; token: string; expires_ms: number };
+}
+
+export interface InviteInfo {
+  kind: 'invite' | 'reset';
+  username: string;
+  display_name: string;
 }
 
 export interface Localized {
@@ -72,6 +121,8 @@ export interface TileInput {
   app_id: string | null;
   icon: string | null;
   new_tab: boolean;
+  visibility: Visibility;
+  groups: number[];
 }
 
 export class ApiError extends Error {
@@ -135,7 +186,31 @@ export const api = {
   setAppearance: (appearance: Appearance) => request<DashboardData>('PUT', 'api/appearance', appearance),
   uploadIcon: (file: File) => request<{ icon: string }>('POST', 'api/icons', undefined, file),
   favicon: (url: string) => request<{ name: string | null; icon: string | null }>('POST', 'api/favicon', { url }),
+  setVisibility: (kind: 'board' | 'section' | 'tile', id: number, access: Access) =>
+    request<DashboardData>('PUT', `api/visibility/${kind}/${id}`, access),
+
+  users: () => request<UsersData>('GET', 'api/users'),
+  createUser: (body: { username: string; display_name: string; is_admin: boolean; groups: number[] }) =>
+    request<UsersData>('POST', 'api/users', body),
+  updateUser: (id: number, body: { display_name: string; is_admin: boolean; disabled: boolean; groups: number[] }) =>
+    request<UsersData>('PATCH', `api/users/${id}`, body),
+  deleteUser: (id: number) => request<UsersData>('DELETE', `api/users/${id}`),
+  userLink: (id: number) => request<UsersData>('POST', `api/users/${id}/link`, {}),
+  createGroup: (name: string) => request<UsersData>('POST', 'api/groups', { name }),
+  renameGroup: (id: number, name: string) => request<UsersData>('PATCH', `api/groups/${id}`, { name }),
+  deleteGroup: (id: number) => request<UsersData>('DELETE', `api/groups/${id}`),
+  setGuestAccess: (enabled: boolean) => request<UsersData>('PUT', 'api/guest-access', { enabled }),
+
+  invite: (token: string) => request<InviteInfo>('GET', `api/invites/${token}`),
+  acceptInvite: (token: string, password: string) => request<Session>('POST', `api/invites/${token}`, { password }),
+  updateMe: (body: { display_name: string; prefs: Prefs }) => request<Session>('PATCH', 'api/me', body),
+  changePassword: (current: string, next: string) =>
+    request<void>('POST', 'api/me/password', { current, new: next }),
 };
+
+export function inviteUrl(token: string): string {
+  return new URL(`#invite=${token}`, document.baseURI).href;
+}
 
 export function iconUrl(icon: string | null): string | null {
   if (!icon) return null;

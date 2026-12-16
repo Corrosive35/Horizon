@@ -8,6 +8,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Router, middleware};
 use tower::ServiceExt;
 
+use crate::auth::LoginLimiter;
 use crate::catalog::Catalog;
 use crate::config::Config;
 use crate::db::Db;
@@ -20,6 +21,7 @@ pub struct AppState {
     pub index_html: Option<Arc<str>>,
     pub catalog: Arc<Catalog>,
     pub http: Option<reqwest::Client>,
+    pub limiter: Arc<LoginLimiter>,
 }
 
 impl AppState {
@@ -36,6 +38,7 @@ impl AppState {
             index_html,
             catalog: Arc::new(catalog),
             http,
+            limiter: Arc::default(),
         }
     }
 }

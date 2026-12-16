@@ -1,13 +1,16 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { api, type Board, type DashboardData, type Section, type Tile, type TileSize } from './api';
+  import { api, type Board, type DashboardData, type GroupRef, type Section, type Tile, type TileSize } from './api';
+  import AccessBadge from './AccessBadge.svelte';
   import TileIcon from './TileIcon.svelte';
+  import VisibilityDialog from './VisibilityDialog.svelte';
   import { t } from './i18n';
 
   let {
     board,
     editing,
     tileSize,
+    groups,
     onchange,
     onerror,
     onaddtile,
@@ -16,6 +19,7 @@
     board: Board;
     editing: boolean;
     tileSize: TileSize;
+    groups: GroupRef[];
     onchange: (d: DashboardData) => void;
     onerror: (e: unknown) => void;
     onaddtile: (sectionId: number) => void;
@@ -25,6 +29,7 @@
   // Copie locale réordonnée pendant un glisser ; remplacée dès que le serveur renvoie le tableau.
   let layout = $derived(board.sections);
   let dragging = $state<number | null>(null);
+  let visibilityFor = $state<Section | null>(null);
   let dropped = false;
 
   const iconSize = $derived(tileSize === 'small' ? 28 : tileSize === 'large' ? 52 : 40);
@@ -187,6 +192,25 @@
             ><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
           >
         </button>
+        <AccessBadge access={section.access} />
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label={t.sectionVisibility}
+          title={t.sectionVisibility}
+          onclick={() => (visibilityFor = section)}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+            ><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle
+              cx="12"
+              cy="12"
+              r="3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            /></svg
+          >
+        </button>
         <button class="icon-btn danger" type="button" aria-label={t.deleteSection} onclick={() => deleteSection(section)}>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
             ><path
@@ -221,6 +245,7 @@
             <button class="tile-main" type="button" aria-label={t.editTile(tile.name)} onclick={() => onedittile(tile, section.id)}>
               <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
               <span class="text"><span class="name">{tile.name}</span></span>
+              <AccessBadge access={tile.access} />
             </button>
             <button
               class="handle"
@@ -264,6 +289,20 @@
     </div>
   </section>
 {/each}
+
+{#if visibilityFor}
+  {@const target = visibilityFor}
+  <VisibilityDialog
+    title={t.sectionVisibility}
+    access={target.access}
+    {groups}
+    onsave={async (access) => {
+      onchange(await api.setVisibility('section', target.id, access));
+      visibilityFor = null;
+    }}
+    onclose={() => (visibilityFor = null)}
+  />
+{/if}
 
 {#if editing}
   <button class="btn btn-ghost add-section" type="button" onclick={() => run(() => api.createSection(board.id, ''))}>
@@ -376,6 +415,9 @@
     background: none;
     text-align: left;
     cursor: pointer;
+  }
+  .tile-main :global(.badge) {
+    margin: 0 8px 0 auto;
   }
   .small .tile-main {
     padding: 8px 0 8px 10px;

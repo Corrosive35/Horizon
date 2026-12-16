@@ -8,4 +8,5 @@ pub mod db;
 pub mod health;
 pub mod icons;
 pub mod storage;
+pub mod users;
 pub mod web;

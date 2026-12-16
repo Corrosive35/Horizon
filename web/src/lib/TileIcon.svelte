@@ -44,10 +44,14 @@
   }
   /* Beaucoup de favicons sont noirs sur fond transparent : invisibles en thème sombre sans ce fond clair. */
   @media (prefers-color-scheme: dark) {
-    .plate {
+    :global(:root:not([data-theme='light'])) .plate {
       background: #eef0f6;
       padding: 3px;
     }
+  }
+  :global(:root[data-theme='dark']) .plate {
+    background: #eef0f6;
+    padding: 3px;
   }
   .letter {
     display: grid;

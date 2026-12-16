@@ -1,4 +1,6 @@
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
@@ -11,6 +13,64 @@ pub const SESSION_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 pub const PASSWORD_MIN_CHARS: usize = 8;
 /// Au-delà, Argon2 reste correct mais un client pourrait faire travailler le serveur pour rien.
 pub const PASSWORD_MAX_BYTES: usize = 1024;
+
+const FREE_ATTEMPTS: u32 = 5;
+const MAX_DELAY_S: u64 = 300;
+const MAX_TRACKED: usize = 10_000;
+
+struct Failures {
+    count: u32,
+    last: Instant,
+    blocked_until: Option<Instant>,
+}
+
+/// Attente croissante par compte après plusieurs échecs. Par compte et non par IP : derrière un reverse proxy,
+/// toutes les requêtes arrivent de la même adresse. Les sessions déjà ouvertes ne sont jamais touchées.
+#[derive(Default)]
+pub struct LoginLimiter {
+    failures: Mutex<HashMap<String, Failures>>,
+}
+
+impl LoginLimiter {
+    /// Temps d'attente restant avant un nouvel essai, s'il y en a un.
+    pub fn wait(&self, username: &str) -> Option<Duration> {
+        let map = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        let until = map.get(&key(username))?.blocked_until?;
+        until.checked_duration_since(Instant::now())
+    }
+
+    pub fn failed(&self, username: &str) {
+        let mut map = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        if map.len() >= MAX_TRACKED {
+            map.retain(|_, f| f.last.elapsed() < Duration::from_secs(3600));
+        }
+        let now = Instant::now();
+        let entry = map.entry(key(username)).or_insert(Failures {
+            count: 0,
+            last: now,
+            blocked_until: None,
+        });
+        entry.count += 1;
+        entry.last = now;
+        if entry.count >= FREE_ATTEMPTS {
+            let delay = 30u64
+                .saturating_mul(1 << (entry.count - FREE_ATTEMPTS).min(8))
+                .min(MAX_DELAY_S);
+            entry.blocked_until = Some(now + Duration::from_secs(delay));
+        }
+    }
+
+    pub fn succeeded(&self, username: &str) {
+        self.failures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key(username));
+    }
+}
+
+fn key(username: &str) -> String {
+    username.trim().to_lowercase()
+}
 
 pub fn hash_password(password: &str) -> Result<String, String> {
     Argon2::default()

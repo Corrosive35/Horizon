@@ -1,25 +1,39 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ApiError, api, type CatalogApp, type DashboardData, type Session, type Tile, type TileInput } from '../lib/api';
+  import AccessBadge from '../lib/AccessBadge.svelte';
+  import AccountDialog from '../lib/AccountDialog.svelte';
   import { applyAppearance } from '../lib/appearance';
   import AppearanceDialog from '../lib/AppearanceDialog.svelte';
   import BoardView from '../lib/BoardView.svelte';
   import Logo from '../lib/Logo.svelte';
   import SearchPalette from '../lib/SearchPalette.svelte';
   import TileDialog from '../lib/TileDialog.svelte';
+  import UsersDialog from '../lib/UsersDialog.svelte';
+  import VisibilityDialog from '../lib/VisibilityDialog.svelte';
   import { errorText, greeting, locale, t } from '../lib/i18n';
 
-  let { session, onLogout }: { session: Session; onLogout: () => void } = $props();
-  const user = $derived(session.user!);
+  let {
+    session,
+    onLogout,
+    onLogin,
+    onSession,
+  }: { session: Session; onLogout: () => void; onLogin: () => void; onSession: (s: Session) => void } = $props();
+  // Visiteur sans compte quand l'accès invité est ouvert.
+  const user = $derived(session.user);
 
   let data = $state<DashboardData | null>(null);
   let loadError = $state('');
   let notice = $state('');
   let catalog = $state<CatalogApp[] | null>(null);
-  let activeId = $state<number | null>(readHash());
+  // svelte-ignore state_referenced_locally
+  let activeId = $state<number | null>(readHash() ?? session.user?.prefs.home_board ?? null);
   let editing = $state(false);
   let searchOpen = $state(false);
   let appearanceOpen = $state(false);
+  let accountOpen = $state(false);
+  let usersOpen = $state(false);
+  let boardVisibilityOpen = $state(false);
   // sectionId 0 : le tableau est vide, une section sans titre sera créée à l'enregistrement.
   let tileDialog = $state<{ sectionId: number; tile?: Tile } | null>(null);
   let now = $state(new Date());
@@ -29,6 +43,7 @@
 
   const board = $derived(data?.boards.find((b) => b.id === activeId) ?? data?.boards[0]);
   const hasTiles = $derived(board?.sections.some((s) => s.tiles.length > 0) ?? false);
+  const groups = $derived(data?.groups ?? []);
   const sectionChoices = $derived(
     (data?.boards ?? []).flatMap((b) =>
       b.sections.map((s) => ({
@@ -37,10 +52,13 @@
       })),
     ),
   );
+  const dialogOpen = $derived(
+    searchOpen || appearanceOpen || accountOpen || usersOpen || boardVisibilityOpen || tileDialog !== null,
+  );
   const time = $derived(now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
   const date = $derived(now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }));
   const initials = $derived(
-    user.display_name
+    (user?.display_name ?? '')
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
@@ -146,6 +164,11 @@
     }
   }
 
+  function openFromMenu(open: () => void) {
+    menuOpen = false;
+    open();
+  }
+
   function onWindowClick(event: MouseEvent) {
     if (menuOpen && menu && !menu.contains(event.target as Node)) menuOpen = false;
   }
@@ -153,7 +176,7 @@
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') menuOpen = false;
     const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]');
-    if (typing || searchOpen || appearanceOpen || tileDialog) return;
+    if (typing || dialogOpen) return;
     if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
       event.preventDefault();
       searchOpen = true;
@@ -203,7 +226,7 @@
         <span class="label">{t.search}</span>
         <kbd class="label">/</kbd>
       </button>
-      {#if user.is_admin}
+      {#if user?.is_admin}
         <button
           class="btn {editing ? 'btn-primary' : 'btn-ghost'}"
           type="button"
@@ -222,38 +245,45 @@
           <span class="label">{editing ? t.done : t.edit}</span>
         </button>
       {/if}
-      <div class="account" bind:this={menu}>
-        <button
-          class="avatar-btn"
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={t.account}
-          onclick={() => (menuOpen = !menuOpen)}
-        >
-          <span class="avatar" aria-hidden="true">{initials}</span>
-        </button>
-        {#if menuOpen}
-          <div class="menu card" role="menu">
-            <div class="menu-head">
-              <strong>{user.display_name}</strong>
-              <span>@{user.username}{user.is_admin ? ` · ${t.admin}` : ''}</span>
-            </div>
-            {#if user.is_admin}
-              <button
-                class="menu-item"
-                role="menuitem"
-                type="button"
-                onclick={() => {
-                  menuOpen = false;
-                  appearanceOpen = true;
-                }}>{t.appearance}</button
+      {#if user}
+        <div class="account" bind:this={menu}>
+          <button
+            class="avatar-btn"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t.account}
+            onclick={() => (menuOpen = !menuOpen)}
+          >
+            <span class="avatar" aria-hidden="true">{initials}</span>
+          </button>
+          {#if menuOpen}
+            <div class="menu card" role="menu">
+              <div class="menu-head">
+                <strong>{user.display_name}</strong>
+                <span>@{user.username}{user.is_admin ? ` · ${t.admin}` : ''}</span>
+              </div>
+              <button class="menu-item" role="menuitem" type="button" onclick={() => openFromMenu(() => (accountOpen = true))}
+                >{t.myAccount}</button
               >
-            {/if}
-            <button class="menu-item" role="menuitem" type="button" onclick={logout}>{t.logout}</button>
-          </div>
-        {/if}
-      </div>
+              {#if user.is_admin}
+                <button class="menu-item" role="menuitem" type="button" onclick={() => openFromMenu(() => (usersOpen = true))}
+                  >{t.users}</button
+                >
+                <button
+                  class="menu-item"
+                  role="menuitem"
+                  type="button"
+                  onclick={() => openFromMenu(() => (appearanceOpen = true))}>{t.appearance}</button
+                >
+              {/if}
+              <button class="menu-item" role="menuitem" type="button" onclick={logout}>{t.logout}</button>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <button class="btn btn-primary" type="button" onclick={onLogin}>{t.signIn}</button>
+      {/if}
     </div>
   </header>
 
@@ -265,7 +295,7 @@
           <p class="date">{date}</p>
         {/if}
         {#if data.appearance.show_greeting}
-          <h1>{greeting(now)}, {user.display_name}</h1>
+          <h1>{greeting(now)}{user ? `, ${user.display_name}` : ''}</h1>
         {/if}
       </section>
     {/if}
@@ -286,6 +316,8 @@
             maxlength="40"
             onchange={(e) => renameBoard(e.currentTarget.value)}
           />
+          <AccessBadge access={board.access} />
+          <button class="btn btn-ghost small" type="button" onclick={() => (boardVisibilityOpen = true)}>{t.visibility}</button>
           {#if data.boards.length > 1}
             <button class="btn btn-danger small" type="button" onclick={deleteBoard}>{t.deleteBoard}</button>
           {/if}
@@ -296,6 +328,7 @@
         <BoardView
           {board}
           {editing}
+          {groups}
           tileSize={data.appearance.tile_size}
           onchange={setData}
           onerror={fail}
@@ -303,32 +336,38 @@
           onedittile={(tile, sectionId) => openTileDialog(sectionId, tile)}
         />
       {:else}
-        <section class="card empty">
-          <div class="empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="28" height="28"
-              ><path
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linejoin="round"
-                d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"
-              /></svg
-            >
-          </div>
-          <h2>{t.emptyTitle}</h2>
-          <p>{user.is_admin ? t.emptyAdminLead : t.emptyLead}</p>
-          {#if user.is_admin}
-            <button class="btn btn-primary" type="button" onclick={() => openTileDialog(board.sections[0]?.id ?? 0)}
-              >+ {t.addApp}</button
-            >
-          {/if}
-        </section>
+        {@render emptyState()}
       {/if}
+    {:else if data}
+      {@render emptyState()}
     {/if}
   </main>
 
   <footer>Horizon {session.version}</footer>
 </div>
+
+{#snippet emptyState()}
+  <section class="card empty">
+    <div class="empty-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="28" height="28"
+        ><path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+          d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"
+        /></svg
+      >
+    </div>
+    <h2>{t.emptyTitle}</h2>
+    <p>{user?.is_admin ? t.emptyAdminLead : user ? t.nothingVisible : t.guestNothing}</p>
+    {#if user?.is_admin && board}
+      <button class="btn btn-primary" type="button" onclick={() => openTileDialog(board.sections[0]?.id ?? 0)}
+        >+ {t.addApp}</button
+      >
+    {/if}
+  </section>
+{/snippet}
 
 {#if searchOpen && data}
   <SearchPalette boards={data.boards} onclose={() => (searchOpen = false)} />
@@ -345,9 +384,38 @@
   />
 {/if}
 
+{#if accountOpen && user}
+  <AccountDialog {user} boards={data?.boards ?? []} onsaved={onSession} onclose={() => (accountOpen = false)} />
+{/if}
+
+{#if usersOpen && user}
+  <UsersDialog
+    me={user.id}
+    onclose={() => {
+      usersOpen = false;
+      void load();
+    }}
+  />
+{/if}
+
+{#if boardVisibilityOpen && board}
+  {@const target = board}
+  <VisibilityDialog
+    title={t.boardVisibility}
+    access={target.access}
+    {groups}
+    onsave={async (access) => {
+      setData(await api.setVisibility('board', target.id, access));
+      boardVisibilityOpen = false;
+    }}
+    onclose={() => (boardVisibilityOpen = false)}
+  />
+{/if}
+
 {#if tileDialog && catalog}
   <TileDialog
     {catalog}
+    {groups}
     sections={tileDialog.sectionId === 0 ? [] : sectionChoices}
     sectionId={tileDialog.sectionId}
     tile={tileDialog.tile}

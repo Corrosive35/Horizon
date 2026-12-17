@@ -21,6 +21,7 @@ const TILE_NAME_MAX: usize = 80;
 const DESCRIPTION_MAX: usize = 200;
 const URL_MAX: usize = 2048;
 const FIELD_MAX: usize = 2000;
+const TILE_SPAN_MAX: u8 = 6;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -33,6 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/sections/{id}", patch(rename_section).delete(delete_section))
         .route("/tiles", post(create_tile))
         .route("/tiles/{id}", patch(update_tile).delete(delete_tile))
+        .route("/tiles/{id}/size", put(set_tile_size))
         .route("/appearance", put(set_appearance))
         .route("/visibility/{kind}/{id}", put(set_visibility))
 }
@@ -93,6 +95,8 @@ pub struct Tile {
     pub icon: Option<String>,
     pub new_tab: bool,
     pub status: bool,
+    pub width: u8,
+    pub height: Option<u8>,
     /// Administrateurs seulement, comme `access` et `integration`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub probe_url: Option<String>,
@@ -650,6 +654,32 @@ async fn delete_tile(
 }
 
 #[derive(Debug, Deserialize)]
+struct SizeRequest {
+    width: u8,
+    height: Option<u8>,
+}
+
+async fn set_tile_size(
+    _: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    JsonBody(req): JsonBody<SizeRequest>,
+) -> Result<Json<Dashboard>, ApiError> {
+    let span = 1..=TILE_SPAN_MAX;
+    if !span.contains(&req.width) || !req.height.is_none_or(|h| span.contains(&h)) {
+        return Err(ApiError::invalid("tile_size_invalid", "Taille de tuile invalide."));
+    }
+    mutate(&state, move |tx| {
+        let changed = tx.execute(
+            "UPDATE tiles SET width = ?1, height = ?2 WHERE id = ?3",
+            params![req.width, req.height, id],
+        )?;
+        Ok(found(changed, "tile"))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
 struct LayoutRequest {
     sections: Vec<LayoutSection>,
 }
@@ -887,7 +917,8 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
         .collect::<Result<_, _>>()?;
     let mut tiles: Vec<(i64, Tile)> = conn
         .prepare(
-            "SELECT section_id, id, name, url, description, app_id, icon, new_tab, visibility, status_check, probe_url
+            "SELECT section_id, id, name, url, description, app_id, icon, new_tab, visibility, status_check, probe_url,
+                    width, height
              FROM tiles ORDER BY position, id",
         )?
         .query_map([], |r| {
@@ -904,6 +935,8 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
                     new_tab: r.get(7)?,
                     status: r.get(9)?,
                     probe_url: r.get(10)?,
+                    width: r.get(11)?,
+                    height: r.get(12)?,
                     access: access(r.get(8)?, &tile_groups, id),
                     integration: None,
                 },

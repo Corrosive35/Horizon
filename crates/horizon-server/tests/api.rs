@@ -329,6 +329,42 @@ async fn boards_sections_and_tiles() {
     assert_eq!(tiles[0]["name"], "Jellyfin");
     assert_eq!(tiles[1]["new_tab"], true);
     let (t1, t2) = (tiles[0]["id"].as_i64().unwrap(), tiles[1]["id"].as_i64().unwrap());
+    assert_eq!(tiles[0]["width"], 1);
+    assert_eq!(tiles[0]["height"], Value::Null);
+
+    let d = json_body(
+        app.json(
+            "PUT",
+            &format!("/api/tiles/{t1}/size"),
+            json!({ "width": 2, "height": 3 }),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(d["boards"][0]["sections"][0]["tiles"][0]["width"], 2);
+    assert_eq!(d["boards"][0]["sections"][0]["tiles"][0]["height"], 3);
+    for bad in [
+        json!({ "width": 0, "height": null }),
+        json!({ "width": 7, "height": null }),
+        json!({ "width": 1, "height": 0 }),
+        json!({ "width": 1, "height": 7 }),
+    ] {
+        let status = app
+            .json("PUT", &format!("/api/tiles/{t1}/size"), bad, Some(&c))
+            .await
+            .status();
+        assert!(status.is_client_error(), "{status}");
+    }
+    let missing = app
+        .json(
+            "PUT",
+            "/api/tiles/999/size",
+            json!({ "width": 1, "height": null }),
+            Some(&c),
+        )
+        .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 
     for bad in [
         json!({ "section_id": s1, "name": "X", "url": "javascript:alert(1)" }),
@@ -363,6 +399,10 @@ async fn boards_sections_and_tiles() {
     let medias = &d["boards"][0]["sections"][0]["tiles"];
     assert_eq!(medias[1]["name"], "Jellyfin");
     assert_eq!(medias[1]["new_tab"], false);
+    assert_eq!(
+        (medias[1]["width"].clone(), medias[1]["height"].clone()),
+        (json!(2), json!(3))
+    );
 
     let last = app.delete(&format!("/api/boards/{board}"), &c).await;
     assert_eq!(last.status(), StatusCode::CONFLICT);

@@ -49,6 +49,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   well-known website (YouTube, Gmail, Netflix… about fifty): name, icon and address are already filled in. For any
   other site, paste its address: Horizon fetches its name and icon.
 - **Organise**: sections and boards (tabs); drag tiles, or use the arrow keys on their handle.
+- **Tile size**: in "Edit" mode, pull a tile's corner to make it wider or taller (up to 6 columns and 6 rows). The
+  other tiles keep their size and fit in next to it. By default, the height follows the content; double-clicking
+  the corner returns to it.
 - **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
   network addresses).
 - **App data**: for a catalog app, tick "Show information on the tile" and paste its API key; the tile then shows

@@ -70,6 +70,113 @@
 
   const iconSize = $derived(tileSize === 'small' ? 28 : tileSize === 'large' ? 52 : 40);
 
+  // Une rangée a la hauteur d'une tuile simple : une grande tuile occupe plusieurs rangées sans étirer ses voisines.
+  const GRIDS: Record<TileSize, { min: number; row: number; gap: number }> = {
+    small: { min: 160, row: 46, gap: 8 },
+    medium: { min: 210, row: 66, gap: 12 },
+    large: { min: 260, row: 90, gap: 12 },
+  };
+  const SPAN_MAX = 6;
+  const grid = $derived(GRIDS[tileSize]);
+  let gridWidth = $state(0);
+  const cols = $derived(Math.max(1, Math.floor((gridWidth + grid.gap) / (grid.min + grid.gap))));
+
+  // Hauteur mesurée des tuiles en taille automatique, gardée en mode Modifier où leur contenu est réduit.
+  let autoRows = $state<Record<number, number>>({});
+  let preview = $state<{ id: number; width: number; height: number | null } | null>(null);
+  let resizing = $state<{
+    id: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    auto: boolean;
+    colStep: number;
+    rowStep: number;
+  } | null>(null);
+
+  const clampSpan = (value: number, max: number) => Math.min(max, Math.max(1, value));
+
+  function size(tile: Tile) {
+    const s = preview?.id === tile.id ? preview : tile;
+    return { width: Math.min(s.width, cols), height: s.height ?? autoRows[tile.id] ?? 1 };
+  }
+
+  function fitRows(id: number) {
+    return (node: HTMLElement) => {
+      const observer = new ResizeObserver(() => {
+        // Bordures, plus 4 px de rembourrage minimum en haut et en bas.
+        const need = node.offsetHeight + 10;
+        const rows = Math.max(1, Math.ceil((need + grid.gap) / (grid.row + grid.gap) - 0.001));
+        if (autoRows[id] !== rows) autoRows[id] = rows;
+      });
+      observer.observe(node);
+      return () => observer.disconnect();
+    };
+  }
+
+  function resizeStart(event: PointerEvent, tile: Tile) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
+    const current = size(tile);
+    resizing = {
+      id: tile.id,
+      x: event.clientX,
+      y: event.clientY,
+      width: current.width,
+      height: current.height,
+      auto: tile.height === null,
+      colStep: (gridWidth - grid.gap * (cols - 1)) / cols + grid.gap,
+      rowStep: grid.row + grid.gap,
+    };
+  }
+
+  function resizeMove(event: PointerEvent) {
+    const r = resizing;
+    if (!r) return;
+    const width = clampSpan(r.width + Math.round((event.clientX - r.x) / r.colStep), Math.min(cols, SPAN_MAX));
+    const rows = clampSpan(r.height + Math.round((event.clientY - r.y) / r.rowStep), SPAN_MAX);
+    const height = r.auto && rows === r.height ? null : rows;
+    if (preview?.width !== width || preview.height !== height) preview = { id: r.id, width, height };
+  }
+
+  function resizeEnd(tile: Tile, keep: boolean) {
+    if (!resizing) return;
+    resizing = null;
+    const p = preview;
+    if (keep && p && (p.width !== tile.width || p.height !== tile.height)) void saveSize(tile, p.width, p.height);
+    else preview = null;
+  }
+
+  async function saveSize(tile: Tile, width: number, height: number | null) {
+    preview = { id: tile.id, width, height };
+    try {
+      onchange(await api.setTileSize(tile.id, width, height));
+    } catch (e) {
+      onerror(e);
+    }
+    preview = null;
+  }
+
+  function resizeKey(event: KeyboardEvent, tile: Tile) {
+    const current = size(tile);
+    let width = current.width;
+    let height = tile.height;
+    if (event.key === 'ArrowRight') width += 1;
+    else if (event.key === 'ArrowLeft') width -= 1;
+    else if (event.key === 'ArrowDown') height = current.height + 1;
+    else if (event.key === 'ArrowUp') height = current.height - 1;
+    else if (event.key === 'Home') [width, height] = [1, null];
+    else return;
+    event.preventDefault();
+    width = clampSpan(width, Math.min(cols, SPAN_MAX));
+    if (height !== null) height = clampSpan(height, SPAN_MAX);
+    if (width !== tile.width || height !== tile.height) void saveSize(tile, width, height);
+  }
+
   function position(sections: Section[], tileId: number) {
     for (const s of sections) {
       const index = s.tiles.findIndex((x) => x.id === tileId);
@@ -103,6 +210,10 @@
   }
 
   function dragStart(event: DragEvent, tile: Tile) {
+    if (resizing) {
+      event.preventDefault();
+      return;
+    }
     dragging = tile.id;
     dropped = false;
     event.dataTransfer?.setData('text/plain', String(tile.id));
@@ -266,14 +377,26 @@
 
     <!-- Glisser-déposer à la souris ; l'équivalent clavier est sur la poignée de chaque tuile. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="tiles {tileSize}" ondragover={(e) => dragOverSection(e, section)} ondrop={drop}>
+    <div
+      class="tiles {tileSize}"
+      bind:clientWidth={gridWidth}
+      style:--tile-min="{grid.min}px"
+      style:--row="{grid.row}px"
+      style:--gap="{grid.gap}px"
+      ondragover={(e) => dragOverSection(e, section)}
+      ondrop={drop}
+    >
       {#each section.tiles as tile (tile.id)}
+        {@const sz = size(tile)}
         {#if editing}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="tile editing"
             class:dragging={dragging === tile.id}
-            draggable="true"
+            class:resizing={preview?.id === tile.id}
+            style:grid-column="span {sz.width}"
+            style:grid-row="span {sz.height}"
+            draggable={resizing ? 'false' : 'true'}
             ondragstart={(e) => dragStart(e, tile)}
             ondragover={(e) => dragOverTile(e, section, tile)}
             ondragend={dragEnd}
@@ -300,46 +423,77 @@
                 /></svg
               >
             </button>
+            <button
+              class="resize"
+              type="button"
+              aria-label={t.resizeTile(tile.name)}
+              title={t.resizeHint}
+              onpointerdown={(e) => resizeStart(e, tile)}
+              onpointermove={resizeMove}
+              onpointerup={() => resizeEnd(tile, true)}
+              onpointercancel={() => resizeEnd(tile, false)}
+              ondblclick={() => saveSize(tile, 1, null)}
+              onkeydown={(e) => resizeKey(e, tile)}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
+                ><path d="M14 5 5 14M14 10l-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+              >
+            </button>
+            {#if preview?.id === tile.id}
+              <span class="size-label">{sz.width} × {preview.height ?? t.auto}</span>
+            {/if}
           </div>
         {:else if hasControls(tile)}
           {@const lt = live?.tiles[tile.id]}
-          <div class="tile with-controls">
+          <div
+            class="tile with-controls"
+            class:fixed={tile.height !== null}
+            style:grid-column="span {sz.width}"
+            style:grid-row="span {sz.height}"
+          >
             {@render statusDot(tile)}
-            <a
-              class="tile-link"
-              href={tile.url}
-              target={tile.new_tab ? '_blank' : undefined}
-              rel="noopener noreferrer"
-              title={tile.description || tile.url}
-            >
-              {@render tileBody(tile)}
-            </a>
-            <div class="controls">
-              {#each lt?.toggles ?? [] as toggle (toggle.action)}
-                <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
-              {/each}
-              {#if lt?.favorites?.length}
-                <div class="favorites">
-                  {#each lt.favorites as favorite (favorite.list + favorite.item.id)}
-                    <ItemRow tile={tile.id} item={favorite.item} compact ondone={onlive} {onnotice} />
-                  {/each}
-                </div>
-              {/if}
-              {#if hasPanel(tile)}
-                <button class="see-all" type="button" onclick={() => onpanel(tile)}>{t.seeAll}</button>
-              {/if}
+            <div class="body" {@attach tile.height === null && fitRows(tile.id)}>
+              <a
+                class="tile-link"
+                href={tile.url}
+                target={tile.new_tab ? '_blank' : undefined}
+                rel="noopener noreferrer"
+                title={tile.description || tile.url}
+              >
+                {@render tileBody(tile, false)}
+              </a>
+              <div class="controls">
+                {#each lt?.toggles ?? [] as toggle (toggle.action)}
+                  <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
+                {/each}
+                {#if lt?.favorites?.length}
+                  <div class="favorites">
+                    {#each lt.favorites as favorite (favorite.list + favorite.item.id)}
+                      <ItemRow tile={tile.id} item={favorite.item} compact ondone={onlive} {onnotice} />
+                    {/each}
+                  </div>
+                {/if}
+                {#if hasPanel(tile)}
+                  <button class="see-all" type="button" onclick={() => onpanel(tile)}>{t.seeAll}</button>
+                {/if}
+              </div>
             </div>
           </div>
         {:else}
+          {@const tall = sz.height > 1 && !live?.tiles[tile.id]?.widgets?.length}
           <a
             class="tile"
+            class:fixed={tile.height !== null}
+            class:tall
+            style:grid-column="span {sz.width}"
+            style:grid-row="span {sz.height}"
             href={tile.url}
             target={tile.new_tab ? '_blank' : undefined}
             rel="noopener noreferrer"
             title={tile.description || tile.url}
           >
             {@render statusDot(tile)}
-            {@render tileBody(tile)}
+            <span class="body" {@attach tile.height === null && fitRows(tile.id)}>{@render tileBody(tile, tall)}</span>
           </a>
         {/if}
       {/each}
@@ -353,8 +507,8 @@
   </section>
 {/each}
 
-{#snippet tileBody(tile: Tile)}
-  <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
+{#snippet tileBody(tile: Tile, tall: boolean)}
+  <TileIcon icon={tile.icon} name={tile.name} size={tall ? Math.round(iconSize * 1.5) : iconSize} />
   <span class="text">
     <span class="name">{tile.name}</span>
     {#if live?.tiles[tile.id]?.widgets?.length}
@@ -417,23 +571,17 @@
   }
   .tiles {
     display: grid;
-    gap: 12px;
+    gap: var(--gap);
     grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr));
-    --tile-min: 210px;
+    grid-auto-rows: var(--row);
+    grid-auto-flow: row dense;
     min-height: 20px;
-  }
-  .tiles.small {
-    --tile-min: 160px;
-    gap: 8px;
-  }
-  .tiles.large {
-    --tile-min: 260px;
   }
   .tile {
     position: relative;
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    justify-content: center;
     min-width: 0;
     padding: 12px 14px;
     border: 1px solid var(--border);
@@ -448,15 +596,48 @@
   }
   .small .tile {
     padding: 8px 10px;
-    gap: 10px;
   }
   .large .tile {
     padding: 18px;
   }
-  .tile.with-controls {
+  .tile.fixed {
+    overflow: hidden;
+  }
+  .body {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .small .body {
+    gap: 10px;
+  }
+  .tile.with-controls.fixed {
+    justify-content: flex-start;
+  }
+  .with-controls .body {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
+  }
+  .fixed .body {
+    flex-shrink: 1;
+    min-height: 0;
+  }
+  .tall .body {
+    flex-direction: column;
+    text-align: center;
+  }
+  .tall .text {
+    max-width: 100%;
+  }
+  .tall .desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    white-space: normal;
   }
   .tile-link {
     display: flex;
@@ -476,9 +657,14 @@
   }
   .controls {
     display: grid;
+    align-content: start;
     gap: 8px;
     padding-top: 10px;
     border-top: 1px solid var(--border);
+  }
+  .fixed .controls {
+    min-height: 0;
+    overflow: auto;
   }
   .favorites {
     display: grid;
@@ -539,9 +725,46 @@
     right: 40px;
   }
   .tile.editing {
+    flex-direction: row;
     padding: 0;
     cursor: grab;
     border-style: dashed;
+  }
+  .tile.editing.resizing {
+    border-style: solid;
+    border-color: var(--accent);
+  }
+  .resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: nwse-resize;
+    touch-action: none;
+  }
+  .resize:hover,
+  .resize:focus-visible,
+  .resizing .resize {
+    color: var(--accent);
+  }
+  .size-label {
+    position: absolute;
+    left: 8px;
+    bottom: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    pointer-events: none;
   }
   .tile.dragging {
     opacity: 0.45;
@@ -579,6 +802,9 @@
     color: var(--accent);
   }
   .tile.add {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
     justify-content: center;
     border-style: dashed;
     background: transparent;

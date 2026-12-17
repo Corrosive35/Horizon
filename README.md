@@ -51,6 +51,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   et son icône.
 - **Organiser** : sections et tableaux (onglets) ; glissez les tuiles, ou utilisez les flèches du clavier sur leur
   poignée.
+- **Taille des tuiles** : en mode « Modifier », tirez le coin d'une tuile pour l'élargir ou l'allonger (jusqu'à 6
+  colonnes et 6 rangées). Les autres tuiles gardent leur taille et viennent se ranger à côté. Par défaut, la hauteur
+  suit le contenu ; un double-clic sur le coin y revient.
 - **Statut** : une pastille verte, rouge ou orange indique si l'application répond (activée d'office pour les
   applications du catalogue et les adresses du réseau local).
 - **Données des applications** : pour une application du catalogue, cochez « Afficher des informations sur la

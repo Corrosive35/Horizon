@@ -40,6 +40,9 @@ export interface Tile {
   icon: string | null;
   new_tab: boolean;
   status: boolean;
+  /** Colonnes occupées ; hauteur en rangées, `null` : ajustée au contenu. */
+  width: number;
+  height: number | null;
   probe_url?: string | null;
   access?: Access;
   integration?: IntegrationView;
@@ -335,6 +338,8 @@ export const api = {
   createTile: (input: TileInput) => request<DashboardData>('POST', 'api/tiles', input),
   updateTile: (id: number, input: TileInput) => request<DashboardData>('PATCH', `api/tiles/${id}`, input),
   deleteTile: (id: number) => request<DashboardData>('DELETE', `api/tiles/${id}`),
+  setTileSize: (id: number, width: number, height: number | null) =>
+    request<DashboardData>('PUT', `api/tiles/${id}/size`, { width, height }),
   setAppearance: (appearance: Appearance) => request<DashboardData>('PUT', 'api/appearance', appearance),
   uploadIcon: (file: File) => request<{ icon: string }>('POST', 'api/icons', undefined, file),
   favicon: (url: string) => request<{ name: string | null; icon: string | null }>('POST', 'api/favicon', { url }),

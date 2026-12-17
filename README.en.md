@@ -54,6 +54,11 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 - **App data**: for a catalog app, tick "Show information on the tile" and paste its API key; the tile then shows
   its useful figures (download queue, blocked queries, now playing…). Horizon queries the app from the server,
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum.
+- **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on
+  the tile pauses blocking for 5 min, 30 min, 1 h or until resumed. Unraid: "See all" opens the panel of containers,
+  VMs and disks, with start, stop and restart (stopping asks for confirmation); the star pins a container on the
+  tile. For Unraid, a second key reserved to actions keeps the reading key on the "guest" role. Every action is
+  recorded in a log, shown in the tile dialog.
 - **Find**: press `/` (or Ctrl+K) to search all tiles.
 - **Customise**: account menu › Appearance (background, color, tile size, clock, weather, server resources). The
   weather comes from [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the chosen

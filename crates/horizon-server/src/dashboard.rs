@@ -107,6 +107,8 @@ pub struct Tile {
 pub struct IntegrationView {
     pub fields: BTreeMap<String, String>,
     pub widgets: Vec<String>,
+    pub actions: Vec<String>,
+    pub favorites: Vec<String>,
     pub self_signed: bool,
     pub pinned: bool,
 }
@@ -296,6 +298,9 @@ struct IntegrationRequest {
     fields: HashMap<String, String>,
     #[serde(default)]
     widgets: Vec<String>,
+    /// Actions activées ; toutes sont désactivées par défaut.
+    #[serde(default)]
+    actions: Vec<String>,
     #[serde(default)]
     self_signed: bool,
 }
@@ -309,6 +314,7 @@ struct ValidIntegration {
     secrets: BTreeMap<String, String>,
     secret_ids: Vec<(String, bool)>,
     widgets: Vec<String>,
+    actions: Vec<String>,
     self_signed: bool,
 }
 
@@ -363,6 +369,18 @@ fn validate_integration(req: IntegrationRequest, app: Option<&catalog::App>) -> 
             "Choisissez au moins une information à afficher.",
         ));
     }
+    let mut actions: Vec<String> = Vec::new();
+    for id in req.actions {
+        if !app.actions.iter().any(|a| a.id == id) {
+            return Err(ApiError::invalid(
+                "action_unknown",
+                "Action inconnue pour cette application.",
+            ));
+        }
+        if !actions.contains(&id) {
+            actions.push(id);
+        }
+    }
     let (mut clear, mut secrets, mut secret_ids) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
     for field in &api.fields {
         let value = req.fields.get(&field.id).map_or("", |v| v.trim());
@@ -388,6 +406,7 @@ fn validate_integration(req: IntegrationRequest, app: Option<&catalog::App>) -> 
         secrets,
         secret_ids,
         widgets,
+        actions,
         self_signed: req.self_signed,
     })
 }
@@ -436,14 +455,26 @@ fn save_integration(
     };
     let clear = serde_json::to_string(&integration.clear).map_err(|e| DbError::Task(e.to_string()))?;
     let widgets = serde_json::to_string(&integration.widgets).map_err(|e| DbError::Task(e.to_string()))?;
+    let actions = serde_json::to_string(&integration.actions).map_err(|e| DbError::Task(e.to_string()))?;
     tx.execute(
-        "INSERT INTO integrations (tile_id, fields, secret, widgets, self_signed, tls_pin, updated_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6)
+        "INSERT INTO integrations (tile_id, fields, secret, widgets, actions, self_signed, tls_pin, updated_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)
          ON CONFLICT (tile_id) DO UPDATE SET fields = excluded.fields, secret = excluded.secret,
-           widgets = excluded.widgets, self_signed = excluded.self_signed, tls_pin = NULL,
-           updated_ms = MAX(excluded.updated_ms, integrations.updated_ms + 1)",
-        params![tile_id, clear, sealed, widgets, integration.self_signed, now_ms()],
+           widgets = excluded.widgets, actions = excluded.actions, self_signed = excluded.self_signed,
+           tls_pin = NULL, updated_ms = MAX(excluded.updated_ms, integrations.updated_ms + 1)",
+        params![
+            tile_id,
+            clear,
+            sealed,
+            widgets,
+            actions,
+            integration.self_signed,
+            now_ms()
+        ],
     )?;
+    if !same_app {
+        tx.execute("UPDATE integrations SET favorites = '[]' WHERE tile_id = ?1", [tile_id])?;
+    }
     Ok(Ok(()))
 }
 
@@ -882,13 +913,17 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
 
     if matches!(audience, Audience::Admin) {
         let mut integrations: HashMap<i64, IntegrationView> = conn
-            .prepare("SELECT tile_id, fields, widgets, self_signed, tls_pin IS NOT NULL FROM integrations")?
+            .prepare(
+                "SELECT tile_id, fields, widgets, self_signed, tls_pin IS NOT NULL, actions, favorites FROM integrations",
+            )?
             .query_map([], |r| {
                 Ok((
                     r.get(0)?,
                     IntegrationView {
                         fields: serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or_default(),
                         widgets: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(),
+                        actions: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
+                        favorites: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
                         self_signed: r.get(3)?,
                         pinned: r.get(4)?,
                     },

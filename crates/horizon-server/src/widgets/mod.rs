@@ -20,6 +20,8 @@ pub struct Request {
     /// Chemin relatif à `api.base`, requête comprise.
     pub path: String,
     pub graphql: Option<&'static str>,
+    /// Variables GraphQL, ou corps JSON d'un `POST` REST (actions).
+    pub body: Option<Value>,
 }
 
 /// Les réponses arrivent dans l'ordre des requêtes ; une réponse texte (Prometheus) est une chaîne JSON.

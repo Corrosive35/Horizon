@@ -940,3 +940,206 @@ async fn appearance_accepts_weather_place_and_resources() {
     let response = app.json("PUT", "/api/appearance", appearance, Some(&c)).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn pihole_blocking_can_be_paused_from_the_tile() {
+    use std::sync::Mutex;
+
+    use axum::routing::{get, post};
+
+    let posted: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let record = Arc::clone(&posted);
+    let blocking = Arc::new(Mutex::new(json!({ "blocking": "enabled", "timer": null })));
+    let (read_state, write_state) = (Arc::clone(&blocking), Arc::clone(&blocking));
+    let pihole = axum::Router::new()
+        .route(
+            "/api/auth",
+            post(|| async { axum::Json(json!({ "session": { "sid": "s" } })) }),
+        )
+        .route(
+            "/api/dns/blocking",
+            get(move || {
+                let state = read_state.lock().unwrap().clone();
+                async move { axum::Json(state) }
+            })
+            .post(move |axum::Json(body): axum::Json<Value>| {
+                record.lock().unwrap().push(body.clone());
+                let enabled = body["blocking"] == true;
+                *write_state.lock().unwrap() =
+                    json!({ "blocking": if enabled { "enabled" } else { "disabled" }, "timer": body["timer"] });
+                async { axum::Json(json!({ "ok": true })) }
+            }),
+        )
+        .route(
+            "/api/stats/summary",
+            get(|| async { axum::Json(json!({ "queries": { "total": 1, "percent_blocked": 0.0 } })) }),
+        );
+    let url = fake_app(pihole).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = json!({ "section_id": section, "name": "Pi-hole", "url": format!("{url}admin/"), "app_id": "pihole",
+        "visibility": "public", "integration": { "fields": { "app_password": "x" }, "widgets": ["summary"],
+        "actions": ["pause_blocking"] } });
+    let d = json_body(app.post("/api/tiles", tile, Some(&c)).await).await;
+    let id = d["boards"][0]["sections"][0]["tiles"][0]["id"].as_i64().unwrap();
+    assert_eq!(
+        d["boards"][0]["sections"][0]["tiles"][0]["integration"]["actions"],
+        json!(["pause_blocking"])
+    );
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    assert_eq!(live["tiles"][id.to_string()]["toggles"][0]["on"], true);
+    app.json("PUT", "/api/guest-access", json!({ "enabled": true }), Some(&c))
+        .await;
+    let guest = json_body(app.get("/api/live", None).await).await;
+    assert!(guest["tiles"][id.to_string()].get("toggles").is_none());
+    let path = format!("/api/tiles/{id}/actions/pause_blocking");
+    assert_eq!(
+        app.post(&path, json!({ "on": false }), None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let bad = app
+        .post(&path, json!({ "on": false, "duration_s": 999 }), Some(&c))
+        .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    let paused = json_body(
+        app.post(&path, json!({ "on": false, "duration_s": 1800 }), Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(paused["toggle"]["on"], false);
+    assert!(paused["toggle"]["until_ms"].as_i64().unwrap() > 0);
+    assert_eq!(
+        *posted.lock().unwrap(),
+        [json!({ "blocking": false, "timer": 1800 })],
+        "999 s refusé avant Pi-hole"
+    );
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    assert_eq!(
+        live["tiles"][id.to_string()]["toggles"][0]["on"],
+        false,
+        "cache oublié après l'action"
+    );
+
+    let resumed = json_body(app.post(&path, json!({ "on": true }), Some(&c)).await).await;
+    assert_eq!(resumed["toggle"]["on"], true);
+    let other = app
+        .post(&format!("/api/tiles/{id}/actions/container_power"), json!({}), Some(&c))
+        .await;
+    assert_eq!(json_body(other).await["error"], "action_disabled");
+
+    let log = json_body(app.get(&format!("/api/tiles/{id}/actions"), Some(&c)).await).await;
+    let ops: Vec<&str> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["op"].as_str().unwrap())
+        .collect();
+    assert_eq!(ops, ["resume", "pause:1800", "pause:999"]);
+    assert_eq!(log[0]["user"], "admin");
+    assert_eq!(
+        (&log[1]["error"], &log[2]["error"]),
+        (&Value::Null, &json!("action_invalid"))
+    );
+}
+
+#[tokio::test]
+async fn unraid_containers_use_the_action_key_and_server_side_checks() {
+    use std::sync::Mutex;
+
+    use axum::http::HeaderMap;
+    use axum::routing::post;
+
+    #[derive(Default)]
+    struct Fake {
+        plex_running: bool,
+        mutations: Vec<(String, String)>,
+    }
+    let fake = Arc::new(Mutex::new(Fake {
+        plex_running: true,
+        ..Fake::default()
+    }));
+    let shared = Arc::clone(&fake);
+    let unraid = axum::Router::new().route(
+        "/graphql",
+        post(move |headers: HeaderMap, axum::Json(body): axum::Json<Value>| {
+            let key = headers["x-api-key"].to_str().unwrap().to_owned();
+            let query = body["query"].as_str().unwrap_or_default().to_owned();
+            let mut fake = shared.lock().unwrap();
+            let response = if query.starts_with("mutation") {
+                fake.mutations
+                    .push((key, body["variables"]["id"].as_str().unwrap().to_owned()));
+                fake.plex_running = !query.contains("stop(");
+                json!({ "data": { "docker": { "stop": { "id": "c:1" } } } })
+            } else {
+                let state = if fake.plex_running { "RUNNING" } else { "EXITED" };
+                json!({ "data": { "docker": { "containers": [
+                    { "id": "c:1", "names": ["/plex"], "state": state, "status": "Up 3 days" },
+                    { "id": "c:2", "names": ["/sonarr"], "state": "EXITED", "status": "Exited" },
+                ] } } })
+            };
+            async move { axum::Json(response) }
+        }),
+    );
+    let url = fake_app(unraid).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = json!({ "section_id": section, "name": "Unraid", "url": url, "app_id": "unraid",
+        "integration": { "fields": { "api_key": "lecture", "action_key": "ecriture" }, "widgets": ["containers"],
+        "actions": ["container_power"] } });
+    let d = json_body(app.post("/api/tiles", tile, Some(&c)).await).await;
+    let id = d["boards"][0]["sections"][0]["tiles"][0]["id"].as_i64().unwrap();
+
+    let list = json_body(app.get(&format!("/api/tiles/{id}/lists/containers"), Some(&c)).await).await;
+    assert_eq!(list["items"][0]["name"], "plex");
+    assert_eq!(list["items"][0]["ops"][1]["op"], "stop");
+    assert_eq!(list["items"][0]["ops"][1]["confirm"], true);
+
+    let path = format!("/api/tiles/{id}/actions/container_power");
+    let refused = app
+        .post(&path, json!({ "op": "start", "target": "c:1" }), Some(&c))
+        .await;
+    assert_eq!(json_body(refused).await["error"], "action_not_allowed");
+    let unknown = app
+        .post(&path, json!({ "op": "stop", "target": "c:9" }), Some(&c))
+        .await;
+    assert_eq!(json_body(unknown).await["error"], "item_missing");
+    let removal = app
+        .post(&path, json!({ "op": "remove", "target": "c:2" }), Some(&c))
+        .await;
+    assert_eq!(json_body(removal).await["error"], "action_not_allowed");
+    assert!(fake.lock().unwrap().mutations.is_empty());
+
+    let stopped = json_body(
+        app.post(&path, json!({ "op": "stop", "target": "c:1" }), Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(stopped["list"]["items"][0]["state"], "stopped");
+    assert_eq!(
+        fake.lock().unwrap().mutations,
+        [("ecriture".to_owned(), "c:1".to_owned())]
+    );
+
+    let favorites = format!("/api/tiles/{id}/favorites");
+    let bad = app
+        .json("PUT", &favorites, json!({ "favorites": ["inconnue:plex"] }), Some(&c))
+        .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    app.json("PUT", &favorites, json!({ "favorites": ["containers:plex"] }), Some(&c))
+        .await;
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let favorite = &live["tiles"][id.to_string()]["favorites"][0];
+    assert_eq!(favorite["item"]["name"], "plex");
+    assert_eq!(favorite["item"]["ops"][0]["op"], "start");
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    assert_eq!(
+        d["boards"][0]["sections"][0]["tiles"][0]["integration"]["favorites"],
+        json!(["containers:plex"])
+    );
+}

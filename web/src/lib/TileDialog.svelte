@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, type CatalogApp, type CatalogSite, type GroupRef, type Tile, type TileInput } from './api';
+  import { api, type CatalogApp, type CatalogSite, type GroupRef, type LogEntry, type Tile, type TileInput } from './api';
+  import { logLine } from './actions';
   import Dialog from './Dialog.svelte';
   import PasswordInput from './PasswordInput.svelte';
   import TileIcon from './TileIcon.svelte';
@@ -57,6 +58,9 @@
   // svelte-ignore state_referenced_locally
   let selfSigned = $state(tile?.integration?.self_signed ?? false);
   let generated = $state<string | null>(null);
+  // svelte-ignore state_referenced_locally
+  let actions = $state<string[]>(tile?.integration?.actions ?? []);
+  let log = $state<LogEntry[] | null>(null);
   // svelte-ignore state_referenced_locally
   let advancedOpen = $state(!!tile?.probe_url);
   let hint = $state('');
@@ -160,6 +164,18 @@
     widgets = checked ? [...widgets, id] : widgets.filter((w) => w !== id);
   }
 
+  function toggleAction(id: string, checked: boolean) {
+    actions = checked ? [...actions, id] : actions.filter((a) => a !== id);
+  }
+
+  $effect(() => {
+    if (tile?.integration?.actions.length)
+      api
+        .actionLog(tile.id)
+        .then((entries) => (log = entries))
+        .catch(() => (log = null));
+  });
+
   async function fetchFavicon() {
     if (!form.url) return;
     faviconStatus = 'loading';
@@ -197,6 +213,7 @@
           ? {
               fields: Object.fromEntries(appApi.fields.map((f) => [f.id, fields[f.id] ?? ''])),
               widgets: app!.widgets.map((w) => w.id).filter((id) => widgets.includes(id)),
+              actions: app!.actions.map((a) => a.id).filter((id) => actions.includes(id)),
               self_signed: https && selfSigned,
             }
           : null;
@@ -420,6 +437,38 @@
                 </label>
               {/each}
             </fieldset>
+            {#if app.actions.length}
+              <fieldset class="widgets">
+                <legend>{t.actions}</legend>
+                {#each app.actions as a (a.id)}
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      checked={actions.includes(a.id)}
+                      onchange={(e) => toggleAction(a.id, e.currentTarget.checked)}
+                    />
+                    <span>{a.name[locale]} <span class="risk {a.risk}">{t.risks[a.risk]}</span></span>
+                  </label>
+                {/each}
+                <span class="hint">{t.actionsHint}</span>
+                {#if log}
+                  <details class="log">
+                    <summary>{t.actionLog}</summary>
+                    {#if log.length}
+                      <ul>
+                        {#each log as entry (entry.at_ms + entry.op)}
+                          <li class:failed={entry.error}>
+                            {logLine(entry)} · {entry.error ? t.logResult.failed : t.logResult.ok}
+                          </li>
+                        {/each}
+                      </ul>
+                    {:else}
+                      <p class="hint">{t.actionLogEmpty}</p>
+                    {/if}
+                  </details>
+                {/if}
+              </fieldset>
+            {/if}
             {#if https}
               <label class="check">
                 <input type="checkbox" bind:checked={selfSigned} />
@@ -622,6 +671,34 @@
   }
   .with-action > :global(:first-child) {
     flex: 1;
+  }
+  .risk {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 15%, transparent);
+  }
+  .risk.medium {
+    color: var(--warn);
+    background: color-mix(in srgb, var(--warn) 16%, transparent);
+  }
+  .log ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 2px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .log li.failed {
+    color: var(--danger);
+  }
+  .log summary {
+    font-size: 0.85rem;
   }
   details summary {
     cursor: pointer;

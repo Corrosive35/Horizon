@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .merge(icons::router())
         .merge(users::router())
         .merge(crate::live::router())
+        .merge(crate::control::router())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found", "Ressource introuvable.") })
         .layer(middleware::map_response(no_store_by_default))
 }
@@ -47,7 +48,7 @@ async fn no_store_by_default(mut response: Response) -> Response {
 #[derive(Debug)]
 pub struct ApiError {
     status: StatusCode,
-    code: &'static str,
+    pub(crate) code: &'static str,
     message: Cow<'static, str>,
 }
 

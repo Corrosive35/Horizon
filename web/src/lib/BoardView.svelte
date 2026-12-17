@@ -3,6 +3,7 @@
   import {
     api,
     type Board,
+    type CatalogApp,
     type DashboardData,
     type GroupRef,
     type LiveData,
@@ -12,8 +13,10 @@
   } from './api';
   import AccessBadge from './AccessBadge.svelte';
   import { statusText } from './format';
+  import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
   import TileStats from './TileStats.svelte';
+  import TileToggle from './TileToggle.svelte';
   import VisibilityDialog from './VisibilityDialog.svelte';
   import { t } from './i18n';
 
@@ -24,10 +27,14 @@
     groups,
     live,
     admin,
+    apps,
     onchange,
     onerror,
     onaddtile,
     onedittile,
+    onpanel,
+    onlive,
+    onnotice,
   }: {
     board: Board;
     editing: boolean;
@@ -35,11 +42,25 @@
     groups: GroupRef[];
     live: LiveData | null;
     admin: boolean;
+    apps: CatalogApp[];
     onchange: (d: DashboardData) => void;
     onerror: (e: unknown) => void;
     onaddtile: (sectionId: number) => void;
     onedittile: (tile: Tile, sectionId: number) => void;
+    onpanel: (tile: Tile) => void;
+    onlive: () => void;
+    onnotice: (message: string) => void;
   } = $props();
+
+  // Les commandes (interrupteurs, éléments épinglés, panneau) ne concernent que les administrateurs.
+  function hasPanel(tile: Tile): boolean {
+    return admin && !!tile.integration && !!apps.find((a) => a.id === tile.app_id)?.lists.length;
+  }
+
+  function hasControls(tile: Tile): boolean {
+    const t = live?.tiles[tile.id];
+    return admin && (!!t?.toggles?.length || !!t?.favorites?.length || hasPanel(tile));
+  }
 
   // Copie locale réordonnée pendant un glisser ; remplacée dès que le serveur renvoie le tableau.
   let layout = $derived(board.sections);
@@ -280,6 +301,35 @@
               >
             </button>
           </div>
+        {:else if hasControls(tile)}
+          {@const lt = live?.tiles[tile.id]}
+          <div class="tile with-controls">
+            {@render statusDot(tile)}
+            <a
+              class="tile-link"
+              href={tile.url}
+              target={tile.new_tab ? '_blank' : undefined}
+              rel="noopener noreferrer"
+              title={tile.description || tile.url}
+            >
+              {@render tileBody(tile)}
+            </a>
+            <div class="controls">
+              {#each lt?.toggles ?? [] as toggle (toggle.action)}
+                <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
+              {/each}
+              {#if lt?.favorites?.length}
+                <div class="favorites">
+                  {#each lt.favorites as favorite (favorite.list + favorite.item.id)}
+                    <ItemRow tile={tile.id} item={favorite.item} compact ondone={onlive} {onnotice} />
+                  {/each}
+                </div>
+              {/if}
+              {#if hasPanel(tile)}
+                <button class="see-all" type="button" onclick={() => onpanel(tile)}>{t.seeAll}</button>
+              {/if}
+            </div>
+          </div>
         {:else}
           <a
             class="tile"
@@ -289,13 +339,7 @@
             title={tile.description || tile.url}
           >
             {@render statusDot(tile)}
-            <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
-            <span class="text">
-              <span class="name">{tile.name}</span>
-              {#if live?.tiles[tile.id]?.widgets?.length}
-                <TileStats live={live.tiles[tile.id]} {admin} />
-              {:else if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
-            </span>
+            {@render tileBody(tile)}
           </a>
         {/if}
       {/each}
@@ -308,6 +352,16 @@
     </div>
   </section>
 {/each}
+
+{#snippet tileBody(tile: Tile)}
+  <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
+  <span class="text">
+    <span class="name">{tile.name}</span>
+    {#if live?.tiles[tile.id]?.widgets?.length}
+      <TileStats live={live.tiles[tile.id]} {admin} />
+    {:else if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
+  </span>
+{/snippet}
 
 {#snippet statusDot(tile: Tile)}
   {@const status = live?.tiles[tile.id]?.status}
@@ -398,6 +452,48 @@
   }
   .large .tile {
     padding: 18px;
+  }
+  .tile.with-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .tile-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+  .small .tile-link {
+    gap: 10px;
+  }
+  .tile.with-controls:has(.tile-link:hover),
+  .tile.with-controls:has(.tile-link:focus-visible) {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    background: var(--surface);
+  }
+  .controls {
+    display: grid;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .favorites {
+    display: grid;
+    gap: 2px;
+  }
+  .see-all {
+    justify-self: start;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
   }
   a.tile:hover,
   a.tile:focus-visible {

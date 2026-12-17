@@ -49,5 +49,5 @@ name = { fr = "Domaines les plus bloqués", en = "Top blocked domains" }
 
 [[actions]]
 id = "pause_blocking"
-name = { fr = "Suspendre le blocage quelques minutes", en = "Pause blocking for a few minutes" }
+name = { fr = "Suspendre et réactiver le blocage", en = "Pause and resume blocking" }
 risk = "low"

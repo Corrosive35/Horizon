@@ -14,6 +14,7 @@ fn get(path: impl Into<String>) -> Request {
     Request {
         path: path.into(),
         graphql: None,
+        body: None,
     }
 }
 
@@ -29,6 +30,7 @@ fn graphql(query: &'static str, parse: Parser) -> Option<Plan> {
         requests: vec![Request {
             path: String::new(),
             graphql: Some(query),
+            body: None,
         }],
         parse,
     })

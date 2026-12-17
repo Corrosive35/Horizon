@@ -52,6 +52,9 @@ pub struct Api {
     pub extra_headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing)]
     pub session: Option<Session>,
+    /// Champ facultatif d'une clé plus large, utilisée seulement pour les actions (la clé de lecture reste restreinte).
+    #[serde(default, skip_serializing)]
+    pub action_key: Option<String>,
     #[serde(default)]
     pub generated_token: bool,
     #[serde(default)]
@@ -93,7 +96,25 @@ pub struct WidgetDef {
     pub name: Localized,
 }
 
-/// Les actions (niveau 4) décrites dans les fiches ne sont pas encore lues.
+/// Les fiches décrivent toutes les actions étudiées ; seules celles implémentées (`actions::spec`) sont gardées.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActionDef {
+    pub id: String,
+    pub name: Localized,
+    pub risk: String,
+    /// `toggle` ou `item`, déduit de l'implémentation au chargement.
+    #[serde(default, skip_deserializing)]
+    pub kind: String,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListDef {
+    pub id: String,
+    pub name: Localized,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct App {
     pub id: String,
@@ -109,6 +130,10 @@ pub struct App {
     pub api: Option<Api>,
     #[serde(default)]
     pub widgets: Vec<WidgetDef>,
+    #[serde(default)]
+    pub actions: Vec<ActionDef>,
+    #[serde(default)]
+    pub lists: Vec<ListDef>,
 }
 
 /// Site public proposé à l'ajout d'une tuile : un raccourci pré-rempli, sans statut ni API.
@@ -160,7 +185,8 @@ impl Catalog {
             };
             let file = Files::get(&path).ok_or_else(|| format!("{path} illisible"))?;
             let text = std::str::from_utf8(&file.data).map_err(|e| format!("{path} : {e}"))?;
-            let app: App = toml::from_str(text).map_err(|e| format!("{path} : {e}"))?;
+            let mut app: App = toml::from_str(text).map_err(|e| format!("{path} : {e}"))?;
+            keep_implemented_actions(&mut app);
             if app.id != stem {
                 return Err(format!(
                     "{path} : l'identifiant « {} » ne correspond pas au fichier",
@@ -276,7 +302,44 @@ fn check(app: &App) -> Result<(), String> {
             return Err(format!("widget « {} » non implémenté", widget.id));
         }
     }
+    for list in &app.lists {
+        if crate::actions::list(&app.id, &list.id).is_none() {
+            return Err(format!("liste « {} » non implémentée", list.id));
+        }
+    }
+    for action in &app.actions {
+        if action
+            .list
+            .as_ref()
+            .is_some_and(|l| !app.lists.iter().any(|d| &d.id == l))
+        {
+            return Err(format!("action « {} » : liste non déclarée", action.id));
+        }
+    }
+    if api
+        .action_key
+        .as_ref()
+        .is_some_and(|k| !api.fields.iter().any(|f| &f.id == k && f.secret && f.optional))
+    {
+        return Err("[api] : action_key doit désigner un champ secret facultatif".to_owned());
+    }
     Ok(())
+}
+
+fn keep_implemented_actions(app: &mut App) {
+    let id = app.id.clone();
+    app.actions.retain_mut(|a| match crate::actions::spec(&id, &a.id) {
+        Some(crate::actions::Kind::Toggle) => {
+            a.kind = "toggle".to_owned();
+            true
+        }
+        Some(crate::actions::Kind::Item { list, .. }) => {
+            a.kind = "item".to_owned();
+            a.list = Some(list.to_owned());
+            true
+        }
+        None => false,
+    });
 }
 
 /// Le nom sert à construire un chemin : seuls minuscules, chiffres et tirets sont acceptés.

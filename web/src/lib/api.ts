@@ -48,6 +48,8 @@ export interface Tile {
 export interface IntegrationView {
   fields: Record<string, string>;
   widgets: string[];
+  actions: string[];
+  favorites: string[];
   self_signed: boolean;
   pinned: boolean;
 }
@@ -131,6 +133,64 @@ export interface CatalogApp {
   access: { scheme: string; port: number; path: string; self_signed: boolean; hint: Localized | null };
   api?: CatalogApi;
   widgets: { id: string; name: Localized }[];
+  actions: ActionDef[];
+  lists: { id: string; name: Localized }[];
+}
+
+export interface ActionDef {
+  id: string;
+  name: Localized;
+  risk: 'low' | 'medium' | 'high';
+  kind: 'toggle' | 'item';
+  list?: string;
+}
+
+export type ItemState = 'running' | 'stopped' | 'paused' | 'ok' | 'error';
+
+export interface ItemOp {
+  action: string;
+  op: string;
+  confirm: boolean;
+}
+
+export interface Item {
+  id: string;
+  name: string;
+  state: ItemState;
+  detail?: string;
+  ops?: ItemOp[];
+}
+
+export interface ToggleState {
+  action: string;
+  on: boolean;
+  until_ms?: number;
+}
+
+export interface ListData {
+  items: Item[];
+  favorites: string[];
+}
+
+export interface ActionResult {
+  toggle?: ToggleState;
+  list?: ListData;
+}
+
+export interface ActionBody {
+  op?: string;
+  target?: string;
+  on?: boolean;
+  duration_s?: number | null;
+}
+
+export interface LogEntry {
+  at_ms: number;
+  user: string | null;
+  action: string;
+  op: string;
+  target: string | null;
+  error: string | null;
 }
 
 export interface CatalogSite {
@@ -159,6 +219,7 @@ export interface CatalogApi {
 export interface IntegrationInput {
   fields: Record<string, string>;
   widgets: string[];
+  actions: string[];
   self_signed: boolean;
 }
 
@@ -201,6 +262,8 @@ export interface TileStatus {
 export interface TileLive {
   status?: TileStatus;
   widgets?: { id: string; stats?: Stat[]; error?: Problem }[];
+  toggles?: ToggleState[];
+  favorites?: { list: string; item: Item }[];
 }
 
 export interface Usage {
@@ -276,6 +339,12 @@ export const api = {
   uploadIcon: (file: File) => request<{ icon: string }>('POST', 'api/icons', undefined, file),
   favicon: (url: string) => request<{ name: string | null; icon: string | null }>('POST', 'api/favicon', { url }),
   live: () => request<LiveData>('GET', 'api/live'),
+  list: (tile: number, list: string) => request<ListData>('GET', `api/tiles/${tile}/lists/${list}`),
+  runAction: (tile: number, action: string, body: ActionBody) =>
+    request<ActionResult>('POST', `api/tiles/${tile}/actions/${action}`, body),
+  actionLog: (tile: number) => request<LogEntry[]>('GET', `api/tiles/${tile}/actions`),
+  setFavorites: (tile: number, favorites: string[]) =>
+    request<{ favorites: string[] }>('PUT', `api/tiles/${tile}/favorites`, { favorites }),
   places: (q: string, lang: string) =>
     request<(Place & { detail: string })[]>(
       'GET',

@@ -27,12 +27,19 @@ auth = "header"
 header = "x-api-key"
 min_version = "7.2"
 key_help = { fr = "Dans Unraid : Settings › Management Access › API Keys › créer une clé. Avant Unraid 7.2, installez d'abord le plugin Unraid Connect.", en = "In Unraid: Settings › Management Access › API Keys › create a key. Before Unraid 7.2, install the Unraid Connect plugin first." }
-least_privilege = { fr = "Choisissez le rôle guest (lecture). N'utilisez jamais une clé admin.", en = "Pick the guest role (read access). Never use an admin key." }
+least_privilege = { fr = "Choisissez le rôle guest (lecture). Pour les actions, une seconde clé dont le rôle permet de gérer Docker et les VM ; la clé guest reste pour la lecture.", en = "Pick the guest role (read access). For actions, a second key whose role can manage Docker and VMs; the guest key stays for reading." }
+action_key = "action_key"
 
 [[api.fields]]
 id = "api_key"
 label = { fr = "Clé d'API", en = "API key" }
 secret = true
+
+[[api.fields]]
+id = "action_key"
+label = { fr = "Clé pour les actions (facultative)", en = "Key for actions (optional)" }
+secret = true
+optional = true
 
 [[widgets]]
 id = "array"
@@ -50,7 +57,24 @@ name = { fr = "Conteneurs", en = "Containers" }
 id = "system"
 name = { fr = "Système", en = "System" }
 
+[[lists]]
+id = "containers"
+name = { fr = "Conteneurs", en = "Containers" }
+
+[[lists]]
+id = "vms"
+name = { fr = "Machines virtuelles", en = "Virtual machines" }
+
+[[lists]]
+id = "disks"
+name = { fr = "Disques", en = "Disks" }
+
 [[actions]]
 id = "container_power"
-name = { fr = "Démarrer ou arrêter un conteneur", en = "Start or stop a container" }
+name = { fr = "Démarrer, arrêter et redémarrer les conteneurs", en = "Start, stop and restart containers" }
+risk = "medium"
+
+[[actions]]
+id = "vm_power"
+name = { fr = "Démarrer, arrêter et redémarrer les machines virtuelles", en = "Start, stop and restart virtual machines" }
 risk = "medium"

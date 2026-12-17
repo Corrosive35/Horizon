@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::actions::{self, Item, Toggle};
 use crate::api::{ApiError, Viewer};
 use crate::app::AppState;
 use crate::catalog::{Api, Catalog};
@@ -33,7 +34,7 @@ const WEATHER_TTL: Duration = Duration::from_secs(15 * 60);
 const WEATHER_RETRY: Duration = Duration::from_secs(120);
 const FORGET_AFTER: Duration = Duration::from_secs(3600);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(6);
-const API_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_SMALL_BODY: usize = 64 * 1024;
 const PARALLEL: usize = 8;
@@ -48,12 +49,14 @@ pub struct Live {
     status_client: Option<Client>,
     api_client: Option<Client>,
     statuses: Mutex<HashMap<i64, Cached<Status>>>,
-    widgets: Mutex<HashMap<i64, Cached<Vec<WidgetLive>>>>,
+    widgets: Mutex<HashMap<i64, Cached<TileData>>>,
     /// Jetons de session (Pi-hole, Nginx Proxy Manager) réutilisés : certaines apps limitent le nombre de sessions.
     sessions: Mutex<HashMap<i64, (String, String)>>,
     refresh: tokio::sync::Mutex<()>,
     weather: Mutex<Option<WeatherCache>>,
     system: Sampler,
+    /// Tuiles dont une action est en cours : une seule à la fois par app.
+    busy: Mutex<HashSet<i64>>,
 }
 
 struct Cached<T> {
@@ -87,11 +90,31 @@ impl Default for Live {
             refresh: tokio::sync::Mutex::default(),
             weather: Mutex::default(),
             system: Sampler::default(),
+            busy: Mutex::default(),
         }
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+impl Live {
+    pub(crate) fn api_client(&self) -> Option<Client> {
+        self.api_client.clone()
+    }
+
+    /// Après une action, la tuile est relue à la prochaine demande.
+    pub(crate) fn forget(&self, tile: i64) {
+        lock(&self.widgets).remove(&tile);
+    }
+
+    pub(crate) fn begin(&self, tile: i64) -> bool {
+        lock(&self.busy).insert(tile)
+    }
+
+    pub(crate) fn end(&self, tile: i64) {
+        lock(&self.busy).remove(&tile);
+    }
+}
+
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -108,13 +131,13 @@ pub struct Status {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Problem {
-    error: &'static str,
+    pub(crate) error: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    http: Option<u16>,
+    pub(crate) http: Option<u16>,
 }
 
 impl Problem {
-    fn new(error: &'static str) -> Self {
+    pub(crate) fn new(error: &'static str) -> Self {
         Self { error, http: None }
     }
 
@@ -143,12 +166,30 @@ impl WidgetLive {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct Favorite {
+    list: String,
+    item: Item,
+}
+
+#[derive(Debug, Clone, Default)]
+struct TileData {
+    widgets: Vec<WidgetLive>,
+    toggles: Vec<Toggle>,
+    favorites: Vec<Favorite>,
+}
+
+/// `toggles` et `favorites` portent des actions : administrateurs seulement.
 #[derive(Debug, Serialize)]
 struct TileLive {
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<Status>,
     #[serde(skip_serializing_if = "Option::is_none")]
     widgets: Option<Vec<WidgetLive>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    toggles: Option<Vec<Toggle>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    favorites: Option<Vec<Favorite>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -172,10 +213,17 @@ struct Integration {
     fields: HashMap<String, String>,
     secret: Vec<u8>,
     widgets: Vec<String>,
+    actions: Vec<String>,
+    favorites: Vec<String>,
     self_signed: bool,
     pin: Option<String>,
     updated_ms: i64,
     key: String,
+}
+
+/// Clé de cache et de session d'une connexion : change dès que la tuile est enregistrée.
+pub(crate) fn integration_key(updated_ms: i64, root: &Url) -> String {
+    format!("{updated_ms}|{root}")
 }
 
 /// Racine de l'app : l'adresse sans le chemin d'accès du catalogue (`/admin/` pour Pi-hole, `/web` pour Plex), pour
@@ -200,6 +248,7 @@ pub fn join(root: &Url, path: &str) -> Option<Url> {
 
 async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<LiveView>, ApiError> {
     let catalog = Arc::clone(&state.catalog);
+    let admin = matches!(viewer.audience, Audience::Admin);
     let audience = viewer.audience;
     let (targets, appearance) = state.db.call(move |conn| targets(conn, &audience, &catalog)).await?;
     let live = Arc::clone(&state.live);
@@ -228,11 +277,27 @@ async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<Live
                     .filter(|c| c.key == url.as_str())
                     .map(|c| c.value.clone())
             });
-            let widgets = t
+            let data = t
                 .integration
                 .as_ref()
                 .and_then(|i| widgets.get(&t.id).filter(|c| c.key == i.key).map(|c| c.value.clone()));
-            (status.is_some() || widgets.is_some()).then_some((t.id, TileLive { status, widgets }))
+            let (widgets, toggles, favorites) = match data {
+                Some(d) => {
+                    let toggles = (admin && !d.toggles.is_empty()).then_some(d.toggles);
+                    let favorites = (admin && !d.favorites.is_empty()).then_some(d.favorites);
+                    (Some(d.widgets), toggles, favorites)
+                }
+                None => (None, None, None),
+            };
+            (status.is_some() || widgets.is_some()).then_some((
+                t.id,
+                TileLive {
+                    status,
+                    widgets,
+                    toggles,
+                    favorites,
+                },
+            ))
         })
         .collect();
     Ok(Json(LiveView {
@@ -253,7 +318,7 @@ fn targets(conn: &Connection, audience: &Audience, catalog: &Catalog) -> Result<
         .collect();
     let mut stmt = conn.prepare(
         "SELECT t.id, t.url, t.app_id, t.status_check, t.probe_url,
-                i.fields, i.secret, i.widgets, i.self_signed, i.tls_pin, i.updated_ms
+                i.fields, i.secret, i.widgets, i.self_signed, i.tls_pin, i.updated_ms, i.actions, i.favorites
          FROM tiles t LEFT JOIN integrations i ON i.tile_id = t.id",
     )?;
     let mut rows = stmt.query([])?;
@@ -279,11 +344,13 @@ fn targets(conn: &Connection, audience: &Audience, catalog: &Catalog) -> Result<
                 let updated_ms: i64 = r.get(10)?;
                 Some(Integration {
                     app_id: app.id.clone(),
-                    key: format!("{updated_ms}|{root}"),
+                    key: integration_key(updated_ms, &root),
                     root,
                     fields: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
                     secret,
                     widgets: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(),
+                    actions: serde_json::from_str(&r.get::<_, String>(11)?).unwrap_or_default(),
+                    favorites: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
                     self_signed: r.get(8)?,
                     pin: r.get(9)?,
                     updated_ms,
@@ -301,7 +368,7 @@ enum Done {
     Widgets {
         id: i64,
         key: String,
-        value: Vec<WidgetLive>,
+        value: TileData,
         retry: bool,
         pin: Option<(i64, String)>,
     },
@@ -352,11 +419,14 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                 ready.push(Done::Widgets {
                     id: t.id,
                     key: i.key.clone(),
-                    value: i
-                        .widgets
-                        .iter()
-                        .map(|w| WidgetLive::failed(w, problem.clone()))
-                        .collect(),
+                    value: TileData {
+                        widgets: i
+                            .widgets
+                            .iter()
+                            .map(|w| WidgetLive::failed(w, problem.clone()))
+                            .collect(),
+                        ..TileData::default()
+                    },
                     retry: false,
                     pin: None,
                 });
@@ -370,6 +440,8 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                 root: i.root.clone(),
                 fields,
                 widgets: i.widgets.clone(),
+                actions: i.actions.clone(),
+                favorites: i.favorites.clone(),
                 self_signed: i.self_signed,
                 pin: i.pin.clone(),
                 updated_ms: i.updated_ms,
@@ -429,6 +501,11 @@ async fn refresh(state: &AppState, targets: &[Target]) {
         statuses.retain(|_, c| c.at.elapsed() < FORGET_AFTER);
         widgets.retain(|_, c| c.at.elapsed() < FORGET_AFTER);
     }
+    save_pins(state, pins).await;
+}
+
+/// Mémorise l'empreinte d'un certificat auto-signé vu au premier contact, si la tuile n'a pas changé entre-temps.
+pub(crate) async fn save_pins(state: &AppState, pins: Vec<(i64, i64, String)>) {
     if !pins.is_empty() {
         let saved = state
             .db
@@ -544,10 +621,26 @@ struct Job {
     root: Url,
     fields: HashMap<String, String>,
     widgets: Vec<String>,
+    actions: Vec<String>,
+    favorites: Vec<String>,
     self_signed: bool,
     pin: Option<String>,
     updated_ms: i64,
     key: String,
+}
+
+async fn fetch_once(
+    caller: &Caller<'_>,
+    memo: &mut HashMap<String, Result<Value, Problem>>,
+    request: &Request,
+) -> Result<Value, Problem> {
+    let key = format!("{}#{}", request.path, request.graphql.unwrap_or_default());
+    if let Some(result) = memo.get(&key) {
+        return result.clone();
+    }
+    let result = caller.fetch(request).await;
+    memo.insert(key, result.clone());
+    result
 }
 
 impl Job {
@@ -559,14 +652,16 @@ impl Job {
             retry,
             pin,
         };
-        let failed = |problem: Problem| -> Vec<WidgetLive> {
-            self.widgets
+        let failed = |problem: Problem| TileData {
+            widgets: self
+                .widgets
                 .iter()
                 .map(|w| WidgetLive::failed(w, problem.clone()))
-                .collect()
+                .collect(),
+            ..TileData::default()
         };
         let Some(api) = catalog.get(&self.app_id).and_then(|a| a.api.as_ref()) else {
-            return done(Vec::new(), false, None);
+            return done(TileData::default(), false, None);
         };
         let pin = self.self_signed.then(|| Arc::new(Pin::new(self.pin.as_deref())));
         let client = match &pin {
@@ -585,6 +680,7 @@ impl Job {
             tile: self.id,
             key: &self.key,
             pin: pin.as_deref(),
+            action: false,
         };
         let ctx = Ctx {
             fields: &self.fields,
@@ -609,16 +705,7 @@ impl Job {
             let mut bodies = Vec::new();
             let mut problem = None;
             for request in &plan.requests {
-                let memo_key = format!("{}#{}", request.path, request.graphql.unwrap_or_default());
-                let result = match memo.get(&memo_key) {
-                    Some(result) => result.clone(),
-                    None => {
-                        let result = caller.fetch(request).await;
-                        memo.insert(memo_key, result.clone());
-                        result
-                    }
-                };
-                match result {
+                match fetch_once(&caller, &mut memo, request).await {
                     Ok(body) => bodies.push(body),
                     Err(p) => {
                         problem = Some(p);
@@ -643,28 +730,96 @@ impl Job {
                 },
             });
         }
+        let mut data = TileData {
+            widgets: results,
+            ..TileData::default()
+        };
+        if stop.is_none() {
+            self.read_actions(&caller, &mut memo, &mut data).await;
+        }
         let retry = stop.as_ref().is_none_or(|p| p.error != "auth_failed");
         let new_pin = pin
             .filter(|p| p.is_new())
             .and_then(|p| p.seen())
             .map(|p| (self.updated_ms, p));
-        done(results, retry, new_pin)
+        done(data, retry, new_pin)
+    }
+
+    /// État des interrupteurs et éléments épinglés : affichés sur la tuile pour les administrateurs.
+    async fn read_actions(
+        &self,
+        caller: &Caller<'_>,
+        memo: &mut HashMap<String, Result<Value, Problem>>,
+        data: &mut TileData,
+    ) {
+        let now = crate::db::now_ms();
+        for action in &self.actions {
+            let Some((request, parse)) = actions::toggle_state(&self.app_id, action) else {
+                continue;
+            };
+            if let Ok(body) = fetch_once(caller, memo, &request).await
+                && let Some((on, until_ms)) = parse(&body, now)
+            {
+                data.toggles.push(Toggle {
+                    action: action.clone(),
+                    on,
+                    until_ms,
+                });
+            }
+        }
+        let mut lists: Vec<&str> = self
+            .favorites
+            .iter()
+            .filter_map(|f| f.split_once(':').map(|(list, _)| list))
+            .collect();
+        lists.sort_unstable();
+        lists.dedup();
+        let mut found: HashMap<&str, Favorite> = HashMap::new();
+        for list in lists {
+            let Some(plan) = actions::list(&self.app_id, list) else {
+                continue;
+            };
+            let Some(items) = fetch_once(caller, memo, &plan.request)
+                .await
+                .ok()
+                .and_then(|body| (plan.parse)(&body))
+            else {
+                continue;
+            };
+            let items = actions::with_ops(&self.app_id, list, &self.actions, items);
+            for favorite in &self.favorites {
+                if let Some(name) = favorite.strip_prefix(list).and_then(|r| r.strip_prefix(':'))
+                    && let Some(item) = items.iter().find(|i| i.name == name)
+                {
+                    found.insert(
+                        favorite,
+                        Favorite {
+                            list: list.to_owned(),
+                            item: item.clone(),
+                        },
+                    );
+                }
+            }
+        }
+        data.favorites = self.favorites.iter().filter_map(|f| found.remove(f.as_str())).collect();
     }
 }
 
-struct Caller<'a> {
-    live: &'a Live,
-    client: Client,
-    api: &'a Api,
-    root: &'a Url,
-    fields: &'a HashMap<String, String>,
-    tile: i64,
-    key: &'a str,
-    pin: Option<&'a Pin>,
+pub(crate) struct Caller<'a> {
+    pub(crate) live: &'a Live,
+    pub(crate) client: Client,
+    pub(crate) api: &'a Api,
+    pub(crate) root: &'a Url,
+    pub(crate) fields: &'a HashMap<String, String>,
+    pub(crate) tile: i64,
+    pub(crate) key: &'a str,
+    pub(crate) pin: Option<&'a Pin>,
+    /// Requête d'action : la clé d'actions de la fiche remplace la clé de lecture quand elle est renseignée.
+    pub(crate) action: bool,
 }
 
 impl Caller<'_> {
-    async fn fetch(&self, request: &Request) -> Result<Value, Problem> {
+    pub(crate) async fn fetch(&self, request: &Request) -> Result<Value, Problem> {
         let path = format!("{}{}", self.api.base.trim_end_matches('/'), request.path);
         let url = join(self.root, &path).ok_or_else(|| Problem::new("unreachable"))?;
         let session = self.api.auth == "session";
@@ -674,9 +829,13 @@ impl Caller<'_> {
             } else {
                 None
             };
-            let builder = match request.graphql {
-                Some(query) => self.client.post(url.clone()).json(&json!({ "query": query })),
-                None => self.client.get(url.clone()),
+            let builder = match (request.graphql, &request.body) {
+                (Some(query), variables) => self
+                    .client
+                    .post(url.clone())
+                    .json(&json!({ "query": query, "variables": variables })),
+                (None, Some(body)) => self.client.post(url.clone()).json(body),
+                (None, None) => self.client.get(url.clone()),
             };
             let response = self
                 .authorize(builder, token.as_deref())
@@ -698,6 +857,9 @@ impl Caller<'_> {
     fn decode(&self, body: &[u8], graphql: bool) -> Result<Value, Problem> {
         if self.api.kind == "prometheus" {
             return Ok(Value::from(String::from_utf8_lossy(body).into_owned()));
+        }
+        if body.iter().all(u8::is_ascii_whitespace) {
+            return Ok(Value::Null);
         }
         let value: Value = serde_json::from_slice(body).map_err(|_| Problem::new("bad_response"))?;
         if graphql
@@ -724,12 +886,19 @@ impl Caller<'_> {
 
     /// Valeur du premier champ secret : la clé, dans tous les modes à clé unique.
     fn key_value(&self) -> &str {
+        let action_key = self.api.action_key.as_deref();
+        let filled = |id: &str| self.fields.get(id).map(String::as_str).filter(|v| !v.is_empty());
+        if self.action
+            && let Some(key) = action_key.and_then(filled)
+        {
+            return key;
+        }
         self.api
             .fields
             .iter()
-            .find(|f| f.secret)
-            .and_then(|f| self.fields.get(&f.id))
-            .map_or("", String::as_str)
+            .find(|f| f.secret && Some(f.id.as_str()) != action_key)
+            .and_then(|f| filled(&f.id))
+            .unwrap_or_default()
     }
 
     fn authorize(&self, builder: RequestBuilder, token: Option<&str>) -> RequestBuilder {

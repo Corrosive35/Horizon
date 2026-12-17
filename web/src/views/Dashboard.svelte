@@ -12,6 +12,7 @@
   } from '../lib/api';
   import AccessBadge from '../lib/AccessBadge.svelte';
   import AccountDialog from '../lib/AccountDialog.svelte';
+  import AppPanel from '../lib/AppPanel.svelte';
   import { applyAppearance } from '../lib/appearance';
   import AppearanceDialog from '../lib/AppearanceDialog.svelte';
   import BoardView from '../lib/BoardView.svelte';
@@ -51,6 +52,7 @@
   let menu: HTMLElement | undefined = $state();
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let live = $state<LiveData | null>(null);
+  let panelTile = $state<Tile | null>(null);
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
   const board = $derived(data?.boards.find((b) => b.id === activeId) ?? data?.boards[0]);
@@ -65,7 +67,13 @@
     ),
   );
   const dialogOpen = $derived(
-    searchOpen || appearanceOpen || accountOpen || usersOpen || boardVisibilityOpen || tileDialog !== null,
+    searchOpen ||
+      appearanceOpen ||
+      accountOpen ||
+      usersOpen ||
+      boardVisibilityOpen ||
+      tileDialog !== null ||
+      panelTile !== null,
   );
   const time = $derived(now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
   const date = $derived(now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }));
@@ -105,7 +113,11 @@
   function fail(e: unknown) {
     if (e instanceof ApiError && e.status === 401) return onLogout();
     if (e instanceof ApiError && e.code === 'layout_outdated') void load();
-    notice = errorText(e);
+    notify(errorText(e));
+  }
+
+  function notify(message: string) {
+    notice = message;
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => (notice = ''), 6000);
   }
@@ -122,6 +134,12 @@
 
   onMount(() => {
     void load();
+    // Les administrateurs ont besoin du catalogue pour savoir quelles tuiles ont un panneau.
+    if (session.user?.is_admin)
+      api
+        .catalog()
+        .then((c) => (catalog ??= c))
+        .catch(() => {});
     const timer = setInterval(() => (now = new Date()), 1000);
     const onVisible = () => {
       if (!document.hidden) void refreshLive();
@@ -366,6 +384,10 @@
           {groups}
           {live}
           admin={!!user?.is_admin}
+          apps={catalog?.apps ?? []}
+          onpanel={(tile) => (panelTile = tile)}
+          onlive={() => void refreshLive()}
+          onnotice={notify}
           tileSize={data.appearance.tile_size}
           onchange={setData}
           onerror={fail}
@@ -461,6 +483,22 @@
     ondelete={tileDialog.tile ? deleteTile : undefined}
     onclose={() => (tileDialog = null)}
   />
+{/if}
+
+{#if panelTile && catalog}
+  {@const app = catalog.apps.find((a) => a.id === panelTile?.app_id)}
+  {#if app}
+    <AppPanel
+      tile={panelTile}
+      {app}
+      status={live?.tiles[panelTile.id]?.status}
+      onclose={() => (panelTile = null)}
+      ondone={(favoritesChanged) => {
+        if (favoritesChanged) void load();
+        else void refreshLive();
+      }}
+    />
+  {/if}
 {/if}
 
 {#if notice}

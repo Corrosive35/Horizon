@@ -1,8 +1,10 @@
+pub mod actions;
 pub mod api;
 pub mod app;
 pub mod auth;
 pub mod catalog;
 pub mod config;
+pub mod control;
 pub mod dashboard;
 pub mod db;
 pub mod health;

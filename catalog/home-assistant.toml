@@ -31,6 +31,12 @@ id = "api_key"
 label = { fr = "Jeton d'accès longue durée", en = "Long-lived access token" }
 secret = true
 
+[[api.fields]]
+id = "entities"
+label = { fr = "Entités à afficher (jusqu'à 6, séparées par des virgules)", en = "Entities to show (up to 6, comma-separated)" }
+optional = true
+placeholder = "sensor.salon_temperature, light.cuisine"
+
 [[widgets]]
 id = "entities"
 name = { fr = "Entités choisies", en = "Selected entities" }

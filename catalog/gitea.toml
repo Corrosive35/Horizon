@@ -40,6 +40,3 @@ name = { fr = "Notifications non lues", en = "Unread notifications" }
 id = "pull_requests"
 name = { fr = "Pull requests ouvertes", en = "Open pull requests" }
 
-[[widgets]]
-id = "recent_repos"
-name = { fr = "Dépôts récents", en = "Recent repositories" }

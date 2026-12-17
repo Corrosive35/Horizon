@@ -1,8 +1,19 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { api, type Board, type DashboardData, type GroupRef, type Section, type Tile, type TileSize } from './api';
+  import {
+    api,
+    type Board,
+    type DashboardData,
+    type GroupRef,
+    type LiveData,
+    type Section,
+    type Tile,
+    type TileSize,
+  } from './api';
   import AccessBadge from './AccessBadge.svelte';
+  import { statusText } from './format';
   import TileIcon from './TileIcon.svelte';
+  import TileStats from './TileStats.svelte';
   import VisibilityDialog from './VisibilityDialog.svelte';
   import { t } from './i18n';
 
@@ -11,6 +22,8 @@
     editing,
     tileSize,
     groups,
+    live,
+    admin,
     onchange,
     onerror,
     onaddtile,
@@ -20,6 +33,8 @@
     editing: boolean;
     tileSize: TileSize;
     groups: GroupRef[];
+    live: LiveData | null;
+    admin: boolean;
     onchange: (d: DashboardData) => void;
     onerror: (e: unknown) => void;
     onaddtile: (sectionId: number) => void;
@@ -243,6 +258,7 @@
             ondragend={dragEnd}
           >
             <button class="tile-main" type="button" aria-label={t.editTile(tile.name)} onclick={() => onedittile(tile, section.id)}>
+              {@render statusDot(tile)}
               <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
               <span class="text"><span class="name">{tile.name}</span></span>
               <AccessBadge access={tile.access} />
@@ -272,10 +288,13 @@
             rel="noopener noreferrer"
             title={tile.description || tile.url}
           >
+            {@render statusDot(tile)}
             <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
             <span class="text">
               <span class="name">{tile.name}</span>
-              {#if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
+              {#if live?.tiles[tile.id]?.widgets?.length}
+                <TileStats live={live.tiles[tile.id]} {admin} />
+              {:else if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
             </span>
           </a>
         {/if}
@@ -289,6 +308,13 @@
     </div>
   </section>
 {/each}
+
+{#snippet statusDot(tile: Tile)}
+  {@const status = live?.tiles[tile.id]?.status}
+  {#if status}
+    <span class="dot {status.state}" title={statusText(status)}><span class="sr-only">{statusText(status)}</span></span>
+  {/if}
+{/snippet}
 
 {#if visibilityFor}
   {@const target = visibilityFor}
@@ -381,6 +407,7 @@
   }
   .text {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
   }
   .name,
@@ -395,6 +422,25 @@
   .desc {
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .dot {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .dot.down {
+    background: var(--danger);
+  }
+  .dot.maintenance {
+    background: var(--warn);
+  }
+  .tile.editing .dot {
+    right: 40px;
   }
   .tile.editing {
     padding: 0;

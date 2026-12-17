@@ -1,11 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ApiError, api, type CatalogApp, type DashboardData, type Session, type Tile, type TileInput } from '../lib/api';
+  import {
+    ApiError,
+    api,
+    type CatalogApp,
+    type DashboardData,
+    type LiveData,
+    type Session,
+    type Tile,
+    type TileInput,
+  } from '../lib/api';
   import AccessBadge from '../lib/AccessBadge.svelte';
   import AccountDialog from '../lib/AccountDialog.svelte';
   import { applyAppearance } from '../lib/appearance';
   import AppearanceDialog from '../lib/AppearanceDialog.svelte';
   import BoardView from '../lib/BoardView.svelte';
+  import InfoBar from '../lib/InfoBar.svelte';
   import Logo from '../lib/Logo.svelte';
   import SearchPalette from '../lib/SearchPalette.svelte';
   import TileDialog from '../lib/TileDialog.svelte';
@@ -40,6 +50,8 @@
   let menuOpen = $state(false);
   let menu: HTMLElement | undefined = $state();
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  let live = $state<LiveData | null>(null);
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
   const board = $derived(data?.boards.find((b) => b.id === activeId) ?? data?.boards[0]);
   const hasTiles = $derived(board?.sections.some((s) => s.tiles.length > 0) ?? false);
@@ -74,6 +86,20 @@
   function setData(d: DashboardData) {
     data = d;
     applyAppearance(d.appearance);
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(refreshLive, 300);
+  }
+
+  // Le serveur ne rafraîchit statut et widgets que lorsqu'on les lui demande : un onglet caché ne demande rien.
+  async function refreshLive() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(refreshLive, 30_000);
+    if (document.hidden) return;
+    try {
+      live = await api.live();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) onLogout();
+    }
   }
 
   function fail(e: unknown) {
@@ -97,7 +123,15 @@
   onMount(() => {
     void load();
     const timer = setInterval(() => (now = new Date()), 1000);
-    return () => clearInterval(timer);
+    const onVisible = () => {
+      if (!document.hidden) void refreshLive();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(liveTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   });
 
   function selectBoard(id: number) {
@@ -288,7 +322,7 @@
   </header>
 
   <main>
-    {#if data && (data.appearance.show_clock || data.appearance.show_greeting)}
+    {#if data && (data.appearance.show_clock || data.appearance.show_greeting || live?.weather || live?.resources)}
       <section class="hero">
         {#if data.appearance.show_clock}
           <p class="time">{time}</p>
@@ -297,6 +331,7 @@
         {#if data.appearance.show_greeting}
           <h1>{greeting(now)}{user ? `, ${user.display_name}` : ''}</h1>
         {/if}
+        {#if live}<InfoBar {live} />{/if}
       </section>
     {/if}
 
@@ -329,6 +364,8 @@
           {board}
           {editing}
           {groups}
+          {live}
+          admin={!!user?.is_admin}
           tileSize={data.appearance.tile_size}
           onchange={setData}
           onerror={fail}

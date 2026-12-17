@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type CatalogApp, type GroupRef, type Tile, type TileInput } from './api';
   import Dialog from './Dialog.svelte';
+  import PasswordInput from './PasswordInput.svelte';
   import TileIcon from './TileIcon.svelte';
   import VisibilityPicker from './VisibilityPicker.svelte';
   import { errorText, locale, normalize, t } from './i18n';
@@ -40,7 +41,22 @@
     new_tab: tile?.new_tab ?? true,
     visibility: tile?.access?.visibility ?? 'everyone',
     groups: tile?.access?.groups ?? [],
+    status: tile?.status ?? false,
+    probe_url: tile?.probe_url ?? null,
+    integration: null,
   });
+  // Connexion à l'API : les champs secrets restent vides, le serveur garde les valeurs enregistrées.
+  // svelte-ignore state_referenced_locally
+  let dataEnabled = $state(!!tile?.integration);
+  // svelte-ignore state_referenced_locally
+  let fields = $state<Record<string, string>>({ ...emptyFields(tile?.app_id), ...tile?.integration?.fields });
+  // svelte-ignore state_referenced_locally
+  let widgets = $state<string[]>(tile?.integration?.widgets ?? []);
+  // svelte-ignore state_referenced_locally
+  let selfSigned = $state(tile?.integration?.self_signed ?? false);
+  let generated = $state<string | null>(null);
+  // svelte-ignore state_referenced_locally
+  let advancedOpen = $state(!!tile?.probe_url);
   let hint = $state('');
   let error = $state('');
   let busy = $state(false);
@@ -48,6 +64,9 @@
   let fileInput: HTMLInputElement | undefined = $state();
 
   const app = $derived(catalog.find((a) => a.id === form.app_id));
+  const appApi = $derived(app?.api);
+  const savedIntegration = $derived(!!tile?.integration && tile.app_id === form.app_id);
+  const https = $derived(/^https:/i.test(form.probe_url?.trim() || form.url));
   const candidateUrl = $derived(toUrl(query.trim()));
   const matches = $derived.by(() => {
     const q = normalize(query.trim());
@@ -56,6 +75,11 @@
       [a.name, a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
     );
   });
+
+  function emptyFields(appId: string | null | undefined): Record<string, string> {
+    const api = catalog.find((a) => a.id === appId)?.api;
+    return Object.fromEntries((api?.fields ?? []).map((f) => [f.id, '']));
+  }
 
   function toUrl(q: string): string | null {
     if (!q || /\s/.test(q)) return null;
@@ -78,14 +102,45 @@
     form.description = a.description[locale];
     form.app_id = a.id;
     form.icon = `catalog:${a.icon}`;
+    form.status = true;
     hint = a.access.hint?.[locale] ?? t.urlPrefilled;
+    widgets = a.widgets.slice(0, 2).map((w) => w.id);
+    fields = emptyFields(a.id);
+    selfSigned = a.access.self_signed;
     step = 'form';
   }
 
   function pickUrl(url: string | null) {
     form.url = url ?? '';
+    form.status = !!url && looksLocal(url);
     step = 'form';
     if (url) void fetchFavicon();
+  }
+
+  // Par défaut, seuls les services du réseau local sont surveillés : sonder un site public n'apprend rien.
+  function looksLocal(url: string): boolean {
+    let host: string;
+    try {
+      host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    } catch {
+      return false;
+    }
+    return (
+      !host.includes('.') ||
+      /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(host) ||
+      /\.(local|lan|home|internal|home\.arpa)$/.test(host) ||
+      host.includes(':')
+    );
+  }
+
+  function generateToken(id: string) {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    fields[id] = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    generated = id;
+  }
+
+  function toggleWidget(id: string, checked: boolean) {
+    widgets = checked ? [...widgets, id] : widgets.filter((w) => w !== id);
   }
 
   async function fetchFavicon() {
@@ -120,7 +175,20 @@
     error = '';
     busy = true;
     try {
-      await onsave({ ...form, groups: form.visibility === 'groups' ? form.groups : [] });
+      const integration =
+        dataEnabled && appApi
+          ? {
+              fields: Object.fromEntries(appApi.fields.map((f) => [f.id, fields[f.id] ?? ''])),
+              widgets: app!.widgets.map((w) => w.id).filter((id) => widgets.includes(id)),
+              self_signed: https && selfSigned,
+            }
+          : null;
+      await onsave({
+        ...form,
+        groups: form.visibility === 'groups' ? form.groups : [],
+        probe_url: form.probe_url?.trim() || null,
+        integration,
+      });
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -250,6 +318,103 @@
         </div>
       {/if}
       <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
+      <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
+
+      {#if app && appApi}
+        <fieldset class="data">
+          <legend>{t.appData}</legend>
+          <label class="check">
+            <input type="checkbox" bind:checked={dataEnabled} />
+            <span><strong>{t.showData}</strong><small>{t.showDataHint}</small></span>
+          </label>
+          {#if dataEnabled}
+            <dl class="help">
+              <dt>{t.whereKey}</dt>
+              <dd>{appApi.key_help[locale]}</dd>
+              <dt>{t.leastPrivilege}</dt>
+              <dd>{appApi.least_privilege[locale]}</dd>
+            </dl>
+            {#if appApi.min_version}<p class="hint">{t.minVersion(appApi.min_version)}</p>{/if}
+            {#each appApi.fields as field (field.id)}
+              <div class="field">
+                <label for="api-{field.id}">
+                  {field.label[locale]}
+                  {#if field.optional}<span class="optional">({t.optional})</span>{/if}
+                </label>
+                {#if field.secret && generated !== field.id}
+                  <div class="with-action">
+                    <PasswordInput
+                      id="api-{field.id}"
+                      bind:value={fields[field.id]}
+                      autocomplete="new-password"
+                      required={!savedIntegration && !field.optional}
+                      placeholder={savedIntegration ? t.keptSecret : undefined}
+                    />
+                    {#if appApi.generated_token}
+                      <button class="btn btn-ghost small" type="button" onclick={() => generateToken(field.id)}
+                        >{t.generate}</button
+                      >
+                    {/if}
+                  </div>
+                {:else}
+                  <input
+                    id="api-{field.id}"
+                    class="input"
+                    bind:value={fields[field.id]}
+                    placeholder={field.placeholder}
+                    autocomplete="off"
+                    spellcheck="false"
+                    autocapitalize="none"
+                  />
+                  {#if generated === field.id}<span class="hint">{t.generatedHint}</span>{/if}
+                {/if}
+              </div>
+            {/each}
+            <fieldset class="widgets">
+              <legend>{t.widgetsToShow}</legend>
+              {#each app.widgets as w (w.id)}
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={widgets.includes(w.id)}
+                    onchange={(e) => toggleWidget(w.id, e.currentTarget.checked)}
+                  />
+                  {w.name[locale]}
+                </label>
+              {/each}
+            </fieldset>
+            {#if https}
+              <label class="check">
+                <input type="checkbox" bind:checked={selfSigned} />
+                <span
+                  ><strong>{t.selfSigned}</strong><small
+                    >{t.selfSignedHint}{tile?.integration?.pinned && selfSigned ? ` ${t.pinned}` : ''}</small
+                  ></span
+                >
+              </label>
+            {/if}
+            <p class="hint">{t.secretsNote}</p>
+          {/if}
+        </fieldset>
+      {/if}
+
+      <details bind:open={advancedOpen}>
+        <summary>{t.advanced}</summary>
+        <div class="field">
+          <label for="tile-probe">{t.probeUrl} <span class="optional">({t.optional})</span></label>
+          <input
+            id="tile-probe"
+            class="input"
+            type="url"
+            bind:value={form.probe_url}
+            placeholder="http://192.168.1.10:8096"
+            spellcheck="false"
+            autocapitalize="none"
+            aria-describedby="tile-probe-hint"
+          />
+          <span class="hint" id="tile-probe-hint">{t.probeUrlHint}</span>
+        </div>
+      </details>
       <VisibilityPicker bind:visibility={form.visibility} bind:selected={form.groups} {groups} />
       {#if error}<p class="alert" role="alert">{error}</p>{/if}
     </form>
@@ -346,6 +511,76 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .check:has(small) {
+    align-items: flex-start;
+  }
+  .check:has(small) input {
+    margin-top: 3px;
+  }
+  .check span {
+    display: grid;
+  }
+  .check small {
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  legend {
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+  }
+  .data {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+  }
+  .data legend {
+    padding: 0 4px;
+    margin-bottom: 0;
+  }
+  .widgets {
+    gap: 6px;
+  }
+  .help {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 10px;
+    margin: 0;
+    font-size: 0.85rem;
+  }
+  .help dt {
+    font-weight: 600;
+  }
+  .help dd {
+    margin: 0;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .with-action {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .with-action > :global(:first-child) {
+    flex: 1;
+  }
+  details summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  details[open] summary {
+    margin-bottom: 10px;
   }
   .spacer {
     flex: 1;

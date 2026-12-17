@@ -5,8 +5,8 @@
 Tableau de bord auto-hébergé pour ranger vos applications et vos raccourcis, et les partager avec d'autres
 utilisateurs. Puissant, mais simple : une image, un volume, un port, et tout se règle depuis l'interface.
 
-> Horizon est en tout début de développement (version 0.1). Les tableaux, les tuiles, les utilisateurs, la
-> découverte Docker et les widgets arrivent dans les prochaines versions.
+> Horizon est en tout début de développement (version 0.1). La connexion par passkey, l'export de la configuration
+> et la découverte des conteneurs Docker arrivent dans les prochaines versions.
 
 ## Installation
 
@@ -50,8 +50,16 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   site, collez son adresse : Horizon récupère son nom et son icône.
 - **Organiser** : sections et tableaux (onglets) ; glissez les tuiles, ou utilisez les flèches du clavier sur leur
   poignée.
+- **Statut** : une pastille verte, rouge ou orange indique si l'application répond (activée d'office pour les
+  applications du catalogue et les adresses du réseau local).
+- **Données des applications** : pour une application du catalogue, cochez « Afficher des informations sur la
+  tuile » et collez sa clé d'API ; la tuile affiche alors ses chiffres utiles (file de téléchargement, requêtes
+  bloquées, lectures en cours…). Horizon interroge l'application depuis le serveur, en lecture seule ; la fenêtre
+  indique où trouver la clé et comment la limiter au strict nécessaire.
 - **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
-- **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge).
+- **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, météo, ressources du
+  serveur). La météo vient d'[Open-Meteo](https://open-meteo.com), interrogé par le serveur avec les coordonnées
+  du lieu choisi.
 - **Partager** : menu du compte › Utilisateurs. Créez un compte, Horizon génère un lien d'invitation (valable
   7 jours, utilisable une fois) que vous envoyez à la personne : elle choisit elle-même son mot de passe. Les
   groupes (« Famille », « Médias »…) permettent de réserver un tableau, une section ou une tuile à certaines
@@ -67,6 +75,17 @@ Horizon fonctionne en sous-domaine (`horizon.exemple.fr`) sans aucun réglage. P
 (`exemple.fr/horizon`), indiquez-le avec `HORIZON_BASE_PATH=/horizon` et transmettez le chemin complet au conteneur.
 
 Horizon lit `X-Forwarded-Proto` pour savoir que la connexion est en HTTPS et protège alors son cookie de session.
+
+Si une application est protégée par un proxy d'authentification (Authelia, authentik…), indiquez dans la tuile,
+sous « Options avancées », une adresse interne par laquelle le serveur Horizon la joint directement (par exemple
+`http://192.168.1.10:8989`). Les certificats auto-signés (Proxmox, Portainer…) s'acceptent tuile par tuile : leur
+empreinte est mémorisée au premier contact, et Horizon s'arrête si elle change.
+
+## Clés des applications
+
+Les clés d'API sont chiffrées dans la base avec une clé propre à votre installation, `secret.key`, créée dans le
+dossier de données au premier lancement. Elles ne sont jamais renvoyées au navigateur. Sauvegardez `secret.key`
+avec `horizon.sqlite` : sans lui, les clés des applications seront à saisir de nouveau.
 
 ## Réglages avancés
 

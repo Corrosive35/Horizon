@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { Appearance, Background, TileSize } from './api';
+  import { api, type Appearance, type Background, type Place, type TileSize } from './api';
   import { applyAppearance } from './appearance';
   import Dialog from './Dialog.svelte';
-  import { errorText, t } from './i18n';
+  import { errorText, locale, t } from './i18n';
 
   let {
     appearance,
@@ -14,6 +14,9 @@
   let draft = $state<Appearance>({ ...appearance });
   let error = $state('');
   let saved = false;
+  let placeQuery = $state('');
+  let places = $state<(Place & { detail: string })[] | null>(null);
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   const backgrounds: Background[] = ['horizon', 'dawn', 'ocean', 'forest', 'plain'];
   const sizes: TileSize[] = ['small', 'medium', 'large'];
@@ -29,6 +32,29 @@
     } catch (e) {
       error = errorText(e);
     }
+  }
+
+  function searchPlaces() {
+    clearTimeout(searchTimer);
+    const q = placeQuery.trim();
+    if (q.length < 2) {
+      places = null;
+      return;
+    }
+    searchTimer = setTimeout(async () => {
+      try {
+        const found = await api.places(q, locale);
+        if (placeQuery.trim() === q) places = found;
+      } catch (e) {
+        error = errorText(e);
+      }
+    }, 350);
+  }
+
+  function choosePlace(place: Place) {
+    draft.weather = { name: place.name, latitude: place.latitude, longitude: place.longitude };
+    placeQuery = '';
+    places = null;
   }
 
   function close() {
@@ -90,7 +116,45 @@
     <div class="toggles">
       <label class="check"><input type="checkbox" bind:checked={draft.show_clock} /> {t.showClock}</label>
       <label class="check"><input type="checkbox" bind:checked={draft.show_greeting} /> {t.showGreeting}</label>
+      <label class="check"><input type="checkbox" bind:checked={draft.show_resources} /> {t.showResources}</label>
     </div>
+
+    <fieldset>
+      <legend>{t.weather}</legend>
+      {#if draft.weather}
+        <div class="place">
+          <strong>{draft.weather.name}</strong>
+          <button class="btn btn-ghost small" type="button" onclick={() => (draft.weather = null)}>{t.weatherRemove}</button>
+        </div>
+      {:else}
+        <input
+          class="input"
+          type="search"
+          bind:value={placeQuery}
+          oninput={searchPlaces}
+          placeholder={t.weatherSearch}
+          aria-label={t.weatherSearch}
+          autocomplete="off"
+        />
+        {#if places?.length}
+          <ul class="places">
+            {#each places as place, i (i)}
+              <li>
+                <button type="button" onclick={() => choosePlace(place)}>
+                  <strong>{place.name}</strong>
+                  {#if place.detail}<small>{place.detail}</small>{/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {:else if places}
+          <p class="hint">{t.weatherNoResult}</p>
+        {:else}
+          <p class="hint">{t.weatherNone}</p>
+        {/if}
+      {/if}
+      <p class="hint">{t.weatherHint}</p>
+    </fieldset>
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
   </div>
 
@@ -202,5 +266,40 @@
   }
   .spacer {
     flex: 1;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .place {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .places {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .places button {
+    width: 100%;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 10px;
+    text-align: left;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    cursor: pointer;
+  }
+  .places button:hover,
+  .places button:focus-visible {
+    border-color: var(--accent);
+  }
+  .places small {
+    color: var(--muted);
   }
 </style>

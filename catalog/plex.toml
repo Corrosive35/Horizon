@@ -37,10 +37,3 @@ secret = true
 id = "now_playing"
 name = { fr = "Lectures en cours", en = "Now playing" }
 
-[[widgets]]
-id = "libraries"
-name = { fr = "Bibliothèques", en = "Libraries" }
-
-[[widgets]]
-id = "latest"
-name = { fr = "Derniers ajouts", en = "Recently added" }

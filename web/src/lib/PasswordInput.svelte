@@ -6,8 +6,16 @@
     value = $bindable(''),
     autocomplete,
     describedby,
-  }: { id: string; value?: string; autocomplete: 'current-password' | 'new-password'; describedby?: string } =
-    $props();
+    required = true,
+    placeholder,
+  }: {
+    id: string;
+    value?: string;
+    autocomplete: 'current-password' | 'new-password';
+    describedby?: string;
+    required?: boolean;
+    placeholder?: string;
+  } = $props();
 
   let visible = $state(false);
 </script>
@@ -20,7 +28,8 @@
     bind:value
     {autocomplete}
     aria-describedby={describedby}
-    required
+    {required}
+    {placeholder}
   />
   <button
     type="button"

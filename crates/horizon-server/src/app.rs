@@ -12,6 +12,8 @@ use crate::auth::LoginLimiter;
 use crate::catalog::Catalog;
 use crate::config::Config;
 use crate::db::Db;
+use crate::live::Live;
+use crate::secrets::Secrets;
 use crate::{api, icons, web};
 
 #[derive(Clone)]
@@ -22,10 +24,12 @@ pub struct AppState {
     pub catalog: Arc<Catalog>,
     pub http: Option<reqwest::Client>,
     pub limiter: Arc<LoginLimiter>,
+    pub secrets: Arc<Secrets>,
+    pub live: Arc<Live>,
 }
 
 impl AppState {
-    pub fn new(config: Config, db: Db) -> Self {
+    pub fn new(config: Config, db: Db, secrets: Secrets) -> Self {
         let index_html = web::render_index(&config.base_path).map(Arc::from);
         // Le catalogue est compilé dans le binaire et vérifié par les tests : une erreur ici est un bug de build.
         let catalog = Catalog::load().expect("catalogue embarqué invalide");
@@ -39,6 +43,8 @@ impl AppState {
             catalog: Arc::new(catalog),
             http,
             limiter: Arc::default(),
+            secrets: Arc::new(secrets),
+            live: Arc::default(),
         }
     }
 }

@@ -14,8 +14,8 @@ argon2 = "0.6"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "tracing"] }
 getrandom = "0.4"
 hex = "0.4.3"
-# Récupération des favicons ; certificats racines embarqués (l'image n'a pas de magasin système).
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+# Favicons, statut et API des apps ; certificats racines embarqués (l'image n'a pas de magasin système).
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls-no-provider"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rust-embed = { version = "8.14", features = ["mime-guess"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
@@ -29,6 +29,8 @@ tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
 webpki-root-certs = "1.0.12"
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 
 [lints]
 workspace = true

@@ -6,6 +6,7 @@ use horizon_server::api::VERSION;
 use horizon_server::app::{self, AppState};
 use horizon_server::config::Config;
 use horizon_server::db::Db;
+use horizon_server::secrets::Secrets;
 use horizon_server::{health, storage};
 use tracing_subscriber::EnvFilter;
 
@@ -62,9 +63,10 @@ async fn serve(config: Config) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
 
+    let secrets = Secrets::load_or_create(&config.data_dir)?;
     let port = config.port;
     let base_path: Arc<str> = Arc::from(config.base_path.as_str());
-    let state = AppState::new(config, db);
+    let state = AppState::new(config, db, secrets);
     if state.index_html.is_none() {
         tracing::warn!("Interface absente du binaire : seule l'API répondra.");
     }

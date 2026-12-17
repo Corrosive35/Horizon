@@ -16,5 +16,5 @@ hint = { fr = "Le coffre web exige HTTPS : utilisez son nom de domaine.", en = "
 
 [health]
 kind = "http"
-path = "alive"
+path = "/alive"
 expect = "status:200"

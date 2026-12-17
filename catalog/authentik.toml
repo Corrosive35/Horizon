@@ -36,5 +36,5 @@ id = "version"
 name = { fr = "Version et mises à jour", en = "Version and updates" }
 
 [[widgets]]
-id = "failed_logins"
-name = { fr = "Connexions échouées récentes", en = "Recent failed logins" }
+id = "users"
+name = { fr = "Comptes actifs", en = "Active accounts" }

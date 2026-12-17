@@ -36,6 +36,3 @@ secret = true
 id = "statistics"
 name = { fr = "Documents", en = "Documents" }
 
-[[widgets]]
-id = "failed_tasks"
-name = { fr = "Échecs de traitement", en = "Processing failures" }

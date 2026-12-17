@@ -39,7 +39,17 @@ export interface Tile {
   app_id: string | null;
   icon: string | null;
   new_tab: boolean;
+  status: boolean;
+  probe_url?: string | null;
   access?: Access;
+  integration?: IntegrationView;
+}
+
+export interface IntegrationView {
+  fields: Record<string, string>;
+  widgets: string[];
+  self_signed: boolean;
+  pinned: boolean;
 }
 
 export interface Section {
@@ -65,6 +75,14 @@ export interface Appearance {
   tile_size: TileSize;
   show_clock: boolean;
   show_greeting: boolean;
+  weather: Place | null;
+  show_resources: boolean;
+}
+
+export interface Place {
+  name: string;
+  latitude: number;
+  longitude: number;
 }
 
 export interface DashboardData {
@@ -110,7 +128,23 @@ export interface CatalogApp {
   icon: string;
   keywords: string[];
   description: Localized;
-  access: { scheme: string; port: number; path: string; hint: Localized | null };
+  access: { scheme: string; port: number; path: string; self_signed: boolean; hint: Localized | null };
+  api?: CatalogApi;
+  widgets: { id: string; name: Localized }[];
+}
+
+export interface CatalogApi {
+  generated_token: boolean;
+  min_version: string | null;
+  key_help: Localized;
+  least_privilege: Localized;
+  fields: { id: string; label: Localized; secret: boolean; optional: boolean; placeholder?: string }[];
+}
+
+export interface IntegrationInput {
+  fields: Record<string, string>;
+  widgets: string[];
+  self_signed: boolean;
 }
 
 export interface TileInput {
@@ -123,6 +157,46 @@ export interface TileInput {
   new_tab: boolean;
   visibility: Visibility;
   groups: number[];
+  status: boolean;
+  probe_url: string | null;
+  integration: IntegrationInput | null;
+}
+
+export type Unit = 'count' | 'percent' | 'bytes' | 'bytes_per_second' | 'celsius' | 'text';
+
+export interface Stat {
+  label: string | Localized;
+  value: number | string | Localized;
+  unit: Unit;
+  tone?: 'good' | 'warn' | 'bad';
+}
+
+export interface Problem {
+  error: string;
+  http?: number;
+}
+
+export interface TileStatus {
+  state: 'up' | 'down' | 'maintenance';
+  ms?: number;
+  code?: number;
+  error?: string;
+}
+
+export interface TileLive {
+  status?: TileStatus;
+  widgets?: { id: string; stats?: Stat[]; error?: Problem }[];
+}
+
+export interface Usage {
+  used: number;
+  total: number;
+}
+
+export interface LiveData {
+  tiles: Record<string, TileLive>;
+  resources?: { cpu?: number; memory?: Usage; disk?: Usage; uptime_s?: number };
+  weather?: { place: string; temperature: number; code: number; is_day: boolean; min: number; max: number };
 }
 
 export class ApiError extends Error {
@@ -186,6 +260,12 @@ export const api = {
   setAppearance: (appearance: Appearance) => request<DashboardData>('PUT', 'api/appearance', appearance),
   uploadIcon: (file: File) => request<{ icon: string }>('POST', 'api/icons', undefined, file),
   favicon: (url: string) => request<{ name: string | null; icon: string | null }>('POST', 'api/favicon', { url }),
+  live: () => request<LiveData>('GET', 'api/live'),
+  places: (q: string, lang: string) =>
+    request<(Place & { detail: string })[]>(
+      'GET',
+      `api/weather/places?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(lang)}`,
+    ),
   setVisibility: (kind: 'board' | 'section' | 'tile', id: number, access: Access) =>
     request<DashboardData>('PUT', `api/visibility/${kind}/${id}`, access),
 

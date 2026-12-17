@@ -30,6 +30,7 @@ pub fn router() -> Router<AppState> {
         .merge(dashboard::router())
         .merge(icons::router())
         .merge(users::router())
+        .merge(crate::live::router())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found", "Ressource introuvable.") })
         .layer(middleware::map_response(no_store_by_default))
 }

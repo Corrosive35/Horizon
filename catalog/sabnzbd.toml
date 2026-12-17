@@ -37,8 +37,8 @@ id = "queue"
 name = { fr = "File de téléchargement", en = "Download queue" }
 
 [[widgets]]
-id = "history"
-name = { fr = "Derniers téléchargements", en = "Recent downloads" }
+id = "volume"
+name = { fr = "Volumes téléchargés", en = "Downloaded volume" }
 
 [[actions]]
 id = "pause_resume"

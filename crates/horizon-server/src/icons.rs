@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Bytes;
@@ -29,24 +28,10 @@ pub fn router() -> Router<AppState> {
         .route("/favicon", post(favicon))
 }
 
-// `ring` plutôt qu'aws-lc-rs : compilation croisée musl sans cmake. L'échange de clés post-quantique n'apporte rien
-// pour récupérer des icônes.
-#[allow(deprecated)]
 pub fn http_client() -> Result<Client, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
-    let tls = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Client::builder()
-        .tls_backend_preconfigured(tls)
-        .connect_timeout(Duration::from_secs(4))
+    crate::net::builder(crate::net::Trust::Public)?
         .timeout(Duration::from_secs(8))
         .redirect(reqwest::redirect::Policy::limited(4))
-        .user_agent(concat!("Horizon/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())
 }

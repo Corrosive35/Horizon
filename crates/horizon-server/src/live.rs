@@ -1,0 +1,905 @@
+//! Données vivantes du tableau de bord : statut des apps, widgets, météo, ressources du serveur. Rien n'est
+//! interrogé en tâche de fond : le serveur rafraîchit ce qui a vieilli quand un navigateur le demande, et une seule
+//! fois pour tous les navigateurs ouverts.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use axum::extract::State;
+use axum::http::{Method, header};
+use axum::routing::get;
+use axum::{Json, Router};
+use reqwest::{Client, RequestBuilder, Url};
+use rusqlite::Connection;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+
+use crate::api::{ApiError, Viewer};
+use crate::app::AppState;
+use crate::catalog::{Api, Catalog};
+use crate::dashboard::{self, Appearance, Audience};
+use crate::db::DbError;
+use crate::net::{self, Pin, Trust};
+use crate::system::{Resources, Sampler};
+use crate::weather::{self, Place, Weather};
+use crate::widgets::{self, Ctx, Request, Stat};
+
+const STATUS_TTL: Duration = Duration::from_secs(25);
+const WIDGET_TTL: Duration = Duration::from_secs(55);
+const WEATHER_TTL: Duration = Duration::from_secs(15 * 60);
+const WEATHER_RETRY: Duration = Duration::from_secs(120);
+const FORGET_AFTER: Duration = Duration::from_secs(3600);
+const STATUS_TIMEOUT: Duration = Duration::from_secs(6);
+const API_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_BODY: usize = 4 * 1024 * 1024;
+const MAX_SMALL_BODY: usize = 64 * 1024;
+const PARALLEL: usize = 8;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/live", get(live))
+        .route("/weather/places", get(weather::search))
+}
+
+pub struct Live {
+    status_client: Option<Client>,
+    api_client: Option<Client>,
+    statuses: Mutex<HashMap<i64, Cached<Status>>>,
+    widgets: Mutex<HashMap<i64, Cached<Vec<WidgetLive>>>>,
+    /// Jetons de session (Pi-hole, Nginx Proxy Manager) réutilisés : certaines apps limitent le nombre de sessions.
+    sessions: Mutex<HashMap<i64, (String, String)>>,
+    refresh: tokio::sync::Mutex<()>,
+    weather: Mutex<Option<WeatherCache>>,
+    system: Sampler,
+}
+
+struct Cached<T> {
+    key: String,
+    at: Instant,
+    value: T,
+    /// Faux après un refus d'identifiants : l'app n'est plus interrogée avant la prochaine modification de la tuile,
+    /// pour ne pas déclencher ses bannissements (qBittorrent, Home Assistant…).
+    retry: bool,
+}
+
+struct WeatherCache {
+    place: Place,
+    fetched: Option<(Instant, Weather)>,
+    tried: Instant,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        let client = |trust, timeout| {
+            net::app_client(trust, timeout)
+                .inspect_err(|e| tracing::warn!("Client HTTP indisponible : {e}"))
+                .ok()
+        };
+        Self {
+            status_client: client(Trust::Any, STATUS_TIMEOUT),
+            api_client: client(Trust::Public, API_TIMEOUT),
+            statuses: Mutex::default(),
+            widgets: Mutex::default(),
+            sessions: Mutex::default(),
+            refresh: tokio::sync::Mutex::default(),
+            weather: Mutex::default(),
+            system: Sampler::default(),
+        }
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Status {
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Problem {
+    error: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    http: Option<u16>,
+}
+
+impl Problem {
+    fn new(error: &'static str) -> Self {
+        Self { error, http: None }
+    }
+
+    /// Les erreurs propres à un endpoint n'empêchent pas d'interroger les autres widgets de l'app.
+    fn stops_all(&self) -> bool {
+        !matches!(self.error, "not_found" | "http_error" | "bad_response" | "too_large")
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WidgetLive {
+    id: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    stats: Vec<Stat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Problem>,
+}
+
+impl WidgetLive {
+    fn failed(id: &str, problem: Problem) -> Self {
+        Self {
+            id: id.to_owned(),
+            stats: Vec::new(),
+            error: Some(problem),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct TileLive {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<Status>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    widgets: Option<Vec<WidgetLive>>,
+}
+
+#[derive(Debug, Serialize)]
+struct LiveView {
+    tiles: HashMap<i64, TileLive>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resources: Option<Resources>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    weather: Option<Weather>,
+}
+
+struct Target {
+    id: i64,
+    probe: Option<(Url, Option<String>)>,
+    integration: Option<Integration>,
+}
+
+struct Integration {
+    app_id: String,
+    root: Url,
+    fields: HashMap<String, String>,
+    secret: Vec<u8>,
+    widgets: Vec<String>,
+    self_signed: bool,
+    pin: Option<String>,
+    updated_ms: i64,
+    key: String,
+}
+
+/// Racine de l'app : l'adresse sans le chemin d'accès du catalogue (`/admin/` pour Pi-hole, `/web` pour Plex), pour
+/// qu'une app servie sous un sous-chemin garde son préfixe.
+pub fn app_root(address: &str, access_path: Option<&str>) -> Option<Url> {
+    let mut url = Url::parse(address).ok()?;
+    url.set_query(None);
+    url.set_fragment(None);
+    if let Some(access) = access_path.map(|p| p.trim_end_matches('/')).filter(|p| !p.is_empty()) {
+        let path = format!("{}/", url.path().trim_end_matches('/'));
+        if let Some(i) = path.find(&format!("{access}/")) {
+            let root = path[..i].to_owned();
+            url.set_path(&root);
+        }
+    }
+    Some(url)
+}
+
+pub fn join(root: &Url, path: &str) -> Option<Url> {
+    Url::parse(&format!("{}{path}", root.as_str().trim_end_matches('/'))).ok()
+}
+
+async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<LiveView>, ApiError> {
+    let catalog = Arc::clone(&state.catalog);
+    let audience = viewer.audience;
+    let (targets, appearance) = state.db.call(move |conn| targets(conn, &audience, &catalog)).await?;
+    let live = Arc::clone(&state.live);
+    let weather = {
+        let _guard = live.refresh.lock().await;
+        refresh(&state, &targets).await;
+        match &appearance.weather {
+            Some(place) => live.weather(state.http.as_ref(), place).await,
+            None => None,
+        }
+    };
+    let resources = if appearance.show_resources {
+        Some(live.system.snapshot(&state.config.data_dir).await)
+    } else {
+        None
+    };
+
+    let statuses = lock(&live.statuses);
+    let widgets = lock(&live.widgets);
+    let tiles = targets
+        .iter()
+        .filter_map(|t| {
+            let status = t.probe.as_ref().and_then(|(url, _)| {
+                statuses
+                    .get(&t.id)
+                    .filter(|c| c.key == url.as_str())
+                    .map(|c| c.value.clone())
+            });
+            let widgets = t
+                .integration
+                .as_ref()
+                .and_then(|i| widgets.get(&t.id).filter(|c| c.key == i.key).map(|c| c.value.clone()));
+            (status.is_some() || widgets.is_some()).then_some((t.id, TileLive { status, widgets }))
+        })
+        .collect();
+    Ok(Json(LiveView {
+        tiles,
+        resources,
+        weather,
+    }))
+}
+
+fn targets(conn: &Connection, audience: &Audience, catalog: &Catalog) -> Result<(Vec<Target>, Appearance), DbError> {
+    let dashboard = dashboard::load(conn, audience)?;
+    let visible: HashSet<i64> = dashboard
+        .boards
+        .iter()
+        .flat_map(|b| &b.sections)
+        .flat_map(|s| &s.tiles)
+        .map(|t| t.id)
+        .collect();
+    let mut stmt = conn.prepare(
+        "SELECT t.id, t.url, t.app_id, t.status_check, t.probe_url,
+                i.fields, i.secret, i.widgets, i.self_signed, i.tls_pin, i.updated_ms
+         FROM tiles t LEFT JOIN integrations i ON i.tile_id = t.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut targets = Vec::new();
+    while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        if !visible.contains(&id) {
+            continue;
+        }
+        let url: String = r.get(1)?;
+        let app = r.get::<_, Option<String>>(2)?.and_then(|a| catalog.get(&a));
+        let address = r.get::<_, Option<String>>(4)?.unwrap_or(url);
+        let root = app_root(&address, app.map(|a| a.access.path.as_str()));
+        let probe = match (r.get::<_, bool>(3)?, &root) {
+            (true, Some(root)) => match app {
+                Some(app) => join(root, &app.health.path).map(|u| (u, app.health.maintenance.clone())),
+                None => Url::parse(&address).ok().map(|u| (u, None)),
+            },
+            _ => None,
+        };
+        let integration = match (app, root, r.get::<_, Option<Vec<u8>>>(6)?) {
+            (Some(app), Some(root), Some(secret)) => {
+                let updated_ms: i64 = r.get(10)?;
+                Some(Integration {
+                    app_id: app.id.clone(),
+                    key: format!("{updated_ms}|{root}"),
+                    root,
+                    fields: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
+                    secret,
+                    widgets: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(),
+                    self_signed: r.get(8)?,
+                    pin: r.get(9)?,
+                    updated_ms,
+                })
+            }
+            _ => None,
+        };
+        targets.push(Target { id, probe, integration });
+    }
+    Ok((targets, dashboard.appearance))
+}
+
+enum Done {
+    Status(i64, String, Status),
+    Widgets {
+        id: i64,
+        key: String,
+        value: Vec<WidgetLive>,
+        retry: bool,
+        pin: Option<(i64, String)>,
+    },
+}
+
+async fn refresh(state: &AppState, targets: &[Target]) {
+    let live = &state.live;
+    let limit = Arc::new(Semaphore::new(PARALLEL));
+    let mut jobs: JoinSet<Done> = JoinSet::new();
+    let mut ready = Vec::new();
+    {
+        let statuses = lock(&live.statuses);
+        for t in targets {
+            let (Some((url, maintenance)), Some(client)) = (&t.probe, &live.status_client) else {
+                continue;
+            };
+            let key = url.to_string();
+            if statuses
+                .get(&t.id)
+                .is_some_and(|c| c.key == key && c.at.elapsed() < STATUS_TTL)
+            {
+                continue;
+            }
+            let (id, url, maintenance, client) = (t.id, url.clone(), maintenance.clone(), client.clone());
+            let limit = Arc::clone(&limit);
+            jobs.spawn(async move {
+                let _permit = limit.acquire_owned().await;
+                Done::Status(id, key, probe(&client, url, maintenance.as_deref()).await)
+            });
+        }
+    }
+    {
+        let widgets = lock(&live.widgets);
+        for t in targets {
+            let Some(i) = &t.integration else { continue };
+            if widgets
+                .get(&t.id)
+                .is_some_and(|c| c.key == i.key && (!c.retry || c.at.elapsed() < WIDGET_TTL))
+            {
+                continue;
+            }
+            let secrets: Option<HashMap<String, String>> = state
+                .secrets
+                .open(&dashboard::secret_context(t.id), &i.secret)
+                .and_then(|plain| serde_json::from_slice(&plain).ok());
+            let Some(secrets) = secrets else {
+                let problem = Problem::new("secret_unreadable");
+                ready.push(Done::Widgets {
+                    id: t.id,
+                    key: i.key.clone(),
+                    value: i
+                        .widgets
+                        .iter()
+                        .map(|w| WidgetLive::failed(w, problem.clone()))
+                        .collect(),
+                    retry: false,
+                    pin: None,
+                });
+                continue;
+            };
+            let mut fields = i.fields.clone();
+            fields.extend(secrets);
+            let job = Job {
+                id: t.id,
+                app_id: i.app_id.clone(),
+                root: i.root.clone(),
+                fields,
+                widgets: i.widgets.clone(),
+                self_signed: i.self_signed,
+                pin: i.pin.clone(),
+                updated_ms: i.updated_ms,
+                key: i.key.clone(),
+            };
+            let (live, catalog, limit) = (Arc::clone(live), Arc::clone(&state.catalog), Arc::clone(&limit));
+            jobs.spawn(async move {
+                let _permit = limit.acquire_owned().await;
+                job.run(&live, &catalog).await
+            });
+        }
+    }
+    while let Some(done) = jobs.join_next().await {
+        match done {
+            Ok(done) => ready.push(done),
+            Err(e) => tracing::warn!("Rafraîchissement interrompu : {e}"),
+        }
+    }
+
+    let mut pins = Vec::new();
+    {
+        let (mut statuses, mut widgets) = (lock(&live.statuses), lock(&live.widgets));
+        let now = Instant::now();
+        for done in ready {
+            match done {
+                Done::Status(id, key, value) => {
+                    statuses.insert(
+                        id,
+                        Cached {
+                            key,
+                            at: now,
+                            value,
+                            retry: true,
+                        },
+                    );
+                }
+                Done::Widgets {
+                    id,
+                    key,
+                    value,
+                    retry,
+                    pin,
+                } => {
+                    pins.extend(pin.map(|(updated_ms, pin)| (id, updated_ms, pin)));
+                    widgets.insert(
+                        id,
+                        Cached {
+                            key,
+                            at: now,
+                            value,
+                            retry,
+                        },
+                    );
+                }
+            }
+        }
+        statuses.retain(|_, c| c.at.elapsed() < FORGET_AFTER);
+        widgets.retain(|_, c| c.at.elapsed() < FORGET_AFTER);
+    }
+    if !pins.is_empty() {
+        let saved = state
+            .db
+            .call(move |conn| {
+                for (id, updated_ms, pin) in pins {
+                    conn.execute(
+                        "UPDATE integrations SET tls_pin = ?1 WHERE tile_id = ?2 AND updated_ms = ?3 AND tls_pin IS NULL",
+                        rusqlite::params![pin, id, updated_ms],
+                    )?;
+                }
+                Ok(())
+            })
+            .await;
+        if let Err(e) = saved {
+            tracing::warn!("Empreinte de certificat non enregistrée : {e}");
+        }
+    }
+}
+
+async fn probe(client: &Client, url: Url, maintenance: Option<&str>) -> Status {
+    let started = Instant::now();
+    let response = match client.get(url).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            return Status {
+                state: "down",
+                ms: None,
+                code: None,
+                error: Some(net::failure(&e)),
+            };
+        }
+    };
+    let ms = u64::try_from(started.elapsed().as_millis()).ok();
+    let code = response.status().as_u16();
+    let in_maintenance = match maintenance {
+        Some(field) => read(response, MAX_SMALL_BODY)
+            .await
+            .ok()
+            .and_then(|body| serde_json::from_slice::<Value>(&body).ok())
+            .is_some_and(|v| v[field] == true),
+        None => false,
+    };
+    let state = if in_maintenance {
+        "maintenance"
+    } else if code >= 500 {
+        "down"
+    } else {
+        "up"
+    };
+    Status {
+        state,
+        ms,
+        code: Some(code),
+        error: None,
+    }
+}
+
+async fn read(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>, Problem> {
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| Problem::new(net::failure(&e)))? {
+        if data.len() + chunk.len() > cap {
+            return Err(Problem::new("too_large"));
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
+fn check(code: u16) -> Result<(), Problem> {
+    match code {
+        200..=299 => Ok(()),
+        300..=399 => Err(Problem::new("redirected")),
+        401 | 403 => Err(Problem::new("auth_failed")),
+        404 => Err(Problem::new("not_found")),
+        _ => Err(Problem {
+            error: "http_error",
+            http: Some(code),
+        }),
+    }
+}
+
+/// Remplace `{champ}` par sa valeur, en un seul passage : une valeur qui contient elle-même `{autre}` reste telle
+/// quelle.
+fn template(pattern: &str, fields: &HashMap<String, String>, json: bool) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut rest = pattern;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('}').and_then(|end| Some((end, fields.get(&after[..end])?))) {
+            Some((end, value)) => {
+                if json {
+                    let quoted = Value::from(value.as_str()).to_string();
+                    out.push_str(&quoted[1..quoted.len() - 1]);
+                } else {
+                    out.push_str(value);
+                }
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+struct Job {
+    id: i64,
+    app_id: String,
+    root: Url,
+    fields: HashMap<String, String>,
+    widgets: Vec<String>,
+    self_signed: bool,
+    pin: Option<String>,
+    updated_ms: i64,
+    key: String,
+}
+
+impl Job {
+    async fn run(self, live: &Live, catalog: &Catalog) -> Done {
+        let done = |value, retry, pin| Done::Widgets {
+            id: self.id,
+            key: self.key.clone(),
+            value,
+            retry,
+            pin,
+        };
+        let failed = |problem: Problem| -> Vec<WidgetLive> {
+            self.widgets
+                .iter()
+                .map(|w| WidgetLive::failed(w, problem.clone()))
+                .collect()
+        };
+        let Some(api) = catalog.get(&self.app_id).and_then(|a| a.api.as_ref()) else {
+            return done(Vec::new(), false, None);
+        };
+        let pin = self.self_signed.then(|| Arc::new(Pin::new(self.pin.as_deref())));
+        let client = match &pin {
+            Some(pin) => net::app_client(Trust::Pinned(Arc::clone(pin)), API_TIMEOUT).ok(),
+            None => live.api_client.clone(),
+        };
+        let Some(client) = client else {
+            return done(failed(Problem::new("unreachable")), true, None);
+        };
+        let caller = Caller {
+            live,
+            client,
+            api,
+            root: &self.root,
+            fields: &self.fields,
+            tile: self.id,
+            key: &self.key,
+            pin: pin.as_deref(),
+        };
+        let ctx = Ctx {
+            fields: &self.fields,
+            today: crate::db::now_ms().div_euclid(86_400_000),
+        };
+
+        let mut memo: HashMap<String, Result<Value, Problem>> = HashMap::new();
+        let mut results = Vec::new();
+        let mut stop: Option<Problem> = None;
+        for widget in &self.widgets {
+            if let Some(problem) = &stop {
+                results.push(WidgetLive::failed(widget, problem.clone()));
+                continue;
+            }
+            let Some(plan) = widgets::plan(&self.app_id, widget, &ctx) else {
+                continue;
+            };
+            if plan.requests.is_empty() {
+                results.push(WidgetLive::failed(widget, Problem::new("no_entities")));
+                continue;
+            }
+            let mut bodies = Vec::new();
+            let mut problem = None;
+            for request in &plan.requests {
+                let memo_key = format!("{}#{}", request.path, request.graphql.unwrap_or_default());
+                let result = match memo.get(&memo_key) {
+                    Some(result) => result.clone(),
+                    None => {
+                        let result = caller.fetch(request).await;
+                        memo.insert(memo_key, result.clone());
+                        result
+                    }
+                };
+                match result {
+                    Ok(body) => bodies.push(body),
+                    Err(p) => {
+                        problem = Some(p);
+                        break;
+                    }
+                }
+            }
+            results.push(match problem {
+                Some(p) => {
+                    if p.stops_all() {
+                        stop = Some(p.clone());
+                    }
+                    WidgetLive::failed(widget, p)
+                }
+                None => match (plan.parse)(&bodies) {
+                    Some(stats) => WidgetLive {
+                        id: widget.clone(),
+                        stats,
+                        error: None,
+                    },
+                    None => WidgetLive::failed(widget, Problem::new("bad_response")),
+                },
+            });
+        }
+        let retry = stop.as_ref().is_none_or(|p| p.error != "auth_failed");
+        let new_pin = pin
+            .filter(|p| p.is_new())
+            .and_then(|p| p.seen())
+            .map(|p| (self.updated_ms, p));
+        done(results, retry, new_pin)
+    }
+}
+
+struct Caller<'a> {
+    live: &'a Live,
+    client: Client,
+    api: &'a Api,
+    root: &'a Url,
+    fields: &'a HashMap<String, String>,
+    tile: i64,
+    key: &'a str,
+    pin: Option<&'a Pin>,
+}
+
+impl Caller<'_> {
+    async fn fetch(&self, request: &Request) -> Result<Value, Problem> {
+        let path = format!("{}{}", self.api.base.trim_end_matches('/'), request.path);
+        let url = join(self.root, &path).ok_or_else(|| Problem::new("unreachable"))?;
+        let session = self.api.auth == "session";
+        for attempt in 0..2 {
+            let token = if session {
+                Some(self.session(attempt > 0).await?)
+            } else {
+                None
+            };
+            let builder = match request.graphql {
+                Some(query) => self.client.post(url.clone()).json(&json!({ "query": query })),
+                None => self.client.get(url.clone()),
+            };
+            let response = self
+                .authorize(builder, token.as_deref())
+                .send()
+                .await
+                .map_err(|e| self.network(&e))?;
+            let code = response.status().as_u16();
+            if session && attempt == 0 && matches!(code, 401 | 403) {
+                lock(&self.live.sessions).remove(&self.tile);
+                continue;
+            }
+            check(code)?;
+            let body = read(response, MAX_BODY).await?;
+            return self.decode(&body, request.graphql.is_some());
+        }
+        Err(Problem::new("auth_failed"))
+    }
+
+    fn decode(&self, body: &[u8], graphql: bool) -> Result<Value, Problem> {
+        if self.api.kind == "prometheus" {
+            return Ok(Value::from(String::from_utf8_lossy(body).into_owned()));
+        }
+        let value: Value = serde_json::from_slice(body).map_err(|_| Problem::new("bad_response"))?;
+        if graphql
+            && value["data"].is_null()
+            && let Some(errors) = value["errors"].as_array().filter(|e| !e.is_empty())
+        {
+            let denied = errors.iter().filter_map(|e| e["message"].as_str()).any(|m| {
+                let m = m.to_lowercase();
+                ["forbidden", "unauthorized", "permission"]
+                    .iter()
+                    .any(|w| m.contains(w))
+            });
+            return Err(Problem::new(if denied { "auth_failed" } else { "bad_response" }));
+        }
+        Ok(value)
+    }
+
+    fn network(&self, e: &reqwest::Error) -> Problem {
+        if self.pin.is_some_and(Pin::changed) {
+            return Problem::new("certificate_changed");
+        }
+        Problem::new(net::failure(e))
+    }
+
+    /// Valeur du premier champ secret : la clé, dans tous les modes à clé unique.
+    fn key_value(&self) -> &str {
+        self.api
+            .fields
+            .iter()
+            .find(|f| f.secret)
+            .and_then(|f| self.fields.get(&f.id))
+            .map_or("", String::as_str)
+    }
+
+    fn authorize(&self, builder: RequestBuilder, token: Option<&str>) -> RequestBuilder {
+        let api = self.api;
+        let accept = if api.kind == "prometheus" {
+            "text/plain"
+        } else {
+            "application/json"
+        };
+        let mut b = builder.header(header::ACCEPT, accept);
+        for (name, value) in &api.extra_headers {
+            b = b.header(name.as_str(), value.as_str());
+        }
+        match api.auth.as_str() {
+            "header" => b.header(api.header.as_deref().unwrap_or_default(), self.key_value()),
+            "bearer" => b.bearer_auth(self.key_value()),
+            "authorization" => b.header(
+                header::AUTHORIZATION,
+                template(api.format.as_deref().unwrap_or_default(), self.fields, false),
+            ),
+            "basic" => {
+                let part = |role: &str| {
+                    api.fields
+                        .iter()
+                        .find(|f| f.basic.as_deref() == Some(role))
+                        .and_then(|f| self.fields.get(&f.id))
+                        .map_or("", String::as_str)
+                };
+                b.basic_auth(part("username"), Some(part("password")))
+            }
+            "query" => b.query(&[(api.param.as_deref().unwrap_or_default(), self.key_value())]),
+            "session" => match (token, &api.session) {
+                (Some(token), Some(s)) => b.header(s.header.as_str(), format!("{}{token}", s.prefix)),
+                _ => b,
+            },
+            _ => b,
+        }
+    }
+
+    fn cached_session(&self) -> Option<String> {
+        lock(&self.live.sessions)
+            .get(&self.tile)
+            .filter(|(key, _)| key == self.key)
+            .map(|(_, token)| token.clone())
+    }
+
+    async fn session(&self, renew: bool) -> Result<String, Problem> {
+        if !renew && let Some(token) = self.cached_session() {
+            return Ok(token);
+        }
+        let session = self.api.session.as_ref().ok_or_else(|| Problem::new("bad_response"))?;
+        let (method, path) = session.login.split_once(' ').unwrap_or(("POST", "/"));
+        let url = join(self.root, path).ok_or_else(|| Problem::new("unreachable"))?;
+        let method = Method::from_bytes(method.as_bytes()).unwrap_or(Method::POST);
+        let response = self
+            .client
+            .request(method, url)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, "application/json")
+            .body(template(&session.body, self.fields, true))
+            .send()
+            .await
+            .map_err(|e| self.network(&e))?;
+        let code = response.status().as_u16();
+        if matches!(code, 400 | 401 | 403 | 422) {
+            return Err(Problem::new("auth_failed"));
+        }
+        check(code)?;
+        let body = read(response, MAX_SMALL_BODY).await?;
+        let value: Value = serde_json::from_slice(&body).map_err(|_| Problem::new("bad_response"))?;
+        let token = value
+            .pointer(&format!("/{}", session.token.replace('.', "/")))
+            .and_then(Value::as_str)
+            .ok_or_else(|| Problem::new("bad_response"))?
+            .to_owned();
+        lock(&self.live.sessions).insert(self.tile, (self.key.to_owned(), token.clone()));
+        Ok(token)
+    }
+}
+
+impl Live {
+    async fn weather(&self, client: Option<&Client>, place: &Place) -> Option<Weather> {
+        let (due, cached) = {
+            let cache = lock(&self.weather);
+            match cache.as_ref().filter(|c| c.place == *place) {
+                Some(c) => {
+                    let fresh = c.fetched.as_ref().is_some_and(|(at, _)| at.elapsed() < WEATHER_TTL);
+                    (
+                        !fresh && c.tried.elapsed() >= WEATHER_RETRY,
+                        c.fetched.as_ref().map(|(_, w)| w.clone()),
+                    )
+                }
+                None => (true, None),
+            }
+        };
+        if !due {
+            return cached;
+        }
+        let fetched = match client {
+            Some(client) => weather::fetch(client, place).await,
+            None => None,
+        };
+        let now = Instant::now();
+        let mut cache = lock(&self.weather);
+        let previous = cache
+            .take()
+            .filter(|c| c.place == *place)
+            .and_then(|c| c.fetched)
+            .filter(|(at, _)| at.elapsed() < 4 * WEATHER_TTL);
+        let kept = fetched.map(|w| (now, w)).or(previous);
+        let result = kept.as_ref().map(|(_, w)| w.clone());
+        *cache = Some(WeatherCache {
+            place: place.clone(),
+            fetched: kept,
+            tried: now,
+        });
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_root_strips_the_catalog_access_path() {
+        let root = |u, p| app_root(u, p).unwrap().to_string();
+        assert_eq!(root("http://pi.lan/admin/", Some("/admin/")), "http://pi.lan/");
+        assert_eq!(
+            root("http://pi.lan/administration/", Some("/admin/")),
+            "http://pi.lan/administration/"
+        );
+        assert_eq!(
+            root("http://plex:32400/web/index.html#!/", Some("/web")),
+            "http://plex:32400/"
+        );
+        assert_eq!(root("https://ex.com/sonarr/?x=1", Some("/")), "https://ex.com/sonarr/");
+        let base = app_root("https://ex.com/sonarr/", Some("/")).unwrap();
+        assert_eq!(join(&base, "/ping").unwrap().as_str(), "https://ex.com/sonarr/ping");
+        let sab = app_root("http://nas:8080/sabnzbd/", Some("/sabnzbd/")).unwrap();
+        assert_eq!(
+            join(&sab, "/sabnzbd/api?mode=queue").unwrap().as_str(),
+            "http://nas:8080/sabnzbd/api?mode=queue"
+        );
+    }
+
+    #[test]
+    fn templates_substitute_once_and_escape_json() {
+        let fields = HashMap::from([
+            ("email".to_owned(), "a@b.fr".to_owned()),
+            ("password".to_owned(), "p\"{email}".to_owned()),
+        ]);
+        assert_eq!(
+            template(r#"{"identity": "{email}", "secret": "{password}"}"#, &fields, true),
+            r#"{"identity": "a@b.fr", "secret": "p\"{email}"}"#
+        );
+        assert_eq!(
+            template("token {missing} {email}", &fields, false),
+            "token {missing} a@b.fr"
+        );
+    }
+
+    #[test]
+    fn http_codes_are_classified() {
+        assert!(check(204).is_ok());
+        assert_eq!(check(302).unwrap_err().error, "redirected");
+        assert_eq!(check(403).unwrap_err().error, "auth_failed");
+        let e = check(502).unwrap_err();
+        assert_eq!((e.error, e.http), ("http_error", Some(502)));
+        assert!(!Problem::new("not_found").stops_all());
+        assert!(Problem::new("timeout").stops_all());
+    }
+}

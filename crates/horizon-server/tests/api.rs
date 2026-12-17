@@ -6,6 +6,7 @@ use axum::response::Response;
 use horizon_server::app::{self, AppState};
 use horizon_server::config::Config;
 use horizon_server::db::Db;
+use horizon_server::secrets::Secrets;
 use serde_json::{Value, json};
 
 struct TestApp {
@@ -17,7 +18,7 @@ impl TestApp {
     fn new(base_path: &str) -> Self {
         let config = Config::for_tests(base_path);
         let base: Arc<str> = Arc::from(config.base_path.as_str());
-        let state = AppState::new(config, Db::open_in_memory().unwrap());
+        let state = AppState::new(config, Db::open_in_memory().unwrap(), Secrets::generate());
         Self {
             router: app::router(state),
             base,
@@ -719,4 +720,218 @@ async fn account_settings_and_password_change() {
         json_body(app.get("/api/session", Some(&other)).await).await["user"],
         Value::Null
     );
+}
+
+/// Fausse app locale : compte les requêtes reçues pour vérifier ce qu'Horizon envoie, et quand il s'arrête.
+async fn fake_app(router: axum::Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{address}/")
+}
+
+async fn first_section(app: &TestApp, cookie: &str) -> i64 {
+    let d = json_body(app.get("/api/dashboard", Some(cookie)).await).await;
+    let board = d["boards"][0]["id"].as_i64().unwrap();
+    let d = json_body(
+        app.post("/api/sections", json!({ "board_id": board }), Some(cookie))
+            .await,
+    )
+    .await;
+    d["boards"][0]["sections"][0]["id"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn app_status_and_widgets_keep_keys_on_the_server() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::http::HeaderMap;
+    use axum::routing::get;
+
+    let api_calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&api_calls);
+    let sonarr = axum::Router::new()
+        .route("/ping", get(|| async { "OK" }))
+        .route(
+            "/api/v3/queue",
+            get(move |headers: HeaderMap| {
+                calls.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if headers.get("x-api-key").is_some_and(|k| k == "cle-secrete") {
+                        Ok(axum::Json(json!({ "totalRecords": 3, "records": [] })))
+                    } else {
+                        Err(StatusCode::UNAUTHORIZED)
+                    }
+                }
+            }),
+        )
+        .route(
+            "/api/v3/health",
+            get(|| async { axum::Json(json!([{ "type": "warning" }])) }),
+        );
+    let url = fake_app(sonarr).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = |key: &str| {
+        json!({ "section_id": section, "name": "Sonarr", "url": url, "app_id": "sonarr", "visibility": "public",
+            "integration": { "fields": { "api_key": key }, "widgets": ["queue", "health"] } })
+    };
+    let response = app.post("/api/tiles", tile("cle-secrete"), Some(&c)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let raw = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert!(!String::from_utf8_lossy(&raw).contains("cle-secrete"));
+    let d: Value = serde_json::from_slice(&raw).unwrap();
+    let saved = &d["boards"][0]["sections"][0]["tiles"][0];
+    let id = saved["id"].as_i64().unwrap();
+    assert_eq!(saved["status"], true);
+    assert_eq!(saved["integration"]["widgets"], json!(["queue", "health"]));
+    assert_eq!(saved["integration"]["fields"], json!({}));
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let tile_live = &live["tiles"][id.to_string()];
+    assert_eq!(tile_live["status"]["state"], "up");
+    assert_eq!(tile_live["widgets"][0]["stats"][0]["value"], 3.0);
+    assert_eq!(tile_live["widgets"][1]["stats"][0]["tone"], "warn");
+
+    app.json("PUT", "/api/guest-access", json!({ "enabled": true }), Some(&c))
+        .await;
+    let guest = json_body(app.get("/api/dashboard", None).await).await;
+    let guest_tile = &guest["boards"][0]["sections"][0]["tiles"][0];
+    assert!(guest_tile.get("integration").is_none() && guest_tile.get("probe_url").is_none());
+    let guest_live = json_body(app.get("/api/live", None).await).await;
+    assert_eq!(
+        guest_live["tiles"][id.to_string()]["widgets"][0]["stats"][0]["value"],
+        3.0
+    );
+
+    let path = format!("/api/tiles/{id}");
+    assert_eq!(
+        app.json("PATCH", &path, tile(""), Some(&c)).await.status(),
+        StatusCode::OK
+    );
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    assert_eq!(
+        live["tiles"][id.to_string()]["widgets"][0]["stats"][0]["value"],
+        3.0,
+        "clé conservée"
+    );
+
+    app.json("PATCH", &path, tile("mauvaise"), Some(&c)).await;
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    assert_eq!(
+        live["tiles"][id.to_string()]["widgets"][0]["error"]["error"],
+        "auth_failed"
+    );
+    assert_eq!(
+        live["tiles"][id.to_string()]["widgets"][1]["error"]["error"],
+        "auth_failed"
+    );
+    let before = api_calls.load(Ordering::SeqCst);
+    json_body(app.get("/api/live", Some(&c)).await).await;
+    assert_eq!(api_calls.load(Ordering::SeqCst), before, "plus d'appel après un refus");
+
+    let no_widget = json!({ "section_id": section, "name": "S", "url": url, "app_id": "sonarr",
+        "integration": { "fields": { "api_key": "x" }, "widgets": [] } });
+    let response = app.post("/api/tiles", no_widget, Some(&c)).await;
+    assert_eq!(json_body(response).await["error"], "widgets_required");
+    let custom = json!({ "section_id": section, "name": "Lien", "url": "http://x",
+        "integration": { "fields": {}, "widgets": ["queue"] } });
+    let response = app.post("/api/tiles", custom, Some(&c)).await;
+    assert_eq!(json_body(response).await["error"], "integration_unavailable");
+}
+
+#[tokio::test]
+async fn session_apps_log_in_once_and_status_reports_failures() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::http::HeaderMap;
+    use axum::routing::{get, post};
+
+    let logins = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&logins);
+    let authorized = |headers: &HeaderMap| headers.get("x-ftl-sid").is_some_and(|s| s == "sid-1");
+    let pihole = axum::Router::new()
+        .route(
+            "/api/auth",
+            post(move |axum::Json(body): axum::Json<Value>| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if body["password"] == "mot\"de{passe}" {
+                        Ok(axum::Json(json!({ "session": { "valid": true, "sid": "sid-1" } })))
+                    } else {
+                        Err(StatusCode::UNAUTHORIZED)
+                    }
+                }
+            }),
+        )
+        .route(
+            "/api/stats/summary",
+            get(move |h: HeaderMap| async move {
+                if !authorized(&h) {
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+                Ok(axum::Json(
+                    json!({ "queries": { "total": 10, "blocked": 2, "percent_blocked": 20.0 } }),
+                ))
+            }),
+        )
+        .route(
+            "/api/dns/blocking",
+            get(move |h: HeaderMap| async move {
+                if !authorized(&h) {
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+                Ok(axum::Json(json!({ "blocking": "enabled" })))
+            }),
+        )
+        .route(
+            "/api/stats/top_domains",
+            get(|| async { axum::Json(json!({ "domains": [{ "domain": "ads.example", "count": 4 }] })) }),
+        );
+    let url = fake_app(pihole).await;
+
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_url = format!("http://{}/", closed.local_addr().unwrap());
+    drop(closed);
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let pihole_tile = json!({ "section_id": section, "name": "Pi-hole", "url": format!("{url}admin/"),
+        "app_id": "pihole", "integration": { "fields": { "app_password": "mot\"de{passe}" },
+        "widgets": ["summary", "top_blocked"] } });
+    assert_eq!(
+        app.post("/api/tiles", pihole_tile, Some(&c)).await.status(),
+        StatusCode::OK
+    );
+    let down = json!({ "section_id": section, "name": "Éteint", "url": closed_url, "status": true });
+    let d = json_body(app.post("/api/tiles", down, Some(&c)).await).await;
+    let tiles = &d["boards"][0]["sections"][0]["tiles"];
+    let (pihole_id, down_id) = (tiles[0]["id"].as_i64().unwrap(), tiles[1]["id"].as_i64().unwrap());
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let widgets = &live["tiles"][pihole_id.to_string()]["widgets"];
+    assert_eq!(widgets[0]["stats"][1]["value"], 20.0);
+    assert_eq!(widgets[1]["stats"][0]["value"], "ads.example");
+    assert_eq!(live["tiles"][pihole_id.to_string()]["status"]["state"], "up");
+    assert_eq!(logins.load(Ordering::SeqCst), 1);
+    assert_eq!(live["tiles"][down_id.to_string()]["status"]["state"], "down");
+    assert_eq!(live["tiles"][down_id.to_string()]["status"]["error"], "unreachable");
+}
+
+#[tokio::test]
+async fn appearance_accepts_weather_place_and_resources() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let mut appearance = json_body(app.get("/api/dashboard", Some(&c)).await).await["appearance"].clone();
+    appearance["weather"] = json!({ "name": " Rennes ", "latitude": 48.11, "longitude": -1.68 });
+    appearance["show_resources"] = json!(true);
+    let d = json_body(app.json("PUT", "/api/appearance", appearance.clone(), Some(&c)).await).await;
+    assert_eq!(d["appearance"]["weather"]["name"], "Rennes");
+
+    appearance["weather"]["latitude"] = json!(120);
+    let response = app.json("PUT", "/api/appearance", appearance, Some(&c)).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }

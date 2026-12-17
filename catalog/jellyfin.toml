@@ -40,10 +40,6 @@ name = { fr = "Lectures en cours", en = "Now playing" }
 id = "library"
 name = { fr = "Bibliothèque", en = "Library" }
 
-[[widgets]]
-id = "latest"
-name = { fr = "Derniers ajouts", en = "Recently added" }
-
 [[actions]]
 id = "library_scan"
 name = { fr = "Analyser les bibliothèques", en = "Scan libraries" }

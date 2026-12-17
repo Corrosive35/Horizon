@@ -12,6 +12,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --danger: #b42318;
   --danger-soft: rgba(180, 35, 24, 0.08);
+  --ok: #15803d;
+  --warn: #b45309;
   --focus: #2f6bff;
   --shadow: 0 1px 2px rgba(20, 26, 46, 0.06), 0 8px 24px rgba(20, 26, 46, 0.08);
   --radius: 14px;
@@ -33,6 +35,8 @@
     --accent-text: #1d0f04;
     --danger: #ff8a80;
     --danger-soft: rgba(255, 138, 128, 0.1);
+    --ok: #4ade80;
+    --warn: #fbbf24;
     --focus: #8fb0ff;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
@@ -52,6 +56,8 @@
   --accent-text: #1d0f04;
   --danger: #ff8a80;
   --danger-soft: rgba(255, 138, 128, 0.1);
+  --ok: #4ade80;
+  --warn: #fbbf24;
   --focus: #8fb0ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
   color-scheme: dark;

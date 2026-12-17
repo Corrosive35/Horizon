@@ -5,8 +5,8 @@
 A self-hosted dashboard to organise your apps and shortcuts and share them with other users. Powerful, yet simple:
 one image, one volume, one port, and everything is configured from the interface.
 
-> Horizon is at a very early stage (version 0.1). Boards, tiles, users, Docker discovery and widgets are coming in
-> the next releases.
+> Horizon is at a very early stage (version 0.1). Passkey sign-in, configuration export and Docker container
+> discovery are coming in the next releases.
 
 ## Installation
 
@@ -49,8 +49,15 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   and usual address are already filled in. For any other site, paste its address: Horizon fetches its name and
   icon.
 - **Organise**: sections and boards (tabs); drag tiles, or use the arrow keys on their handle.
+- **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
+  network addresses).
+- **App data**: for a catalog app, tick "Show information on the tile" and paste its API key; the tile then shows
+  its useful figures (download queue, blocked queries, now playing…). Horizon queries the app from the server,
+  read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum.
 - **Find**: press `/` (or Ctrl+K) to search all tiles.
-- **Customise**: account menu › Appearance (background, color, tile size, clock).
+- **Customise**: account menu › Appearance (background, color, tile size, clock, weather, server resources). The
+  weather comes from [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the chosen
+  place.
 - **Share**: account menu › Users. Create an account and Horizon generates an invitation link (valid 7 days,
   single use) to send to the person: they choose their own password. Groups ("Family", "Media"…) let you restrict
   a board, a section or a tile to some people. Access without an account (off by default) only shows what you mark
@@ -66,6 +73,17 @@ Horizon works on a subdomain (`horizon.example.com`) with no configuration. For 
 set `HORIZON_BASE_PATH=/horizon` and forward the full path to the container.
 
 Horizon reads `X-Forwarded-Proto` to detect HTTPS and then secures its session cookie.
+
+If an app is protected by an authentication proxy (Authelia, authentik…), set an internal address in the tile,
+under "Advanced options", through which the Horizon server reaches it directly (for example
+`http://192.168.1.10:8989`). Self-signed certificates (Proxmox, Portainer…) are accepted tile by tile: their
+fingerprint is remembered on first contact, and Horizon stops if it changes.
+
+## App keys
+
+API keys are encrypted in the database with a key unique to your installation, `secret.key`, created in the data
+folder on first start. They are never sent back to the browser. Back up `secret.key` together with
+`horizon.sqlite`: without it, app keys will have to be entered again.
 
 ## Advanced settings
 

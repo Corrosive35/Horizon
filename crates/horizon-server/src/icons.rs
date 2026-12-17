@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -164,10 +164,21 @@ async fn serve_upload(_: Viewer, State(state): State<AppState>, Path(id): Path<S
     Ok(image_response(&icon.0, icon.1, "private, max-age=31536000, immutable"))
 }
 
-async fn serve_catalog(State(state): State<AppState>, Path(file): Path<String>) -> Result<Response, ApiError> {
+#[derive(Debug, Deserialize)]
+struct ThemeQuery {
+    #[serde(default)]
+    theme: String,
+}
+
+async fn serve_catalog(
+    State(state): State<AppState>,
+    Path(file): Path<String>,
+    Query(query): Query<ThemeQuery>,
+) -> Result<Response, ApiError> {
+    let dark = query.theme == "dark";
     let data = file
         .strip_suffix(".svg")
-        .and_then(|name| state.catalog.icon(name))
+        .and_then(|name| state.catalog.themed_icon(name, dark))
         .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "not_found", "Icône introuvable."))?;
     Ok(image_response(
         "image/svg+xml",

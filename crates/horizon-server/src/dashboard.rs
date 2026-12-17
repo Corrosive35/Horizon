@@ -141,8 +141,17 @@ async fn get_dashboard(viewer: Viewer, State(state): State<AppState>) -> Result<
     Ok(Json(state.db.call(move |conn| load(conn, &viewer.audience)).await?))
 }
 
-async fn get_catalog(_: CurrentUser, State(state): State<AppState>) -> Json<Vec<catalog::App>> {
-    Json(state.catalog.apps().to_vec())
+#[derive(Debug, Serialize)]
+struct CatalogView {
+    apps: Vec<catalog::App>,
+    sites: Vec<catalog::Site>,
+}
+
+async fn get_catalog(_: CurrentUser, State(state): State<AppState>) -> Json<CatalogView> {
+    Json(CatalogView {
+        apps: state.catalog.apps().to_vec(),
+        sites: state.catalog.sites().to_vec(),
+    })
 }
 
 #[derive(Debug, Deserialize)]

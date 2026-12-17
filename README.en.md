@@ -45,9 +45,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 ## Usage
 
-- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (Jellyfin, Unraid, mailcow…): name, icon
-  and usual address are already filled in. For any other site, paste its address: Horizon fetches its name and
-  icon.
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (Jellyfin, Unraid, mailcow…) or a
+  well-known website (YouTube, Gmail, Netflix… about fifty): name, icon and address are already filled in. For any
+  other site, paste its address: Horizon fetches its name and icon.
 - **Organise**: sections and boards (tabs); drag tiles, or use the arrow keys on their handle.
 - **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
   network addresses).

@@ -46,8 +46,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 ## Utilisation
 
 - **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
-  (Jellyfin, Unraid, mailcow…) : nom, icône et adresse habituelle sont déjà remplis. Pour n'importe quel autre
-  site, collez son adresse : Horizon récupère son nom et son icône.
+  (Jellyfin, Unraid, mailcow…) ou un site connu (YouTube, Gmail, Netflix, impots.gouv.fr… une cinquantaine) : nom,
+  icône et adresse sont déjà remplis. Pour n'importe quel autre site, collez son adresse : Horizon récupère son nom
+  et son icône.
 - **Organiser** : sections et tableaux (onglets) ; glissez les tuiles, ou utilisez les flèches du clavier sur leur
   poignée.
 - **Statut** : une pastille verte, rouge ou orange indique si l'application répond (activée d'office pour les

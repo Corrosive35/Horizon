@@ -111,15 +111,51 @@ pub struct App {
     pub widgets: Vec<WidgetDef>,
 }
 
+/// Site public proposé à l'ajout d'une tuile : un raccourci pré-rempli, sans statut ni API.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Site {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub url: String,
+    /// Absente : l'interface récupère le favicon du site à l'ajout.
+    #[serde(default)]
+    pub icon: Option<String>,
+    pub keywords: Vec<String>,
+    pub description: Localized,
+}
+
+#[derive(Deserialize)]
+struct SiteList {
+    sites: Vec<Site>,
+}
+
+const SITES_FILE: &str = "sites.toml";
+const SITE_CATEGORIES: &[&str] = &[
+    "entertainment",
+    "social",
+    "office",
+    "cloud",
+    "ai",
+    "tools",
+    "dev",
+    "daily",
+    "news",
+];
+
 pub struct Catalog {
     apps: Vec<App>,
+    sites: Vec<Site>,
 }
 
 impl Catalog {
     pub fn load() -> Result<Self, String> {
         let mut apps = Vec::new();
         for path in Files::iter() {
-            let Some(stem) = path.strip_suffix(".toml").filter(|s| !s.contains('/')) else {
+            let Some(stem) = path
+                .strip_suffix(".toml")
+                .filter(|s| !s.contains('/') && path != SITES_FILE)
+            else {
                 continue;
             };
             let file = Files::get(&path).ok_or_else(|| format!("{path} illisible"))?;
@@ -138,11 +174,16 @@ impl Catalog {
             apps.push(app);
         }
         apps.sort_by_key(|a| a.name.to_lowercase());
-        Ok(Self { apps })
+        let sites = load_sites()?;
+        Ok(Self { apps, sites })
     }
 
     pub fn apps(&self) -> &[App] {
         &self.apps
+    }
+
+    pub fn sites(&self) -> &[Site] {
+        &self.sites
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -159,6 +200,42 @@ impl Catalog {
         }
         Files::get(&format!("icons/{name}.svg")).map(|f| f.data)
     }
+
+    /// En thème sombre, la variante claire d'un logo sombre (`github-light` pour `github`) quand elle existe.
+    pub fn themed_icon(&self, name: &str, dark: bool) -> Option<Cow<'static, [u8]>> {
+        let light = dark.then(|| self.icon(&format!("{name}-light"))).flatten();
+        light.or_else(|| self.icon(name))
+    }
+}
+
+fn load_sites() -> Result<Vec<Site>, String> {
+    let file = Files::get(SITES_FILE).ok_or_else(|| format!("{SITES_FILE} absent"))?;
+    let text = std::str::from_utf8(&file.data).map_err(|e| format!("{SITES_FILE} : {e}"))?;
+    let list: SiteList = toml::from_str(text).map_err(|e| format!("{SITES_FILE} : {e}"))?;
+    let mut ids = HashSet::new();
+    for site in &list.sites {
+        let problem = if !ids.insert(site.id.as_str()) {
+            Some("identifiant en double")
+        } else if site.name.trim().is_empty() || site.keywords.is_empty() || site.description.fr.is_empty() {
+            Some("nom, mots-clés ou description manquants")
+        } else if !SITE_CATEGORIES.contains(&site.category.as_str()) {
+            Some("catégorie inconnue")
+        } else if !reqwest::Url::parse(&site.url).is_ok_and(|u| u.scheme() == "https" && u.has_host()) {
+            Some("adresse https:// attendue")
+        } else if site
+            .icon
+            .as_deref()
+            .is_some_and(|i| !valid_icon_name(i) || Files::get(&format!("icons/{i}.svg")).is_none())
+        {
+            Some("icône absente de catalog/icons")
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
+            return Err(format!("{SITES_FILE} : site « {} » : {problem}", site.id));
+        }
+    }
+    Ok(list.sites)
 }
 
 fn check(app: &App) -> Result<(), String> {
@@ -232,6 +309,16 @@ mod tests {
                 assert!(!app.widgets.is_empty(), "{} : API sans widget", app.id);
             }
         }
+    }
+
+    #[test]
+    fn sites_are_valid_and_dark_logos_have_a_light_variant() {
+        let catalog = Catalog::load().unwrap();
+        assert!(catalog.sites().len() >= 50);
+        let github = catalog.sites().iter().find(|s| s.id == "github").unwrap();
+        let icon = github.icon.as_deref().unwrap();
+        assert_ne!(catalog.themed_icon(icon, true), catalog.themed_icon(icon, false));
+        assert_eq!(catalog.themed_icon("youtube", true), catalog.icon("youtube"));
     }
 
     #[test]

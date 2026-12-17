@@ -396,18 +396,23 @@ async fn catalog_and_icons() {
     let c = app.admin().await;
 
     let catalog = json_body(app.get("/api/catalog", Some(&c)).await).await;
-    let apps = catalog.as_array().unwrap();
+    let apps = catalog["apps"].as_array().unwrap();
     assert!(apps.len() >= 26);
-    for entry in apps {
-        let response = app
-            .get(
-                &format!("/api/icons/catalog/{}.svg", entry["icon"].as_str().unwrap()),
-                None,
-            )
-            .await;
-        assert_eq!(response.status(), StatusCode::OK, "{}", entry["id"]);
+    let sites = catalog["sites"].as_array().unwrap();
+    assert!(sites.len() >= 50);
+    let icons = sites.iter().filter_map(|s| s["icon"].as_str());
+    for name in apps.iter().map(|a| a["icon"].as_str().unwrap()).chain(icons) {
+        let response = app.get(&format!("/api/icons/catalog/{name}.svg"), None).await;
+        assert_eq!(response.status(), StatusCode::OK, "{name}");
         assert_eq!(response.headers()[header::CONTENT_TYPE], "image/svg+xml");
     }
+    let base = app.get("/api/icons/catalog/github.svg", None).await;
+    let dark = app.get("/api/icons/catalog/github.svg?theme=dark", None).await;
+    let (base, dark) = (
+        to_bytes(base.into_body(), 1 << 20).await.unwrap(),
+        to_bytes(dark.into_body(), 1 << 20).await.unwrap(),
+    );
+    assert_ne!(base, dark, "variante claire en thème sombre");
     assert_eq!(
         app.get("/api/icons/catalog/..%2FLICENSE", None).await.status(),
         StatusCode::NOT_FOUND

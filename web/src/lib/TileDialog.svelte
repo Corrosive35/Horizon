@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type CatalogApp, type GroupRef, type Tile, type TileInput } from './api';
+  import { api, type CatalogApp, type CatalogSite, type GroupRef, type Tile, type TileInput } from './api';
   import Dialog from './Dialog.svelte';
   import PasswordInput from './PasswordInput.svelte';
   import TileIcon from './TileIcon.svelte';
@@ -8,6 +8,7 @@
 
   let {
     catalog,
+    sites,
     sections,
     groups,
     sectionId,
@@ -17,6 +18,7 @@
     onclose,
   }: {
     catalog: CatalogApp[];
+    sites: CatalogSite[];
     sections: { id: number; label: string }[];
     groups: GroupRef[];
     sectionId: number;
@@ -68,13 +70,16 @@
   const savedIntegration = $derived(!!tile?.integration && tile.app_id === form.app_id);
   const https = $derived(/^https:/i.test(form.probe_url?.trim() || form.url));
   const candidateUrl = $derived(toUrl(query.trim()));
-  const matches = $derived.by(() => {
+  const matches = $derived(filter(catalog));
+  const siteMatches = $derived(filter(sites));
+
+  function filter<T extends { name: string; category: string; keywords: string[] }>(list: T[]): T[] {
     const q = normalize(query.trim());
-    if (!q) return catalog;
-    return catalog.filter((a) =>
+    if (!q) return list;
+    return list.filter((a) =>
       [a.name, a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
     );
-  });
+  }
 
   function emptyFields(appId: string | null | undefined): Record<string, string> {
     const api = catalog.find((a) => a.id === appId)?.api;
@@ -108,6 +113,18 @@
     fields = emptyFields(a.id);
     selfSigned = a.access.self_signed;
     step = 'form';
+  }
+
+  function pickSite(s: CatalogSite) {
+    form.name = s.name;
+    form.url = s.url;
+    form.description = s.description[locale];
+    form.app_id = null;
+    form.icon = s.icon ? `catalog:${s.icon}` : null;
+    form.status = false;
+    hint = '';
+    step = 'form';
+    if (!s.icon) void fetchFavicon();
   }
 
   function pickUrl(url: string | null) {
@@ -210,6 +227,7 @@
     event.preventDefault();
     if (candidateUrl) pickUrl(candidateUrl);
     else if (matches.length) pickApp(matches[0]!);
+    else if (siteMatches.length) pickSite(siteMatches[0]!);
   }
 </script>
 
@@ -238,17 +256,36 @@
           <span><strong>{t.addThisUrl}</strong><small>{candidateUrl}</small></span>
         </button>
       {/if}
-      {#each matches as a (a.id)}
-        <button class="choice" type="button" onclick={() => pickApp(a)}>
-          <TileIcon icon="catalog:{a.icon}" name={a.name} size={36} />
-          <span><strong>{a.name}</strong><small>{t.categories[a.category] ?? a.category}</small></span>
-        </button>
-      {/each}
       <button class="choice" type="button" onclick={() => pickUrl(candidateUrl)}>
         <span class="plus" aria-hidden="true">+</span>
         <span><strong>{t.customLink}</strong><small>{t.customLinkLead}</small></span>
       </button>
     </div>
+    {#if matches.length}
+      <h3 class="group">{t.pickApps}</h3>
+      <div class="choices">
+        {#each matches as a (a.id)}
+          <button class="choice" type="button" onclick={() => pickApp(a)}>
+            <TileIcon icon="catalog:{a.icon}" name={a.name} size={36} />
+            <span><strong>{a.name}</strong><small>{t.categories[a.category] ?? a.category}</small></span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if siteMatches.length}
+      <h3 class="group">{t.pickSites}</h3>
+      <div class="choices">
+        {#each siteMatches as s (s.id)}
+          <button class="choice" type="button" onclick={() => pickSite(s)}>
+            <TileIcon icon={s.icon ? `catalog:${s.icon}` : null} name={s.name} size={36} />
+            <span><strong>{s.name}</strong><small>{t.categories[s.category] ?? s.category}</small></span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if query.trim() && !candidateUrl && !matches.length && !siteMatches.length}
+      <p class="none">{t.noResults}</p>
+    {/if}
   {:else}
     <form id="tile-form" onsubmit={submit} novalidate>
       <div class="icon-row">
@@ -456,6 +493,18 @@
   }
   .choice.wide {
     grid-column: 1 / -1;
+  }
+  .group {
+    margin: 18px 0 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .none {
+    margin-top: 14px;
+    color: var(--muted);
   }
   .choice span:last-child {
     display: grid;

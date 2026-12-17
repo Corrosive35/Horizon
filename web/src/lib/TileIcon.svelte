@@ -1,10 +1,11 @@
 <script lang="ts">
   import { iconUrl } from './api';
+  import { theme } from './theme.svelte';
 
   let { icon, name, size = 40 }: { icon: string | null; name: string; size?: number } = $props();
 
   let failed = $state(false);
-  const src = $derived(failed ? null : iconUrl(icon));
+  const src = $derived(failed ? null : iconUrl(icon, theme.dark));
   const letter = $derived((name.trim()[0] ?? '?').toUpperCase());
   const hue = $derived([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
 

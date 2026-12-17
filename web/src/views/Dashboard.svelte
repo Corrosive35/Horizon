@@ -3,7 +3,7 @@
   import {
     ApiError,
     api,
-    type CatalogApp,
+    type CatalogData,
     type DashboardData,
     type LiveData,
     type Session,
@@ -35,7 +35,7 @@
   let data = $state<DashboardData | null>(null);
   let loadError = $state('');
   let notice = $state('');
-  let catalog = $state<CatalogApp[] | null>(null);
+  let catalog = $state<CatalogData | null>(null);
   // svelte-ignore state_referenced_locally
   let activeId = $state<number | null>(readHash() ?? session.user?.prefs.home_board ?? null);
   let editing = $state(false);
@@ -451,7 +451,8 @@
 
 {#if tileDialog && catalog}
   <TileDialog
-    {catalog}
+    catalog={catalog.apps}
+    sites={catalog.sites}
     {groups}
     sections={tileDialog.sectionId === 0 ? [] : sectionChoices}
     sectionId={tileDialog.sectionId}

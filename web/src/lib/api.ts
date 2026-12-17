@@ -133,6 +133,21 @@ export interface CatalogApp {
   widgets: { id: string; name: Localized }[];
 }
 
+export interface CatalogSite {
+  id: string;
+  name: string;
+  category: string;
+  url: string;
+  icon: string | null;
+  keywords: string[];
+  description: Localized;
+}
+
+export interface CatalogData {
+  apps: CatalogApp[];
+  sites: CatalogSite[];
+}
+
 export interface CatalogApi {
   generated_token: boolean;
   min_version: string | null;
@@ -244,7 +259,7 @@ export const api = {
   logout: () => request<void>('POST', 'api/logout', {}),
 
   dashboard: () => request<DashboardData>('GET', 'api/dashboard'),
-  catalog: () => request<CatalogApp[]>('GET', 'api/catalog'),
+  catalog: () => request<CatalogData>('GET', 'api/catalog'),
   createBoard: (name: string) => request<DashboardData>('POST', 'api/boards', { name }),
   renameBoard: (id: number, name: string) => request<DashboardData>('PATCH', `api/boards/${id}`, { name }),
   deleteBoard: (id: number) => request<DashboardData>('DELETE', `api/boards/${id}`),
@@ -292,9 +307,10 @@ export function inviteUrl(token: string): string {
   return new URL(`#invite=${token}`, document.baseURI).href;
 }
 
-export function iconUrl(icon: string | null): string | null {
+/** `dark` : le serveur sert la variante claire des logos sombres (GitHub, Notion…) quand elle existe. */
+export function iconUrl(icon: string | null, dark = false): string | null {
   if (!icon) return null;
-  if (icon.startsWith('catalog:')) return `api/icons/catalog/${icon.slice(8)}.svg`;
+  if (icon.startsWith('catalog:')) return `api/icons/catalog/${icon.slice(8)}.svg${dark ? '?theme=dark' : ''}`;
   if (icon.startsWith('upload:')) return `api/icons/${icon.slice(7)}`;
   return null;
 }

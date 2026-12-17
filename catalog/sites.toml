@@ -1,0 +1,494 @@
+# Sites publics proposés à l'ajout d'une tuile (niveau 1 : raccourci). Sans `icon`, Horizon récupère le favicon du
+# site au moment de l'ajout. Les icônes `<nom>-light.svg` remplacent `<nom>.svg` en thème sombre.
+
+[[sites]]
+id = "youtube"
+name = "YouTube"
+category = "entertainment"
+url = "https://www.youtube.com"
+icon = "youtube"
+keywords = ["vidéo", "video", "google"]
+description = { fr = "Vidéos en ligne", en = "Online videos" }
+
+[[sites]]
+id = "netflix"
+name = "Netflix"
+category = "entertainment"
+url = "https://www.netflix.com"
+icon = "netflix"
+keywords = ["films", "movies", "séries", "series", "streaming"]
+description = { fr = "Films et séries en streaming", en = "Movies and series streaming" }
+
+[[sites]]
+id = "prime-video"
+name = "Prime Video"
+category = "entertainment"
+url = "https://www.primevideo.com"
+icon = "prime-video"
+keywords = ["amazon", "films", "movies", "séries", "series", "streaming"]
+description = { fr = "Films et séries d'Amazon", en = "Amazon movies and series" }
+
+[[sites]]
+id = "disney-plus"
+name = "Disney+"
+category = "entertainment"
+url = "https://www.disneyplus.com"
+icon = "disney-plus"
+keywords = ["disney", "films", "movies", "séries", "series", "streaming"]
+description = { fr = "Films et séries Disney, Pixar, Marvel", en = "Disney, Pixar and Marvel movies and series" }
+
+[[sites]]
+id = "canal-plus"
+name = "Canal+"
+category = "entertainment"
+url = "https://www.canalplus.com"
+keywords = ["canal", "mycanal", "tv", "télé", "films", "sport"]
+description = { fr = "Chaînes et programmes Canal+", en = "Canal+ channels and shows" }
+
+[[sites]]
+id = "arte"
+name = "Arte"
+category = "entertainment"
+url = "https://www.arte.tv"
+keywords = ["tv", "télé", "documentaires", "documentaries", "replay"]
+description = { fr = "Programmes et documentaires en replay", en = "Shows and documentaries on demand" }
+
+[[sites]]
+id = "france-tv"
+name = "france.tv"
+category = "entertainment"
+url = "https://www.france.tv"
+keywords = ["france télévisions", "tv", "télé", "replay", "direct"]
+description = { fr = "Chaînes de France Télévisions en direct et en replay", en = "France Télévisions channels live and on demand" }
+
+[[sites]]
+id = "twitch"
+name = "Twitch"
+category = "entertainment"
+url = "https://www.twitch.tv"
+icon = "twitch"
+keywords = ["live", "direct", "jeux", "games", "streaming"]
+description = { fr = "Diffusions en direct", en = "Live streams" }
+
+[[sites]]
+id = "crunchyroll"
+name = "Crunchyroll"
+category = "entertainment"
+url = "https://www.crunchyroll.com"
+icon = "crunchyroll"
+keywords = ["anime", "animés", "manga", "streaming"]
+description = { fr = "Animés en streaming", en = "Anime streaming" }
+
+[[sites]]
+id = "spotify"
+name = "Spotify"
+category = "entertainment"
+url = "https://open.spotify.com"
+icon = "spotify"
+keywords = ["musique", "music", "podcasts"]
+description = { fr = "Musique et podcasts", en = "Music and podcasts" }
+
+[[sites]]
+id = "deezer"
+name = "Deezer"
+category = "entertainment"
+url = "https://www.deezer.com"
+icon = "deezer"
+keywords = ["musique", "music", "podcasts"]
+description = { fr = "Musique et podcasts", en = "Music and podcasts" }
+
+[[sites]]
+id = "facebook"
+name = "Facebook"
+category = "social"
+url = "https://www.facebook.com"
+icon = "facebook"
+keywords = ["meta", "réseau social", "social network"]
+description = { fr = "Réseau social", en = "Social network" }
+
+[[sites]]
+id = "instagram"
+name = "Instagram"
+category = "social"
+url = "https://www.instagram.com"
+icon = "instagram"
+keywords = ["meta", "photos", "réseau social", "social network"]
+description = { fr = "Photos et vidéos partagées", en = "Shared photos and videos" }
+
+[[sites]]
+id = "x"
+name = "X"
+category = "social"
+url = "https://x.com"
+keywords = ["twitter", "réseau social", "social network"]
+description = { fr = "Réseau social (anciennement Twitter)", en = "Social network (formerly Twitter)" }
+
+[[sites]]
+id = "bluesky"
+name = "Bluesky"
+category = "social"
+url = "https://bsky.app"
+icon = "bluesky"
+keywords = ["bsky", "réseau social", "social network"]
+description = { fr = "Réseau social décentralisé", en = "Decentralized social network" }
+
+[[sites]]
+id = "linkedin"
+name = "LinkedIn"
+category = "social"
+url = "https://www.linkedin.com"
+icon = "linkedin"
+keywords = ["emploi", "jobs", "réseau professionnel", "professional network"]
+description = { fr = "Réseau professionnel", en = "Professional network" }
+
+[[sites]]
+id = "reddit"
+name = "Reddit"
+category = "social"
+url = "https://www.reddit.com"
+icon = "reddit"
+keywords = ["forum", "communautés", "communities"]
+description = { fr = "Communautés et discussions", en = "Communities and discussions" }
+
+[[sites]]
+id = "discord"
+name = "Discord"
+category = "social"
+url = "https://discord.com/app"
+icon = "discord"
+keywords = ["chat", "messagerie", "messaging", "vocal", "voice"]
+description = { fr = "Discussions écrites et vocales", en = "Text and voice chat" }
+
+[[sites]]
+id = "whatsapp"
+name = "WhatsApp"
+category = "social"
+url = "https://web.whatsapp.com"
+icon = "whatsapp"
+keywords = ["messagerie", "messaging", "sms", "chat"]
+description = { fr = "Messagerie, version web", en = "Messaging, web version" }
+
+[[sites]]
+id = "telegram"
+name = "Telegram"
+category = "social"
+url = "https://web.telegram.org"
+icon = "telegram"
+keywords = ["messagerie", "messaging", "chat"]
+description = { fr = "Messagerie, version web", en = "Messaging, web version" }
+
+[[sites]]
+id = "gmail"
+name = "Gmail"
+category = "office"
+url = "https://mail.google.com"
+icon = "gmail"
+keywords = ["google", "mail", "courriel", "email"]
+description = { fr = "Messagerie de Google", en = "Google email" }
+
+[[sites]]
+id = "google-drive"
+name = "Google Drive"
+category = "office"
+url = "https://drive.google.com"
+icon = "google-drive"
+keywords = ["google", "fichiers", "files", "docs", "sheets"]
+description = { fr = "Fichiers et documents Google", en = "Google files and documents" }
+
+[[sites]]
+id = "google-calendar"
+name = "Google Agenda"
+category = "office"
+url = "https://calendar.google.com"
+icon = "google-calendar"
+keywords = ["google", "calendar", "agenda", "calendrier"]
+description = { fr = "Agenda de Google", en = "Google calendar" }
+
+[[sites]]
+id = "google-photos"
+name = "Google Photos"
+category = "office"
+url = "https://photos.google.com"
+icon = "google-photos"
+keywords = ["google", "photos", "images"]
+description = { fr = "Photos et vidéos sauvegardées", en = "Backed-up photos and videos" }
+
+[[sites]]
+id = "google-maps"
+name = "Google Maps"
+category = "office"
+url = "https://www.google.com/maps"
+icon = "google-maps"
+keywords = ["google", "cartes", "maps", "itinéraire", "directions"]
+description = { fr = "Cartes et itinéraires", en = "Maps and directions" }
+
+[[sites]]
+id = "outlook"
+name = "Outlook"
+category = "office"
+url = "https://outlook.live.com/mail/"
+icon = "microsoft-outlook"
+keywords = ["microsoft", "mail", "courriel", "email", "hotmail"]
+description = { fr = "Messagerie de Microsoft", en = "Microsoft email" }
+
+[[sites]]
+id = "onedrive"
+name = "OneDrive"
+category = "office"
+url = "https://onedrive.live.com"
+icon = "microsoft-onedrive"
+keywords = ["microsoft", "fichiers", "files", "stockage", "storage"]
+description = { fr = "Fichiers de Microsoft", en = "Microsoft files" }
+
+[[sites]]
+id = "microsoft-365"
+name = "Microsoft 365"
+category = "office"
+url = "https://www.microsoft365.com"
+icon = "microsoft-365"
+keywords = ["microsoft", "office", "word", "excel", "powerpoint"]
+description = { fr = "Word, Excel, PowerPoint en ligne", en = "Word, Excel, PowerPoint online" }
+
+[[sites]]
+id = "teams"
+name = "Teams"
+category = "office"
+url = "https://teams.microsoft.com"
+icon = "microsoft-teams"
+keywords = ["microsoft", "réunions", "meetings", "visio", "chat"]
+description = { fr = "Réunions et discussions d'équipe", en = "Team meetings and chat" }
+
+[[sites]]
+id = "proton-mail"
+name = "Proton Mail"
+category = "cloud"
+url = "https://mail.proton.me"
+icon = "proton-mail"
+keywords = ["proton", "mail", "courriel", "email", "chiffré", "encrypted"]
+description = { fr = "Messagerie chiffrée", en = "Encrypted email" }
+
+[[sites]]
+id = "icloud"
+name = "iCloud"
+category = "cloud"
+url = "https://www.icloud.com"
+icon = "icloud"
+keywords = ["apple", "photos", "mail", "fichiers", "files"]
+description = { fr = "Photos, fichiers et courriel Apple", en = "Apple photos, files and email" }
+
+[[sites]]
+id = "dropbox"
+name = "Dropbox"
+category = "cloud"
+url = "https://www.dropbox.com/home"
+icon = "dropbox"
+keywords = ["fichiers", "files", "stockage", "storage", "partage", "sharing"]
+description = { fr = "Stockage et partage de fichiers", en = "File storage and sharing" }
+
+[[sites]]
+id = "chatgpt"
+name = "ChatGPT"
+category = "ai"
+url = "https://chatgpt.com"
+icon = "chatgpt"
+keywords = ["openai", "ia", "ai", "assistant", "chat"]
+description = { fr = "Assistant conversationnel d'OpenAI", en = "OpenAI chat assistant" }
+
+[[sites]]
+id = "claude"
+name = "Claude"
+category = "ai"
+url = "https://claude.ai"
+icon = "claude-ai"
+keywords = ["anthropic", "ia", "ai", "assistant", "chat"]
+description = { fr = "Assistant conversationnel d'Anthropic", en = "Anthropic chat assistant" }
+
+[[sites]]
+id = "gemini"
+name = "Gemini"
+category = "ai"
+url = "https://gemini.google.com"
+icon = "google-gemini"
+keywords = ["google", "ia", "ai", "assistant", "chat"]
+description = { fr = "Assistant conversationnel de Google", en = "Google chat assistant" }
+
+[[sites]]
+id = "le-chat"
+name = "Le Chat"
+category = "ai"
+url = "https://chat.mistral.ai"
+icon = "mistral-ai"
+keywords = ["mistral", "ia", "ai", "assistant", "chat"]
+description = { fr = "Assistant conversationnel de Mistral AI", en = "Mistral AI chat assistant" }
+
+[[sites]]
+id = "perplexity"
+name = "Perplexity"
+category = "ai"
+url = "https://www.perplexity.ai"
+icon = "perplexity"
+keywords = ["ia", "ai", "recherche", "search"]
+description = { fr = "Recherche assistée par IA", en = "AI-assisted search" }
+
+[[sites]]
+id = "notion"
+name = "Notion"
+category = "tools"
+url = "https://www.notion.so"
+icon = "notion"
+keywords = ["notes", "wiki", "documents", "projets", "projects"]
+description = { fr = "Notes, wikis et projets", en = "Notes, wikis and projects" }
+
+[[sites]]
+id = "trello"
+name = "Trello"
+category = "tools"
+url = "https://trello.com"
+icon = "atlassian-trello"
+keywords = ["atlassian", "kanban", "tâches", "tasks", "projets", "projects"]
+description = { fr = "Tableaux de tâches", en = "Task boards" }
+
+[[sites]]
+id = "canva"
+name = "Canva"
+category = "tools"
+url = "https://www.canva.com"
+keywords = ["graphisme", "design", "affiches", "posters", "présentations"]
+description = { fr = "Création graphique en ligne", en = "Online graphic design" }
+
+[[sites]]
+id = "figma"
+name = "Figma"
+category = "tools"
+url = "https://www.figma.com"
+icon = "figma"
+keywords = ["design", "maquettes", "mockups", "interface"]
+description = { fr = "Conception d'interfaces", en = "Interface design" }
+
+[[sites]]
+id = "slack"
+name = "Slack"
+category = "tools"
+url = "https://app.slack.com"
+icon = "slack"
+keywords = ["messagerie", "messaging", "équipe", "team", "chat"]
+description = { fr = "Messagerie d'équipe", en = "Team messaging" }
+
+[[sites]]
+id = "deepl"
+name = "DeepL"
+category = "tools"
+url = "https://www.deepl.com/translator"
+icon = "deepl"
+keywords = ["traduction", "translation", "traducteur", "translator"]
+description = { fr = "Traduction automatique", en = "Machine translation" }
+
+[[sites]]
+id = "github"
+name = "GitHub"
+category = "dev"
+url = "https://github.com"
+icon = "github"
+keywords = ["git", "code", "dépôts", "repositories"]
+description = { fr = "Hébergement de code", en = "Code hosting" }
+
+[[sites]]
+id = "gitlab"
+name = "GitLab"
+category = "dev"
+url = "https://gitlab.com"
+icon = "gitlab"
+keywords = ["git", "code", "dépôts", "repositories", "ci"]
+description = { fr = "Hébergement de code et intégration continue", en = "Code hosting and continuous integration" }
+
+[[sites]]
+id = "docker-hub"
+name = "Docker Hub"
+category = "dev"
+url = "https://hub.docker.com"
+icon = "docker"
+keywords = ["docker", "images", "conteneurs", "containers"]
+description = { fr = "Images de conteneurs", en = "Container images" }
+
+[[sites]]
+id = "stack-overflow"
+name = "Stack Overflow"
+category = "dev"
+url = "https://stackoverflow.com"
+keywords = ["questions", "réponses", "answers", "programmation", "programming"]
+description = { fr = "Questions et réponses de développeurs", en = "Developer questions and answers" }
+
+[[sites]]
+id = "cloudflare"
+name = "Cloudflare"
+category = "dev"
+url = "https://dash.cloudflare.com"
+icon = "cloudflare"
+keywords = ["dns", "tunnel", "domaines", "domains", "cdn"]
+description = { fr = "DNS, tunnels et domaines", en = "DNS, tunnels and domains" }
+
+[[sites]]
+id = "amazon"
+name = "Amazon"
+category = "daily"
+url = "https://www.amazon.fr"
+icon = "amazon"
+keywords = ["achats", "shopping", "commandes", "orders"]
+description = { fr = "Achats en ligne", en = "Online shopping" }
+
+[[sites]]
+id = "leboncoin"
+name = "Leboncoin"
+category = "daily"
+url = "https://www.leboncoin.fr"
+keywords = ["annonces", "ads", "occasion", "second-hand", "achats"]
+description = { fr = "Petites annonces", en = "Classified ads" }
+
+[[sites]]
+id = "vinted"
+name = "Vinted"
+category = "daily"
+url = "https://www.vinted.fr"
+keywords = ["vêtements", "clothes", "occasion", "second-hand"]
+description = { fr = "Vêtements et objets d'occasion", en = "Second-hand clothes and items" }
+
+[[sites]]
+id = "doctolib"
+name = "Doctolib"
+category = "daily"
+url = "https://www.doctolib.fr"
+keywords = ["médecin", "doctor", "santé", "health", "rendez-vous", "appointment"]
+description = { fr = "Rendez-vous médicaux", en = "Medical appointments" }
+
+[[sites]]
+id = "impots"
+name = "impots.gouv.fr"
+category = "daily"
+url = "https://www.impots.gouv.fr"
+keywords = ["impôts", "taxes", "déclaration", "administration"]
+description = { fr = "Espace particulier des impôts", en = "French tax portal" }
+
+[[sites]]
+id = "ameli"
+name = "ameli.fr"
+category = "daily"
+url = "https://www.ameli.fr"
+keywords = ["assurance maladie", "santé", "health", "remboursements", "administration"]
+description = { fr = "Compte de l'Assurance Maladie", en = "French health insurance account" }
+
+[[sites]]
+id = "wikipedia"
+name = "Wikipédia"
+category = "news"
+url = "https://fr.wikipedia.org"
+icon = "wikipedia"
+keywords = ["wikipedia", "encyclopédie", "encyclopedia"]
+description = { fr = "Encyclopédie libre", en = "Free encyclopedia" }
+
+[[sites]]
+id = "le-monde"
+name = "Le Monde"
+category = "news"
+url = "https://www.lemonde.fr"
+keywords = ["actualités", "news", "journal", "newspaper", "presse"]
+description = { fr = "Actualités", en = "News" }

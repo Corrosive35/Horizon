@@ -1,0 +1,47 @@
+id = "proxmox-backup-server"
+name = "Proxmox Backup Server"
+category = "server"
+website = "https://www.proxmox.com/proxmox-backup-server"
+icon = "proxmox-backup-server"
+keywords = ["sauvegarde", "backup", "proxmox", "pbs", "datastore"]
+description = { fr = "Serveur de sauvegarde Proxmox", en = "Proxmox backup server" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "https"
+port = 8007
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api2/json"
+docs = "https://pbs.proxmox.com/docs/api-viewer/index.html"
+auth = "authorization"
+format = "PBSAPIToken={token_id}:{token_secret}"
+key_help = { fr = "1. Configuration › Access Control › API Token › Add : nommez le jeton « horizon », copiez le secret. 2. Configuration › Access Control › Permissions › Add › API Token Permission : chemin /, ce jeton, rôle Audit.", en = "1. Configuration › Access Control › API Token › Add: name the token \"horizon\", copy the secret. 2. Configuration › Access Control › Permissions › Add › API Token Permission: path /, this token, Audit role." }
+least_privilege = { fr = "Rôle Audit (lecture seule).", en = "Audit role (read-only)." }
+
+[[api.fields]]
+id = "token_id"
+label = { fr = "Identifiant du jeton (ex. root@pam!horizon)", en = "Token ID (e.g. root@pam!horizon)" }
+secret = false
+
+[[api.fields]]
+id = "token_secret"
+label = { fr = "Secret du jeton", en = "Token secret" }
+secret = true
+
+[[widgets]]
+id = "datastores"
+name = { fr = "Datastores", en = "Datastores" }
+
+[[widgets]]
+id = "tasks"
+name = { fr = "Tâches en échec", en = "Failed tasks" }

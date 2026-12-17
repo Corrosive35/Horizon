@@ -1,0 +1,45 @@
+id = "traefik"
+name = "Traefik"
+category = "network"
+website = "https://traefik.io/traefik/"
+icon = "traefik"
+keywords = ["proxy", "reverse proxy", "routeurs", "routers", "certificats", "https"]
+description = { fr = "Proxy inverse", en = "Reverse proxy" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/dashboard/"
+hint = { fr = "Tableau de bord sur le point d'entrée traefik (8080) avec api.insecure, ou l'adresse de votre routeur vers api@internal.", en = "Dashboard on the traefik entry point (8080) with api.insecure, or the address of your router to api@internal." }
+
+[health]
+kind = "http"
+path = "/ping"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://doc.traefik.io/traefik/reference/install-configuration/api-dashboard/"
+auth = "basic"
+key_help = { fr = "Rien à saisir si l'API est ouverte (api.insecure). Si le tableau de bord est protégé par un middleware basicAuth, saisissez son identifiant et son mot de passe.", en = "Nothing to enter if the API is open (api.insecure). If the dashboard is protected by a basicAuth middleware, enter its username and password." }
+least_privilege = { fr = "L'API de Traefik ne fait que lire.", en = "The Traefik API only reads." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Identifiant", en = "Username" }
+optional = true
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "overview"
+name = { fr = "Routeurs et services", en = "Routers and services" }

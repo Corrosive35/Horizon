@@ -1,0 +1,46 @@
+id = "bazarr"
+name = "Bazarr"
+category = "media"
+website = "https://www.bazarr.media"
+icon = "bazarr"
+keywords = ["sous-titres", "subtitles", "séries", "films", "movies", "arr"]
+description = { fr = "Sous-titres pour Sonarr et Radarr", en = "Subtitles for Sonarr and Radarr" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 6767
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/system/ping"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://wiki.bazarr.media"
+auth = "header"
+header = "X-API-KEY"
+key_help = { fr = "Dans Bazarr : Settings › General › Security › API Key.", en = "In Bazarr: Settings › General › Security › API Key." }
+least_privilege = { fr = "Bazarr n'a qu'une clé, aux droits complets : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Bazarr has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "missing"
+name = { fr = "Sous-titres manquants", en = "Missing subtitles" }
+
+[[widgets]]
+id = "health"
+name = { fr = "Fournisseurs et santé", en = "Providers and health" }
+
+[[actions]]
+id = "search_missing"
+name = { fr = "Rechercher les sous-titres manquants", en = "Search missing subtitles" }
+risk = "low"

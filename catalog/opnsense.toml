@@ -1,0 +1,48 @@
+id = "opnsense"
+name = "OPNsense"
+category = "network"
+website = "https://opnsense.org"
+icon = "opnsense"
+keywords = ["pare-feu", "firewall", "routeur", "router", "passerelle", "gateway", "vpn"]
+description = { fr = "Pare-feu et routeur", en = "Firewall and router" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.opnsense.org/development/how-tos/api.html"
+auth = "basic"
+key_help = { fr = "Dans OPNsense : System › Access › Users › créez un utilisateur « horizon », donnez-lui seulement les privilèges des pages Dashboard et Diagnostics, puis section API keys › + : le fichier téléchargé contient la clé (key) et le secret.", en = "In OPNsense: System › Access › Users › create a \"horizon\" user, give it only the Dashboard and Diagnostics page privileges, then API keys section › +: the downloaded file holds the key and the secret." }
+least_privilege = { fr = "Un utilisateur dédié limité aux pages de tableau de bord et de diagnostic : l'API suit les privilèges de l'interface.", en = "A dedicated user limited to dashboard and diagnostics pages: the API follows the web interface privileges." }
+
+[[api.fields]]
+id = "key"
+label = { fr = "Clé (key)", en = "Key" }
+secret = true
+basic = "username"
+
+[[api.fields]]
+id = "secret"
+label = { fr = "Secret", en = "Secret" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "gateways"
+name = { fr = "Passerelles", en = "Gateways" }
+
+[[widgets]]
+id = "memory"
+name = { fr = "Mémoire", en = "Memory" }

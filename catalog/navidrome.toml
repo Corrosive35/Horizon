@@ -1,0 +1,47 @@
+id = "navidrome"
+name = "Navidrome"
+category = "media"
+website = "https://www.navidrome.org"
+icon = "navidrome"
+keywords = ["musique", "music", "subsonic", "streaming", "albums"]
+description = { fr = "Serveur de musique compatible Subsonic", en = "Subsonic-compatible music server" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 4533
+path = "/"
+
+[health]
+kind = "http"
+path = "/ping"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/rest"
+docs = "https://www.navidrome.org/docs/developers/subsonic-api/"
+auth = "query"
+param = "apiKey"
+key_help = { fr = "Dans Navidrome, connecté avec un utilisateur simple : menu de l'utilisateur › Players & API keys › créez une clé (elle commence par nds_).", en = "In Navidrome, signed in as a regular user: user menu › Players & API keys › create a key (it starts with nds_)." }
+least_privilege = { fr = "Une clé d'un utilisateur non administrateur suffit pour lire.", en = "A key of a non-administrator user is enough to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+placeholder = "nds_…"
+
+[[widgets]]
+id = "now_playing"
+name = { fr = "Écoutes en cours", en = "Now playing" }
+
+[[widgets]]
+id = "library"
+name = { fr = "Bibliothèque", en = "Library" }
+
+[[actions]]
+id = "library_scan"
+name = { fr = "Analyser la bibliothèque", en = "Scan the library" }
+risk = "low"

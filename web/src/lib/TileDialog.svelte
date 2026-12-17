@@ -481,7 +481,7 @@
                 >
               </label>
             {/if}
-            <p class="hint">{t.secretsNote}</p>
+            {#if appApi.fields.some((f) => f.secret)}<p class="hint">{t.secretsNote}</p>{/if}
           {/if}
         </fieldset>
       {/if}

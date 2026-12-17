@@ -279,13 +279,14 @@ fn check(app: &App) -> Result<(), String> {
         return Err("[api] : kind ou base invalide".to_owned());
     }
     let mut ids = HashSet::new();
-    if api.fields.is_empty() || !api.fields.iter().all(|f| ids.insert(f.id.as_str())) {
-        return Err("[api] : champs absents ou en double".to_owned());
+    if !api.fields.iter().all(|f| ids.insert(f.id.as_str())) {
+        return Err("[api] : champs en double".to_owned());
     }
-    if !api.fields.iter().any(|f| f.secret) {
+    if api.auth != "none" && !api.fields.iter().any(|f| f.secret) {
         return Err("[api] : aucun champ secret".to_owned());
     }
     let declared = match api.auth.as_str() {
+        "none" => api.fields.is_empty(),
         "header" => api.header.is_some(),
         "bearer" => true,
         "authorization" => api.format.is_some(),

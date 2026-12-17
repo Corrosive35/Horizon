@@ -1,0 +1,32 @@
+id = "scrutiny"
+name = "Scrutiny"
+category = "monitoring"
+website = "https://github.com/AnalogJ/scrutiny"
+icon = "scrutiny"
+keywords = ["disques", "disks", "smart", "santé", "health", "température", "temperature"]
+description = { fr = "Santé des disques (SMART)", en = "Disk health (SMART)" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/web/"
+
+[health]
+kind = "http"
+path = "/api/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/AnalogJ/scrutiny"
+auth = "none"
+key_help = { fr = "Aucune clé : Scrutiny n'a pas d'authentification.", en = "No key: Scrutiny has no authentication." }
+least_privilege = { fr = "Scrutiny n'a pas d'authentification, même pour modifier ses réglages : ne le publiez pas sur Internet.", en = "Scrutiny has no authentication, even to change its settings: do not publish it on the Internet." }
+fields = []
+
+[[widgets]]
+id = "disks"
+name = { fr = "Disques", en = "Disks" }

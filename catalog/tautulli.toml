@@ -1,0 +1,42 @@
+id = "tautulli"
+name = "Tautulli"
+category = "media"
+website = "https://tautulli.com"
+icon = "tautulli"
+keywords = ["plex", "statistiques", "statistics", "historique", "history", "lectures"]
+description = { fr = "Statistiques et historique de Plex", en = "Plex statistics and history" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8181
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v2"
+docs = "https://docs.tautulli.com/extending-tautulli/api-reference"
+auth = "query"
+param = "apikey"
+key_help = { fr = "Dans Tautulli : Settings › Web Interface › API : cochez « Enable API » et copiez la clé.", en = "In Tautulli: Settings › Web Interface › API: check \"Enable API\" and copy the key." }
+least_privilege = { fr = "La clé de Tautulli donne tous les droits, suppressions comprises : Horizon la chiffre et n'envoie que des commandes de lecture.", en = "The Tautulli key grants full access, deletions included: Horizon encrypts it and only sends read commands." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "activity"
+name = { fr = "Lectures en cours", en = "Current activity" }
+
+[[actions]]
+id = "terminate_session"
+name = { fr = "Arrêter une lecture", en = "Stop a stream" }
+risk = "medium"

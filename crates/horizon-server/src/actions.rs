@@ -106,6 +106,7 @@ fn graphql(query: &'static str, body: Option<Value>) -> Request {
         path: String::new(),
         graphql: Some(query),
         body,
+        fallback: None,
     }
 }
 
@@ -134,6 +135,7 @@ pub fn toggle_state(app: &str, action: &str) -> Option<(Request, ToggleParser)> 
                 path: "/dns/blocking".to_owned(),
                 graphql: None,
                 body: None,
+                fallback: None,
             },
             pihole_blocking,
         )),
@@ -153,6 +155,7 @@ pub fn toggle_request(app: &str, action: &str, on: bool, duration_s: Option<u32>
                 path: "/dns/blocking".to_owned(),
                 graphql: None,
                 body: Some(body),
+                fallback: None,
             })
         }
         _ => None,

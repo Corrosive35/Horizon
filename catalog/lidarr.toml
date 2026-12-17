@@ -1,0 +1,54 @@
+id = "lidarr"
+name = "Lidarr"
+category = "media"
+website = "https://lidarr.audio"
+icon = "lidarr"
+keywords = ["musique", "music", "albums", "artistes", "artists", "arr"]
+description = { fr = "Gestion automatique de la musique", en = "Automatic music management" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8686
+path = "/"
+
+[health]
+kind = "http"
+path = "/ping"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://lidarr.audio"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Dans Lidarr : Settings › General › Security › API Key.", en = "In Lidarr: Settings › General › Security › API Key." }
+least_privilege = { fr = "Lidarr n'a qu'une clé, aux droits complets : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Lidarr has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "queue"
+name = { fr = "File de téléchargement", en = "Download queue" }
+
+[[widgets]]
+id = "calendar"
+name = { fr = "Albums à venir", en = "Upcoming albums" }
+
+[[widgets]]
+id = "missing"
+name = { fr = "Albums manquants", en = "Missing albums" }
+
+[[widgets]]
+id = "health"
+name = { fr = "Alertes", en = "Health alerts" }
+
+[[actions]]
+id = "search_missing"
+name = { fr = "Rechercher les albums manquants", en = "Search missing albums" }
+risk = "low"

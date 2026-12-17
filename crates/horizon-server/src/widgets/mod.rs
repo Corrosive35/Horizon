@@ -16,12 +16,15 @@ pub struct Ctx<'a> {
     pub today: i64,
 }
 
+#[derive(Default)]
 pub struct Request {
     /// Chemin relatif à `api.base`, requête comprise.
     pub path: String,
     pub graphql: Option<&'static str>,
     /// Variables GraphQL, ou corps JSON d'un `POST` REST (actions).
     pub body: Option<Value>,
+    /// Chemin de la version précédente de l'API, essayé quand le premier répond 404.
+    pub fallback: Option<&'static str>,
 }
 
 /// Les réponses arrivent dans l'ordre des requêtes ; une réponse texte (Prometheus) est une chaîne JSON.

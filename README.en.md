@@ -44,7 +44,7 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 ## Usage
 
-- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (Jellyfin, Unraid, mailcow…) or a
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (about forty: Jellyfin, Unraid, Grafana, mailcow…) or a
   well-known website (YouTube, Gmail, Netflix… about fifty): name, icon and address are already filled in. For any
   other site, paste its address: Horizon fetches its name and icon.
 - **Organise**: sections and boards (tabs). In "Edit" mode, drag a tile onto the cell of your choice, next to or
@@ -55,7 +55,7 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   screen narrower than the layout, tiles follow reading order.
 - **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
   network addresses).
-- **App data**: for a catalog app, tick "Show information on the tile" and paste its API key; the tile then shows
+- **App data**: for a catalog app, tick "Show information on the tile" and paste its API key (nothing to enter for Scrutiny, nor for Glances or Traefik without a password); the tile then shows
   its useful figures (download queue, blocked queries, now playing…). Horizon queries the app from the server,
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum.
 - **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on

@@ -1,0 +1,49 @@
+id = "glances"
+name = "Glances"
+category = "monitoring"
+website = "https://nicolargo.github.io/glances/"
+icon = "glances"
+keywords = ["système", "system", "processeur", "cpu", "mémoire", "memory", "disques", "disks"]
+description = { fr = "Supervision du système", en = "System monitoring" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 61208
+path = "/"
+
+[health]
+kind = "http"
+path = "/status"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://glances.readthedocs.io/en/latest/api/restful.html"
+auth = "basic"
+key_help = { fr = "Rien à saisir si Glances n'a pas de mot de passe. Sinon : identifiant glances et le mot de passe défini avec glances --set-password.", en = "Nothing to enter if Glances has no password. Otherwise: username glances and the password set with glances --set-password." }
+least_privilege = { fr = "L'API de Glances ne fait que lire. Sans mot de passe, elle est ouverte à tout le réseau : ne la publiez pas sur Internet.", en = "The Glances API only reads. Without a password it is open to the whole network: do not publish it on the Internet." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Identifiant", en = "Username" }
+optional = true
+basic = "username"
+placeholder = "glances"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "system"
+name = { fr = "Processeur et mémoire", en = "CPU and memory" }
+
+[[widgets]]
+id = "disks"
+name = { fr = "Disques", en = "Disks" }

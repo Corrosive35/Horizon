@@ -1,0 +1,37 @@
+id = "grafana"
+name = "Grafana"
+category = "monitoring"
+website = "https://grafana.com"
+icon = "grafana"
+keywords = ["tableaux de bord", "dashboards", "graphiques", "graphs", "alertes", "alerts", "métriques", "metrics"]
+description = { fr = "Tableaux de bord et alertes", en = "Dashboards and alerting" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://grafana.com/docs/grafana/latest/developers/http_api/"
+auth = "bearer"
+key_help = { fr = "Dans Grafana : Administration › Users and access › Service accounts › Add service account (rôle Viewer), puis Add service account token.", en = "In Grafana: Administration › Users and access › Service accounts › Add service account (Viewer role), then Add service account token." }
+least_privilege = { fr = "Compte de service au rôle Viewer : lecture seule.", en = "Service account with the Viewer role: read-only." }
+
+[[api.fields]]
+id = "token"
+label = { fr = "Jeton du compte de service", en = "Service account token" }
+secret = true
+placeholder = "glsa_…"
+
+[[widgets]]
+id = "alerts"
+name = { fr = "Alertes actives", en = "Active alerts" }

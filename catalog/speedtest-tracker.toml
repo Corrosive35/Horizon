@@ -1,0 +1,41 @@
+id = "speedtest-tracker"
+name = "Speedtest Tracker"
+category = "monitoring"
+website = "https://docs.speedtest-tracker.dev"
+icon = "speedtest-tracker"
+keywords = ["débit", "speed", "internet", "connexion", "connection", "speedtest"]
+description = { fr = "Suivi du débit de la connexion", en = "Internet speed tracking" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/healthcheck"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://docs.speedtest-tracker.dev/api/authorization"
+auth = "bearer"
+key_help = { fr = "Dans Speedtest Tracker : menu › API Tokens › créez un jeton avec la capacité « Read Results ».", en = "In Speedtest Tracker: menu › API Tokens › create a token with the \"Read Results\" ability." }
+least_privilege = { fr = "Capacité « Read Results » seulement : lecture des résultats.", en = "\"Read Results\" ability only: reads results." }
+
+[[api.fields]]
+id = "token"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "latest"
+name = { fr = "Dernier test", en = "Latest test" }
+
+[[actions]]
+id = "run_test"
+name = { fr = "Lancer un test", en = "Run a test" }
+risk = "low"

@@ -1,0 +1,21 @@
+id = "frigate"
+name = "Frigate"
+category = "home"
+website = "https://frigate.video"
+icon = "frigate"
+keywords = ["caméras", "cameras", "vidéosurveillance", "nvr", "surveillance", "détection", "detection"]
+description = { fr = "Enregistreur vidéo pour caméras de surveillance", en = "Network video recorder for security cameras" }
+studied = "2026-12-17"
+level = 2
+
+[access]
+scheme = "https"
+port = 8971
+path = "/"
+self_signed = true
+hint = { fr = "Port 8971 : interface avec connexion. Évitez le port 5000, ouvert sans mot de passe.", en = "Port 8971: interface with sign-in. Avoid port 5000, open without a password." }
+
+[health]
+kind = "http"
+path = "/api/"
+expect = "status:200"

@@ -574,6 +574,25 @@ async fn probe(client: &Client, url: Url, maintenance: Option<&str>) -> Status {
     }
 }
 
+/// Navidrome (API Subsonic) et Tautulli répondent 200 même quand la clé est refusée : l'erreur est dans le corps.
+fn envelope_error(value: &Value) -> Option<&'static str> {
+    if let Some(subsonic) = value.get("subsonic-response").filter(|s| s["status"] == "failed") {
+        let code = subsonic["error"]["code"].as_u64().unwrap_or_default();
+        return Some(if matches!(code, 40..=44 | 50) {
+            "auth_failed"
+        } else {
+            "bad_response"
+        });
+    }
+    let response = value.get("response").filter(|r| r["result"] == "error")?;
+    let message = response["message"].as_str().unwrap_or_default().to_lowercase();
+    Some(if message.contains("apikey") || message.contains("api key") {
+        "auth_failed"
+    } else {
+        "bad_response"
+    })
+}
+
 async fn read(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>, Problem> {
     let mut data = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| Problem::new(net::failure(&e)))? {
@@ -831,7 +850,14 @@ pub(crate) struct Caller<'a> {
 
 impl Caller<'_> {
     pub(crate) async fn fetch(&self, request: &Request) -> Result<Value, Problem> {
-        let path = format!("{}{}", self.api.base.trim_end_matches('/'), request.path);
+        match (self.fetch_at(&request.path, request).await, request.fallback) {
+            (Err(p), Some(older)) if p.error == "not_found" => self.fetch_at(older, request).await,
+            (result, _) => result,
+        }
+    }
+
+    async fn fetch_at(&self, relative: &str, request: &Request) -> Result<Value, Problem> {
+        let path = format!("{}{relative}", self.api.base.trim_end_matches('/'));
         let url = join(self.root, &path).ok_or_else(|| Problem::new("unreachable"))?;
         let session = self.api.auth == "session";
         for attempt in 0..2 {
@@ -873,6 +899,9 @@ impl Caller<'_> {
             return Ok(Value::Null);
         }
         let value: Value = serde_json::from_slice(body).map_err(|_| Problem::new("bad_response"))?;
+        if let Some(error) = envelope_error(&value) {
+            return Err(Problem::new(error));
+        }
         if graphql
             && value["data"].is_null()
             && let Some(errors) = value["errors"].as_array().filter(|e| !e.is_empty())
@@ -938,7 +967,12 @@ impl Caller<'_> {
                         .and_then(|f| self.fields.get(&f.id))
                         .map_or("", String::as_str)
                 };
-                b.basic_auth(part("username"), Some(part("password")))
+                let (user, password) = (part("username"), part("password"));
+                if user.is_empty() && password.is_empty() {
+                    b
+                } else {
+                    b.basic_auth(user, Some(password))
+                }
             }
             "query" => b.query(&[(api.param.as_deref().unwrap_or_default(), self.key_value())]),
             "session" => match (token, &api.session) {
@@ -1033,6 +1067,19 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_inside_a_200_response_are_recognized() {
+        let subsonic = |code| json!({ "subsonic-response": { "status": "failed", "error": { "code": code } } });
+        assert_eq!(envelope_error(&subsonic(44)), Some("auth_failed"));
+        assert_eq!(envelope_error(&subsonic(70)), Some("bad_response"));
+        let ok = json!({ "subsonic-response": { "status": "ok", "nowPlaying": {} } });
+        assert_eq!(envelope_error(&ok), None);
+        let tautulli = json!({ "response": { "result": "error", "message": "Invalid apikey", "data": {} } });
+        assert_eq!(envelope_error(&tautulli), Some("auth_failed"));
+        assert_eq!(envelope_error(&json!({ "response": { "result": "success" } })), None);
+        assert_eq!(envelope_error(&json!([1, 2])), None);
+    }
 
     #[test]
     fn app_root_strips_the_catalog_access_path() {

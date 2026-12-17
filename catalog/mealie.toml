@@ -1,0 +1,41 @@
+id = "mealie"
+name = "Mealie"
+category = "home"
+website = "https://mealie.io"
+icon = "mealie"
+keywords = ["recettes", "recipes", "cuisine", "cooking", "repas", "meals", "courses", "shopping"]
+description = { fr = "Recettes et menus de la semaine", en = "Recipes and meal planning" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 9925
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/app/about"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://mealie.io/documentation/getting-started/api-usage/"
+auth = "bearer"
+min_version = "2.0"
+key_help = { fr = "Dans Mealie : profil › API Tokens › créez un jeton (nom : Horizon).", en = "In Mealie: profile › API Tokens › create a token (name: Horizon)." }
+least_privilege = { fr = "Créez le jeton avec un utilisateur simple du foyer : il ne sert qu'à lire.", en = "Create the token with a regular household user: it is only used to read." }
+
+[[api.fields]]
+id = "token"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "today"
+name = { fr = "Au menu aujourd'hui", en = "Today's meals" }
+
+[[widgets]]
+id = "recipes"
+name = { fr = "Recettes", en = "Recipes" }

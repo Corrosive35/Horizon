@@ -1,9 +1,10 @@
 use serde_json::{Value, json};
 
-use super::{Ctx, Parser, Plan, Request, Stat, Tone, Unit, len, num, percent, text, ymd};
+use super::{Ctx, Label, Parser, Plan, Request, Stat, Tone, Unit, len, num, percent, text, ymd};
 
 const ENTITIES_MAX: usize = 6;
 const CERT_WARNING_DAYS: i64 = 14;
+const NAMED_MAX: usize = 3;
 
 const UNRAID_ARRAY: &str = "query { array { state capacity { kilobytes { used total } } } }";
 const UNRAID_DISKS: &str = "query { array { disks { status temp } parities { status temp } } }";
@@ -13,9 +14,24 @@ const UNRAID_SYSTEM: &str = "query { metrics { cpu { percentTotal } memory { per
 fn get(path: impl Into<String>) -> Request {
     Request {
         path: path.into(),
-        graphql: None,
-        body: None,
+        ..Request::default()
     }
+}
+
+/// Glances 5 sert `/api/5` ; Glances 4, encore répandu, `/api/4`.
+fn glances(latest: &'static str, older: &'static str, parse: Parser) -> Option<Plan> {
+    Some(Plan {
+        requests: vec![Request {
+            path: latest.to_owned(),
+            fallback: Some(older),
+            ..Request::default()
+        }],
+        parse,
+    })
+}
+
+fn subsonic(method: &str) -> String {
+    format!("/{method}?v=1.16.1&c=horizon&f=json")
 }
 
 fn one(path: impl Into<String>, parse: Parser) -> Option<Plan> {
@@ -28,9 +44,8 @@ fn one(path: impl Into<String>, parse: Parser) -> Option<Plan> {
 fn graphql(query: &'static str, parse: Parser) -> Option<Plan> {
     Some(Plan {
         requests: vec![Request {
-            path: String::new(),
             graphql: Some(query),
-            body: None,
+            ..Request::default()
         }],
         parse,
     })
@@ -38,13 +53,38 @@ fn graphql(query: &'static str, parse: Parser) -> Option<Plan> {
 
 pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
     match (app, widget) {
-        ("sonarr" | "radarr", "queue") => one("/queue?pageSize=1", arr_queue),
-        ("sonarr" | "radarr", "calendar") => one(
+        ("sonarr" | "radarr" | "lidarr", "queue") => one("/queue?pageSize=1", arr_queue),
+        ("sonarr" | "radarr" | "lidarr", "calendar") => one(
             format!("/calendar?start={}&end={}", ymd(ctx.today), ymd(ctx.today + 7)),
             arr_calendar,
         ),
-        ("sonarr" | "radarr", "missing") => one("/wanted/missing?pageSize=1&monitored=true", arr_missing),
-        ("sonarr" | "radarr" | "prowlarr", "health") => one("/health", arr_health),
+        ("sonarr" | "radarr" | "lidarr", "missing") => one("/wanted/missing?pageSize=1&monitored=true", arr_missing),
+        ("sonarr" | "radarr" | "prowlarr" | "lidarr", "health") => one("/health", arr_health),
+        ("bazarr", "missing") => one("/badges", bazarr_missing),
+        ("bazarr", "health") => one("/badges", bazarr_health),
+        ("tautulli", "activity") => one("?cmd=get_activity", tautulli_activity),
+        ("emby", "now_playing") => one("/Sessions", jellyfin_now_playing),
+        ("emby", "library") => one("/Items/Counts", jellyfin_library),
+        ("navidrome", "now_playing") => one(subsonic("getNowPlaying"), navidrome_now_playing),
+        ("navidrome", "library") => one(subsonic("getScanStatus"), navidrome_library),
+        ("grafana", "alerts") => one("/prometheus/grafana/api/v1/alerts", grafana_alerts),
+        ("glances", "system") => glances("/5/quicklook", "/4/quicklook", glances_system),
+        ("glances", "disks") => glances("/5/fs", "/4/fs", glances_disks),
+        ("scrutiny", "disks") => one("/summary", scrutiny_disks),
+        ("speedtest-tracker", "latest") => one("/results/latest", speedtest_latest),
+        ("traefik", "overview") => one("/overview", traefik_overview),
+        ("proxmox-backup-server", "datastores") => one("/status/datastore-usage", pbs_datastores),
+        ("proxmox-backup-server", "tasks") => one(
+            format!(
+                "/nodes/localhost/tasks?errors=1&limit=200&since={}",
+                (ctx.today - 1) * 86_400
+            ),
+            pbs_tasks,
+        ),
+        ("mealie", "today") => one("/households/mealplans/today", mealie_today),
+        ("mealie", "recipes") => one("/households/statistics", mealie_recipes),
+        ("opnsense", "gateways") => one("/routes/gateway/status", opnsense_gateways),
+        ("opnsense", "memory") => one("/diagnostics/system/system_resources", opnsense_memory),
         ("prowlarr", "indexers") => Some(Plan {
             requests: vec![get("/indexer"), get("/indexerstatus")],
             parse: prowlarr_indexers,
@@ -139,6 +179,13 @@ fn state(fr: &'static str, en: &'static str, value_fr: &str, value_en: &str) -> 
     }
 }
 
+fn named(label: &str, value: f64, unit: Unit) -> Stat {
+    Stat {
+        label: Label::Text(label.to_owned()),
+        ..Stat::new("", "", value, unit)
+    }
+}
+
 fn ratio(fr: &'static str, en: &'static str, part: usize, total: usize) -> Stat {
     Stat::text(fr, en, format!("{part}/{total}")).tone_if(part < total, Tone::Bad)
 }
@@ -172,6 +219,259 @@ fn prowlarr_indexers(r: &[Value]) -> Option<Vec<Stat>> {
     Some(vec![
         Stat::count("Actifs", "Enabled", enabled as f64),
         Stat::count("En échec", "Failing", failing as f64).tone_if(failing > 0, Tone::Bad),
+    ])
+}
+
+fn bazarr_missing(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Épisodes", "Episodes", num(&r[0], "/episodes")?),
+        Stat::count("Films", "Movies", num(&r[0], "/movies")?),
+    ])
+}
+
+fn bazarr_health(r: &[Value]) -> Option<Vec<Stat>> {
+    let providers = num(&r[0], "/providers")?;
+    let issues = num(&r[0], "/status").unwrap_or(0.0);
+    Some(vec![
+        Stat::count("Fournisseurs en échec", "Failing providers", providers).tone_if(providers > 0.0, Tone::Bad),
+        Stat::count("Problèmes", "Issues", issues).tone_if(issues > 0.0, Tone::Warn),
+    ])
+}
+
+fn tautulli_activity(r: &[Value]) -> Option<Vec<Stat>> {
+    let data = &r[0]["response"]["data"];
+    let mut stats = vec![
+        Stat::count("En lecture", "Playing", num(data, "/stream_count")?),
+        Stat::count(
+            "Transcodages",
+            "Transcodes",
+            num(data, "/stream_count_transcode").unwrap_or(0.0),
+        ),
+    ];
+    if let Some(kbps) = num(data, "/wan_bandwidth").filter(|k| *k > 0.0) {
+        stats.push(Stat::new(
+            "Débit sortant",
+            "WAN bandwidth",
+            kbps * 1000.0 / 8.0,
+            Unit::BytesPerSecond,
+        ));
+    }
+    Some(stats)
+}
+
+fn subsonic_ok(v: &Value) -> Option<&Value> {
+    let body = &v["subsonic-response"];
+    (body["status"] == "ok").then_some(body)
+}
+
+fn navidrome_now_playing(r: &[Value]) -> Option<Vec<Stat>> {
+    let entries = subsonic_ok(&r[0])?["nowPlaying"]["entry"]
+        .as_array()
+        .map_or(0, Vec::len);
+    Some(vec![Stat::count("En écoute", "Playing", entries as f64)])
+}
+
+fn navidrome_library(r: &[Value]) -> Option<Vec<Stat>> {
+    let scan = &subsonic_ok(&r[0])?["scanStatus"];
+    let mut stats = vec![Stat::count("Titres", "Tracks", num(scan, "/count")?)];
+    if let Some(folders) = num(scan, "/folderCount") {
+        stats.push(Stat::count("Dossiers", "Folders", folders));
+    }
+    if scan["scanning"] == true {
+        stats.push(state("Analyse", "Scan", "en cours", "running"));
+    }
+    Some(stats)
+}
+
+fn grafana_alerts(r: &[Value]) -> Option<Vec<Stat>> {
+    let alerts = r[0]["data"]["alerts"].as_array()?;
+    let states: Vec<String> = alerts
+        .iter()
+        .filter_map(|a| text(a, "/state"))
+        .map(str::to_lowercase)
+        .collect();
+    let firing = states
+        .iter()
+        .filter(|s| s.starts_with("alerting") || *s == "firing")
+        .count() as f64;
+    let pending = states.iter().filter(|s| s.starts_with("pending")).count() as f64;
+    Some(vec![
+        Stat::count("Déclenchées", "Firing", firing).tone_if(firing > 0.0, Tone::Bad),
+        Stat::count("En attente", "Pending", pending).tone_if(pending > 0.0, Tone::Warn),
+    ])
+}
+
+fn glances_system(r: &[Value]) -> Option<Vec<Stat>> {
+    let (cpu, mem) = (num(&r[0], "/cpu")?, num(&r[0], "/mem")?);
+    Some(vec![
+        Stat::new("Processeur", "CPU", cpu, Unit::Percent).tone_if(cpu >= 90.0, Tone::Warn),
+        Stat::new("Mémoire", "Memory", mem, Unit::Percent).tone_if(mem >= 90.0, Tone::Warn),
+    ])
+}
+
+/// En conteneur, Glances liste aussi les fichiers montés par Docker (`/etc/hosts`…) : un seul point par disque.
+fn glances_disks(r: &[Value]) -> Option<Vec<Stat>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut disks: Vec<(&str, f64)> = r[0]
+        .as_array()?
+        .iter()
+        .filter_map(|d| Some((text(d, "/mnt_point")?, num(d, "/percent")?, text(d, "/device_name"))))
+        .filter(|(mount, _, device)| !mount.starts_with("/etc/") && device.is_none_or(|d| seen.insert(d)))
+        .map(|(mount, used, _)| (mount, used))
+        .collect();
+    disks.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let stats: Vec<Stat> = disks
+        .into_iter()
+        .take(NAMED_MAX)
+        .map(|(mount, used)| named(mount, used, Unit::Percent).tone_if(used >= 90.0, Tone::Warn))
+        .collect();
+    (!stats.is_empty()).then_some(stats)
+}
+
+/// `device_status` est un champ de bits : 1 échec SMART, 2 échec selon les seuils de Scrutiny.
+fn scrutiny_disks(r: &[Value]) -> Option<Vec<Stat>> {
+    let disks: Vec<&Value> = r[0]["data"]["summary"]
+        .as_object()?
+        .values()
+        .filter(|d| d["device"]["archived"] != true)
+        .collect();
+    let failed = disks
+        .iter()
+        .filter(|d| num(d, "/device/device_status").is_some_and(|s| (s as u64) & 0b11 != 0))
+        .count();
+    let mut stats = vec![
+        Stat::count("Disques", "Disks", disks.len() as f64),
+        Stat::count("En échec", "Failing", failed as f64).tone_if(failed > 0, Tone::Bad),
+    ];
+    if let Some(hottest) = disks
+        .iter()
+        .filter_map(|d| num(d, "/smart/temp"))
+        .filter(|t| *t > 0.0)
+        .reduce(f64::max)
+    {
+        stats.push(Stat::new("Plus chaud", "Hottest", hottest, Unit::Celsius).tone_if(hottest >= 50.0, Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn speedtest_latest(r: &[Value]) -> Option<Vec<Stat>> {
+    let v = if r[0]["data"].is_object() { &r[0]["data"] } else { &r[0] };
+    if text(v, "/status") == Some("failed") {
+        return Some(vec![
+            state("Dernier test", "Latest test", "échec", "failed").tone(Tone::Bad),
+        ]);
+    }
+    let mut stats = vec![
+        Stat::text("Descendant", "Download", text(v, "/download_bits_human")?)
+            .tone_if(v["healthy"] == false, Tone::Warn),
+        Stat::text("Montant", "Upload", text(v, "/upload_bits_human")?),
+    ];
+    if let Some(ping) = num(v, "/ping") {
+        stats.push(Stat::text("Ping", "Ping", format!("{ping:.0} ms")));
+    }
+    Some(stats)
+}
+
+fn traefik_overview(r: &[Value]) -> Option<Vec<Stat>> {
+    let http = &r[0]["http"];
+    let sum = |field: &str| -> f64 {
+        ["routers", "services", "middlewares"]
+            .iter()
+            .filter_map(|part| num(http, &format!("/{part}/{field}")))
+            .sum()
+    };
+    let (errors, warnings) = (sum("errors"), sum("warnings"));
+    let mut stats = vec![
+        Stat::count("Routeurs", "Routers", num(http, "/routers/total")?),
+        Stat::count("En erreur", "Errors", errors).tone_if(errors > 0.0, Tone::Bad),
+    ];
+    if warnings > 0.0 {
+        stats.push(Stat::count("Avertissements", "Warnings", warnings).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn pbs_datastores(r: &[Value]) -> Option<Vec<Stat>> {
+    let stores = r[0]["data"].as_array()?;
+    if stores.is_empty() {
+        return Some(vec![Stat::count("Datastores", "Datastores", 0.0)]);
+    }
+    let stats = stores
+        .iter()
+        .take(NAMED_MAX)
+        .filter_map(|d| {
+            let name = text(d, "/store")?;
+            let used = num(d, "/used")
+                .zip(num(d, "/total"))
+                .filter(|_| d["error"].is_null())
+                .and_then(|(used, total)| percent(used, total));
+            Some(match used {
+                Some(used) => named(name, used, Unit::Percent).tone_if(used >= 90.0, Tone::Warn),
+                None => Stat {
+                    label: Label::Text(name.to_owned()),
+                    ..state("", "", "indisponible", "unavailable").tone(Tone::Bad)
+                },
+            })
+        })
+        .collect();
+    Some(stats)
+}
+
+fn pbs_tasks(r: &[Value]) -> Option<Vec<Stat>> {
+    let (mut failed, mut warned) = (0.0, 0.0);
+    for task in r[0]["data"].as_array()? {
+        match text(task, "/status") {
+            None | Some("OK") => {}
+            Some(s) if s.starts_with("WARNINGS") => warned += 1.0,
+            Some(_) => failed += 1.0,
+        }
+    }
+    Some(vec![
+        Stat::count("Échecs depuis hier", "Failed since yesterday", failed).tone_if(failed > 0.0, Tone::Bad),
+        Stat::count("Avertissements", "Warnings", warned).tone_if(warned > 0.0, Tone::Warn),
+    ])
+}
+
+fn mealie_today(r: &[Value]) -> Option<Vec<Stat>> {
+    let entries = r[0].as_array().or_else(|| r[0]["items"].as_array())?;
+    let names: Vec<&str> = entries
+        .iter()
+        .filter_map(|e| text(e, "/recipe/name").or_else(|| text(e, "/title")))
+        .filter(|n| !n.trim().is_empty())
+        .take(2)
+        .collect();
+    let mut stats = vec![Stat::count("Repas prévus", "Planned meals", entries.len() as f64)];
+    if !names.is_empty() {
+        stats.push(Stat::text("Au menu", "On the menu", names.join(" · ")));
+    }
+    Some(stats)
+}
+
+fn mealie_recipes(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![Stat::count("Recettes", "Recipes", num(&r[0], "/totalRecipes")?)])
+}
+
+/// `none` : en ligne ; `down`, `force_down` : hors ligne ; `loss`, `delay`… : dégradée.
+fn opnsense_gateways(r: &[Value]) -> Option<Vec<Stat>> {
+    let statuses: Vec<&str> = r[0]["items"]
+        .as_array()?
+        .iter()
+        .map(|g| text(g, "/status").unwrap_or("none"))
+        .collect();
+    let down = statuses.iter().filter(|s| s.contains("down")).count();
+    let degraded = statuses.iter().filter(|s| **s != "none" && !s.contains("down")).count();
+    let mut stats = vec![ratio("En ligne", "Online", statuses.len() - down, statuses.len())];
+    if degraded > 0 {
+        stats.push(Stat::count("Dégradées", "Degraded", degraded as f64).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn opnsense_memory(r: &[Value]) -> Option<Vec<Stat>> {
+    let memory = &r[0]["memory"];
+    let used = percent(num(memory, "/used")?, num(memory, "/total")?)?;
+    Some(vec![
+        Stat::new("Utilisée", "Used", used, Unit::Percent).tone_if(used >= 90.0, Tone::Warn),
     ])
 }
 
@@ -908,6 +1208,149 @@ mod tests {
         let ha = run("home-assistant", "entities", &states);
         assert_eq!(value(&ha, "Salon"), "21.5 °C");
         assert_eq!(value(&ha, "light.cuisine"), "on");
+    }
+
+    #[test]
+    fn second_wave_media_apps() {
+        let lidarr = run("lidarr", "missing", &[json!({ "totalRecords": 12, "records": [] })]);
+        assert_eq!(value(&lidarr, "Missing"), 12.0);
+        let badges = json!({ "episodes": 4, "movies": 1, "providers": 1, "status": 0, "announcements": 0 });
+        assert_eq!(
+            value(&run("bazarr", "missing", std::slice::from_ref(&badges)), "Episodes"),
+            4.0
+        );
+        assert_eq!(value(&run("bazarr", "health", &[badges]), "Failing providers"), 1.0);
+        let activity = json!({ "response": { "result": "success", "data": {
+            "stream_count": "2", "stream_count_transcode": 1, "wan_bandwidth": 8000, "sessions": [] } } });
+        let tautulli = run("tautulli", "activity", &[activity]);
+        assert_eq!(value(&tautulli, "Playing"), 2.0);
+        assert_eq!(value(&tautulli, "WAN bandwidth"), 1_000_000.0);
+        let sessions = json!([{ "UserName": "a", "NowPlayingItem": { "Name": "Film" } }]);
+        assert_eq!(value(&run("emby", "now_playing", &[sessions]), "Playing"), 1.0);
+        let playing = json!({ "subsonic-response": { "status": "ok", "nowPlaying": { "entry": [{}, {}] } } });
+        assert_eq!(value(&run("navidrome", "now_playing", &[playing]), "Playing"), 2.0);
+        let idle = json!({ "subsonic-response": { "status": "ok", "nowPlaying": {} } });
+        assert_eq!(value(&run("navidrome", "now_playing", &[idle]), "Playing"), 0.0);
+        let scan = json!({ "subsonic-response": { "status": "ok", "scanStatus": {
+            "scanning": true, "count": 5120, "folderCount": 310 } } });
+        let library = run("navidrome", "library", &[scan]);
+        assert_eq!(value(&library, "Tracks"), 5120.0);
+        assert_eq!(value(&library, "Scan"), json!({ "fr": "en cours", "en": "running" }));
+        let path = plan(
+            "navidrome",
+            "library",
+            &Ctx {
+                fields: &HashMap::new(),
+                today: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(path.requests[0].path, "/getScanStatus?v=1.16.1&c=horizon&f=json");
+    }
+
+    #[test]
+    fn second_wave_monitoring_apps() {
+        let alerts = json!({ "status": "success", "data": { "alerts": [
+            { "state": "Alerting" }, { "state": "Alerting (NoData)" }, { "state": "Pending" }, { "state": "Normal" }] } });
+        let grafana = run("grafana", "alerts", &[alerts]);
+        assert_eq!(value(&grafana, "Firing"), 2.0);
+        assert_eq!(value(&grafana, "Pending"), 1.0);
+        let quicklook = json!({ "cpu": 12.5, "mem": 93.1, "swap": 0.0 });
+        assert_eq!(value(&run("glances", "system", &[quicklook]), "Memory"), 93.1);
+        let fs = json!([
+            { "device_name": "/dev/sda1", "mnt_point": "/", "percent": 41.0 },
+            { "device_name": "/dev/sda1", "mnt_point": "/etc/hosts", "percent": 41.0 },
+            { "device_name": "/dev/md1", "mnt_point": "/mnt/disk1", "percent": 88.0 },
+            { "device_name": "/dev/sda1", "mnt_point": "/data", "percent": 41.0 }]);
+        let disks = run("glances", "disks", &[fs]);
+        assert_eq!(
+            disks,
+            vec![("/mnt/disk1".to_owned(), json!(88.0)), ("/".to_owned(), json!(41.0))]
+        );
+        let glances = plan(
+            "glances",
+            "disks",
+            &Ctx {
+                fields: &HashMap::new(),
+                today: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            (glances.requests[0].path.as_str(), glances.requests[0].fallback),
+            ("/5/fs", Some("/4/fs"))
+        );
+        let summary = json!({ "success": true, "data": { "summary": {
+            "a": { "device": { "device_status": 0, "archived": false }, "smart": { "temp": 34 } },
+            "b": { "device": { "device_status": 2, "archived": false }, "smart": { "temp": 52 } },
+            "c": { "device": { "device_status": 8, "archived": false } },
+            "d": { "device": { "device_status": 1, "archived": true }, "smart": { "temp": 60 } } } } });
+        let scrutiny = run("scrutiny", "disks", &[summary]);
+        assert_eq!(value(&scrutiny, "Disks"), 3.0);
+        assert_eq!(value(&scrutiny, "Failing"), 1.0);
+        assert_eq!(value(&scrutiny, "Hottest"), 52.0);
+        let result = json!({ "data": { "status": "completed", "healthy": true, "ping": 11.42,
+            "download_bits_human": "912.4 Mbps", "upload_bits_human": "301.7 Mbps" } });
+        let speed = run("speedtest-tracker", "latest", &[result]);
+        assert_eq!(value(&speed, "Download"), "912.4 Mbps");
+        assert_eq!(value(&speed, "Ping"), "11 ms");
+        let failed = run(
+            "speedtest-tracker",
+            "latest",
+            &[json!({ "data": { "status": "failed" } })],
+        );
+        assert_eq!(value(&failed, "Latest test"), json!({ "fr": "échec", "en": "failed" }));
+    }
+
+    #[test]
+    fn second_wave_network_and_server_apps() {
+        let overview = json!({ "http": {
+            "routers": { "total": 42, "warnings": 0, "errors": 1 },
+            "services": { "total": 40, "warnings": 2, "errors": 0 },
+            "middlewares": { "total": 5, "warnings": 0, "errors": 0 } } });
+        let traefik = run("traefik", "overview", &[overview]);
+        assert_eq!(value(&traefik, "Routers"), 42.0);
+        assert_eq!(value(&traefik, "Errors"), 1.0);
+        assert_eq!(value(&traefik, "Warnings"), 2.0);
+        let gateways = json!({ "status": "ok", "items": [
+            { "name": "WAN", "status": "none" }, { "name": "LTE", "status": "down" }, { "name": "VPN", "status": "loss" }] });
+        let opnsense = run("opnsense", "gateways", &[gateways]);
+        assert_eq!(value(&opnsense, "Online"), "2/3");
+        assert_eq!(value(&opnsense, "Degraded"), 1.0);
+        let memory =
+            json!({ "memory": { "total": 8_000_000_000_u64, "used": 2_000_000_000_u64, "total_frmt": "7629" } });
+        assert_eq!(value(&run("opnsense", "memory", &[memory]), "Used"), 25.0);
+        let stores = json!({ "data": [
+            { "store": "main", "total": 1000, "used": 950, "avail": 50 },
+            { "store": "usb", "error": "unable to open chunk store" }] });
+        let pbs = run("proxmox-backup-server", "datastores", &[stores]);
+        assert_eq!(value(&pbs, "main"), 95.0);
+        assert_eq!(value(&pbs, "usb"), json!({ "fr": "indisponible", "en": "unavailable" }));
+        let tasks = json!({ "data": [
+            { "upid": "a", "status": "WARNINGS: 2" }, { "upid": "b", "status": "verify failed" }, { "upid": "c" }] });
+        let pbs = run("proxmox-backup-server", "tasks", &[tasks]);
+        assert_eq!(value(&pbs, "Failed since yesterday"), 1.0);
+        assert_eq!(value(&pbs, "Warnings"), 1.0);
+        let since = plan(
+            "proxmox-backup-server",
+            "tasks",
+            &Ctx {
+                fields: &HashMap::new(),
+                today: 20_804,
+            },
+        )
+        .unwrap();
+        assert!(since.requests[0].path.ends_with("&since=1797379200"));
+        let today = json!([
+            { "entryType": "lunch", "title": "", "recipe": { "name": "Gratin dauphinois" } },
+            { "entryType": "dinner", "title": "Restes", "recipe": null }]);
+        let mealie = run("mealie", "today", &[today]);
+        assert_eq!(value(&mealie, "Planned meals"), 2.0);
+        assert_eq!(value(&mealie, "On the menu"), "Gratin dauphinois · Restes");
+        assert_eq!(
+            value(&run("mealie", "recipes", &[json!({ "totalRecipes": 87 })]), "Recipes"),
+            87.0
+        );
     }
 
     #[test]

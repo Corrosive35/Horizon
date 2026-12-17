@@ -1,0 +1,46 @@
+id = "emby"
+name = "Emby"
+category = "media"
+website = "https://emby.media"
+icon = "emby"
+keywords = ["films", "movies", "séries", "tv", "streaming", "musique", "music"]
+description = { fr = "Serveur multimédia", en = "Media server" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8096
+path = "/"
+
+[health]
+kind = "http"
+path = "/emby/System/Info/Public"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/emby"
+docs = "https://dev.emby.media/reference/RestAPI.html"
+auth = "header"
+header = "X-Emby-Token"
+key_help = { fr = "Dans Emby : Tableau de bord › Avancé › Sécurité › Clés d'API › Nouvelle clé (nom : Horizon).", en = "In Emby: Dashboard › Advanced › Security › API Keys › New API Key (name: Horizon)." }
+least_privilege = { fr = "Les clés d'API Emby ont des droits d'administration : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Emby API keys have administrator rights: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "now_playing"
+name = { fr = "Lectures en cours", en = "Now playing" }
+
+[[widgets]]
+id = "library"
+name = { fr = "Bibliothèque", en = "Library" }
+
+[[actions]]
+id = "library_scan"
+name = { fr = "Analyser les bibliothèques", en = "Scan libraries" }
+risk = "low"

@@ -1,0 +1,21 @@
+id = "unifi-network"
+name = "UniFi Network"
+category = "network"
+website = "https://ui.com"
+icon = "unifi"
+keywords = ["ubiquiti", "unifi", "wi-fi", "wifi", "réseau", "network", "points d'accès", "access points"]
+description = { fr = "Gestion du réseau Ubiquiti UniFi", en = "Ubiquiti UniFi network management" }
+studied = "2026-12-17"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+self_signed = true
+hint = { fr = "Console UniFi OS : https://adresse-de-la-console/ ; application installée sur votre serveur : port 8443.", en = "UniFi OS console: https://console-address/; application installed on your server: port 8443." }
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -5,8 +5,8 @@
 Tableau de bord auto-hébergé pour ranger vos applications et vos raccourcis, et les partager avec d'autres
 utilisateurs. Puissant, mais simple : une image, un volume, un port, et tout se règle depuis l'interface.
 
-> Horizon est en tout début de développement (version 0.1). L'export de la configuration et la découverte des
-> conteneurs Docker arrivent dans les prochaines versions.
+> Horizon est en tout début de développement (version 0.1). La découverte des conteneurs Docker arrive dans une
+> prochaine version.
 
 ## Installation
 
@@ -108,6 +108,32 @@ empreinte est mémorisée au premier contact, et Horizon s'arrête si elle chang
 Les clés d'API sont chiffrées dans la base avec une clé propre à votre installation, `secret.key`, créée dans le
 dossier de données au premier lancement. Elles ne sont jamais renvoyées au navigateur. Sauvegardez `secret.key`
 avec `horizon.sqlite` : sans lui, les clés des applications seront à saisir de nouveau.
+
+## Sauvegarde
+
+Menu du compte › Sauvegarde (administrateurs).
+
+- **Configuration** : « Exporter » télécharge un fichier YAML lisible (tableaux, sections, tuiles, icônes,
+  apparence), à garder, à modifier ou à reprendre sur un autre Horizon. « Importer un fichier… » montre ce qu'il
+  contient, puis remplace les tableaux actuels ou les ajoute à côté. Les clés des applications et les comptes n'y
+  figurent pas : après un import, les tuiles connectées à leur app attendent leur clé.
+- **Copies de la base** : chaque jour, Horizon copie toute sa base dans `/data/backups` et garde les 7 dernières,
+  plus une copie avant chaque mise à jour qui modifie la base. Elles se téléchargent depuis la même fenêtre.
+
+Pour revenir à une copie : arrêtez le conteneur, remplacez `/data/horizon.sqlite` par la copie (renommée
+`horizon.sqlite`), puis redémarrez. Le fichier `secret.key` doit rester celui de l'installation.
+
+## Accès perdu
+
+Si plus aucun administrateur ne peut se connecter (mot de passe oublié, téléphone perdu sans codes de secours) :
+
+```bash
+docker exec horizon horizon reset-admin
+```
+
+La commande réactive le compte administrateur, retire sa double authentification et ses passkeys, et affiche un
+lien à ouvrir dans le navigateur pour choisir un nouveau mot de passe. Avec plusieurs administrateurs, précisez
+lequel : `horizon reset-admin identifiant`.
 
 ## Réglages avancés
 

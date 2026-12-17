@@ -5,9 +5,9 @@ use axum::ServiceExt;
 use horizon_server::api::VERSION;
 use horizon_server::app::{self, AppState};
 use horizon_server::config::Config;
-use horizon_server::db::Db;
+use horizon_server::db::{Db, utc_date};
 use horizon_server::secrets::Secrets;
-use horizon_server::{health, storage};
+use horizon_server::{backups, health, storage, users};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
@@ -22,12 +22,13 @@ fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         None => {}
         Some("healthcheck") => return health::run(&config),
+        Some("reset-admin") => return reset_admin(&config, std::env::args().nth(2)),
         Some("version" | "--version" | "-V") => {
             println!("horizon {VERSION}");
             return ExitCode::SUCCESS;
         }
         Some(other) => {
-            eprintln!("Commande inconnue : « {other} ». Commandes : healthcheck, version.");
+            eprintln!("Commande inconnue : « {other} ». Commandes : healthcheck, version, reset-admin.");
             return ExitCode::FAILURE;
         }
     }
@@ -64,6 +65,7 @@ async fn serve(config: Config) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     let secrets = Secrets::load_or_create(&config.data_dir)?;
+    tokio::spawn(backups::run_daily(db.clone(), config.data_dir.join(backups::DIR)));
     let port = config.port;
     let base_path: Arc<str> = Arc::from(config.base_path.as_str());
     let state = AppState::new(config, db, secrets);
@@ -91,6 +93,50 @@ async fn serve(config: Config) -> Result<(), String> {
         .map_err(|e| format!("Serveur arrêté : {e}"))?;
     tracing::info!("Horizon arrêté.");
     Ok(())
+}
+
+fn reset_admin(config: &Config, username: Option<String>) -> ExitCode {
+    let db_path = config.data_dir.join("horizon.sqlite");
+    if !db_path.exists() {
+        eprintln!(
+            "Aucune base dans {} : Horizon n'a pas encore été lancé ici.",
+            config.data_dir.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("Démarrage impossible : {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let recovery = Db::open(&db_path)
+        .map_err(|e| format!("Base {} : {e}", db_path.display()))
+        .and_then(|db| runtime.block_on(users::recover_admin(&db, username)));
+    match recovery {
+        Ok(r) => {
+            let path = format!("{}#invite={}", config.base_path, r.token);
+            println!(
+                "Compte « {} » : réactivé, double authentification et passkeys retirées.",
+                r.username
+            );
+            println!(
+                "Pour choisir un nouveau mot de passe, ouvrez l'adresse d'Horizon suivie de ce lien (valable jusqu'au {}, \
+                 une seule fois) :",
+                utc_date(r.expires_ms)
+            );
+            println!();
+            println!("  {path}");
+            println!();
+            println!("Par exemple : http://192.168.1.10:{}{path}", config.port);
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 async fn shutdown_signal() {

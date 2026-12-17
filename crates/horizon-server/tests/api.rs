@@ -15,17 +15,36 @@ mod softkey;
 struct TestApp {
     router: axum::Router,
     base: Arc<str>,
+    db: Db,
 }
 
 impl TestApp {
     fn new(base_path: &str) -> Self {
-        let config = Config::for_tests(base_path);
+        Self::with_config(Config::for_tests(base_path))
+    }
+
+    fn with_data_dir(dir: &std::path::Path) -> Self {
+        let mut config = Config::for_tests("/");
+        config.data_dir = dir.to_owned();
+        Self::with_config(config)
+    }
+
+    fn with_config(config: Config) -> Self {
         let base: Arc<str> = Arc::from(config.base_path.as_str());
-        let state = AppState::new(config, Db::open_in_memory().unwrap(), Secrets::generate());
+        let db = Db::open_in_memory().unwrap();
+        let state = AppState::new(config, db.clone(), Secrets::generate());
         Self {
             router: app::router(state),
             base,
+            db,
         }
+    }
+
+    async fn yaml(&self, uri: &str, body: &str, content_type: &str, cookie: &str) -> Response {
+        let req = Request::post(uri)
+            .header(header::CONTENT_TYPE, content_type)
+            .header(header::COOKIE, cookie);
+        self.send(req.body(Body::from(body.to_owned())).unwrap()).await
     }
 
     async fn send(&self, req: Request<Body>) -> Response {
@@ -82,6 +101,11 @@ impl TestApp {
             .header(header::CONTENT_TYPE, content_type)
             .header(header::COOKIE, cookie);
         self.send(req.body(Body::from(data.to_vec())).unwrap()).await
+    }
+
+    async fn admin_session(&self, password: &str) -> String {
+        let login = json!({ "username": "admin", "password": password });
+        session_cookie(&self.post("/api/login", login, None).await)
     }
 
     async fn admin(&self) -> String {
@@ -1567,4 +1591,290 @@ async fn passkeys_register_and_sign_in_on_their_domain_only() {
         .json_from(Some(ORIGIN), "POST", "/api/passkeys/login", assertion, None)
         .await;
     assert_eq!(gone.status(), StatusCode::UNAUTHORIZED);
+}
+
+async fn body_bytes(response: Response) -> Vec<u8> {
+    to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec()
+}
+
+const YAML: &str = "application/yaml";
+
+#[tokio::test]
+async fn configuration_round_trips_through_yaml_without_keys() {
+    let a = TestApp::new("/");
+    let c = a.admin().await;
+    let groups = json_body(a.post("/api/groups", json!({ "name": "Famille" }), Some(&c)).await).await;
+    let famille = groups["groups"][0]["id"].as_i64().unwrap();
+    let section = first_section(&a, &c).await;
+    a.json(
+        "PATCH",
+        &format!("/api/sections/{section}"),
+        json!({ "name": "Médias" }),
+        Some(&c),
+    )
+    .await;
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    let icon = json_body(a.upload(png, "image/png", &c).await).await["icon"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let notes = json!({ "section_id": section, "name": "Notes : perso", "url": "https://notes.example.com/",
+        "icon": icon, "description": "Carnet # 1", "new_tab": false });
+    a.post("/api/tiles", notes, Some(&c)).await;
+    let unraid = json!({ "section_id": section, "name": "Unraid", "url": "http://tower/", "app_id": "unraid",
+        "visibility": "groups", "groups": [famille],
+        "integration": { "fields": { "api_key": "cle-secrete-unraid" }, "widgets": ["containers"] } });
+    let d = json_body(a.post("/api/tiles", unraid, Some(&c)).await).await;
+    let board = d["boards"][0]["id"].as_i64().unwrap();
+    let tiles = &d["boards"][0]["sections"][0]["tiles"];
+    let (t1, t2) = (tiles[0]["id"].as_i64().unwrap(), tiles[1]["id"].as_i64().unwrap());
+    a.json(
+        "PUT",
+        &format!("/api/tiles/{t2}/favorites"),
+        json!({ "favorites": ["containers:plex"] }),
+        Some(&c),
+    )
+    .await;
+    let layout = json!({ "sections": [{ "id": section, "tiles": [
+        { "id": t1, "x": 0, "y": 0, "width": 2, "height": 2 },
+        { "id": t2, "x": 2, "y": 0, "width": 1, "height": null }] }] });
+    a.json("PUT", &format!("/api/boards/{board}/layout"), layout, Some(&c))
+        .await;
+    let look = json!({ "background": "ocean", "accent": "#60a5fa", "tile_size": "large", "show_clock": false,
+        "show_greeting": true });
+    a.json("PUT", "/api/appearance", look, Some(&c)).await;
+    let d = json_body(a.post("/api/boards", json!({ "name": "Public" }), Some(&c)).await).await;
+    let public = d["boards"][1]["id"].as_i64().unwrap();
+    a.json(
+        "PUT",
+        &format!("/api/visibility/board/{public}"),
+        json!({ "visibility": "public" }),
+        Some(&c),
+    )
+    .await;
+
+    assert_eq!(a.get("/api/config", None).await.status(), StatusCode::UNAUTHORIZED);
+    let exported = a.get("/api/config", Some(&c)).await;
+    assert_eq!(exported.status(), StatusCode::OK);
+    let disposition = exported.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(disposition.starts_with("attachment; filename=\"horizon-") && disposition.ends_with(".yaml\""));
+    let yaml = String::from_utf8(body_bytes(exported).await).unwrap();
+    assert!(yaml.starts_with("# Configuration Horizon"));
+    assert!(yaml.contains("horizon: 1"));
+    assert!(
+        !yaml.contains("cle-secrete-unraid"),
+        "les clés ne sortent jamais du serveur"
+    );
+
+    let b = TestApp::new("/");
+    let cb = b.admin().await;
+    let preview = json_body(b.yaml("/api/config?mode=replace&dry_run=true", &yaml, YAML, &cb).await).await;
+    assert_eq!(
+        preview["summary"],
+        json!({ "boards": 2, "sections": 1, "tiles": 2, "icons": 1, "new_groups": ["Famille"], "keys_needed": 1,
+            "current_boards": 1 })
+    );
+    assert!(preview.get("dashboard").is_none());
+    let untouched = json_body(b.get("/api/dashboard", Some(&cb)).await).await;
+    assert_eq!(untouched["boards"].as_array().unwrap().len(), 1);
+    assert_eq!(untouched["groups"], json!([]), "l'aperçu ne crée rien");
+
+    let applied = json_body(b.yaml("/api/config?mode=replace", &yaml, YAML, &cb).await).await;
+    assert_eq!(applied["summary"]["tiles"], 2);
+    let d = &applied["dashboard"];
+    assert_eq!(d["appearance"]["background"], "ocean");
+    let tile = &d["boards"][0]["sections"][0]["tiles"][1];
+    assert_eq!(tile["integration"]["missing_secret"], true);
+    assert_eq!(tile["integration"]["favorites"], json!(["containers:plex"]));
+    assert_eq!(tile["access"]["visibility"], "groups");
+    let again = String::from_utf8(body_bytes(b.get("/api/config", Some(&cb)).await).await).unwrap();
+    assert_eq!(again, yaml, "un export réimporté redonne le même fichier");
+
+    let merged = json_body(b.yaml("/api/config?mode=merge", &yaml, YAML, &cb).await).await;
+    assert_eq!(merged["summary"]["new_groups"], json!([]));
+    let names: Vec<&str> = merged["dashboard"]["boards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Accueil", "Public", "Accueil", "Public"]);
+}
+
+#[tokio::test]
+async fn imports_are_checked_like_the_interface_and_applied_whole() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let handwritten = "horizon: 1
+boards:
+  - name: Maison
+    sections:
+      - name: Réseau
+        tiles:
+          - name: Pi-hole
+            url: http://pihole.local/admin/
+            app: pihole
+            integration:
+              fields: { app_password: saisie-a-la-main }
+              widgets: [summary]
+";
+    let ok = json_body(app.yaml("/api/config?mode=merge", handwritten, YAML, &c).await).await;
+    assert_eq!(
+        ok["summary"]["keys_needed"], 0,
+        "une clé écrite dans le fichier est reprise"
+    );
+    let tile = &ok["dashboard"]["boards"][1]["sections"][0]["tiles"][0];
+    assert_eq!(tile["integration"]["missing_secret"], false);
+    assert_eq!(tile["status"], true, "sonde activée d'office pour une app du catalogue");
+    assert_eq!(ok["dashboard"]["appearance"]["background"], "horizon");
+
+    let wrong_type = app.yaml("/api/config?mode=merge", handwritten, "text/plain", &c).await;
+    assert_eq!(wrong_type.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let cases = [
+        ("horizon: 1\nboards: [\n", "yaml_invalid", None),
+        ("horizon: 2\nboards: []\n", "config_version", None),
+        ("horizon: 1\nboards: []\n", "config_empty", None),
+        (
+            "horizon: 1\nboards:\n  - name: Maison\n    sections:\n      - name: Apps\n        tiles:\n          - name: X\n            url: ftp://x\n",
+            "url_invalid",
+            Some("Maison › Apps › X"),
+        ),
+        (
+            "horizon: 1\nboards:\n  - name: Privé\n    visibility: groups\n",
+            "groups_required",
+            Some("Privé"),
+        ),
+        (
+            "horizon: 1\nboards:\n  - name: B\n    sections:\n      - tiles:\n          - { name: Y, url: 'https://y/', icon: 'upload:inconnue' }\n",
+            "icon_invalid",
+            Some("B › Y"),
+        ),
+        (
+            "horizon: 1\nboards:\n  - name: B\n    sections:\n      - tiles:\n          - { name: Z, url: 'https://z/', width: 9 }\n",
+            "layout_invalid",
+            Some("B › Z"),
+        ),
+        (
+            "horizon: 1\nicons:\n  abc: PGh0bWw+PHNjcmlwdD48L3NjcmlwdD4=\nboards:\n  - name: B\n",
+            "icon_invalid",
+            Some("icons › abc"),
+        ),
+    ];
+    for (body, code, at) in cases {
+        let refused = json_body(app.yaml("/api/config?mode=replace", body, YAML, &c).await).await;
+        assert_eq!(refused["error"], code, "{body}");
+        match at {
+            Some(at) => assert_eq!(refused["at"], at, "{body}"),
+            None if code == "yaml_invalid" => assert!(refused["at"].as_str().unwrap().contains(':')),
+            None => {}
+        }
+    }
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let names: Vec<&str> = d["boards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Accueil", "Maison"], "un import refusé ne laisse aucune trace");
+}
+
+#[tokio::test]
+async fn database_copies_are_listed_and_downloadable_by_admins() {
+    let dir = std::env::temp_dir().join(format!("horizon-api-backups-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("secret.key"), b"cle").unwrap();
+    let app = TestApp::with_data_dir(&dir);
+    let c = app.admin().await;
+
+    assert_eq!(
+        app.get("/api/backups/snapshot", None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let listed = json_body(app.get("/api/backups", Some(&c)).await).await;
+    assert_eq!(listed["backups"], json!([]));
+    let snapshot = app.get("/api/backups/snapshot", Some(&c)).await;
+    assert!(
+        snapshot.headers()[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .ends_with(".sqlite\"")
+    );
+    let data = body_bytes(snapshot).await;
+    assert!(data.starts_with(b"SQLite format 3\0"));
+    let copies = dir.join(horizon_server::backups::DIR);
+    std::fs::write(copies.join("horizon-2026-12-01.sqlite"), &data).unwrap();
+    let copy = rusqlite::Connection::open(copies.join("horizon-2026-12-01.sqlite")).unwrap();
+    let users: i64 = copy.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
+    assert_eq!(users, 1);
+
+    let listed = json_body(app.get("/api/backups", Some(&c)).await).await;
+    assert_eq!(listed["backups"][0]["name"], "horizon-2026-12-01.sqlite");
+    assert_eq!(
+        listed["backups"].as_array().unwrap().len(),
+        1,
+        "l'instantané ne reste pas sur le disque"
+    );
+    let downloaded = app.get("/api/backups/horizon-2026-12-01.sqlite", Some(&c)).await;
+    assert_eq!(body_bytes(downloaded).await, data);
+    for name in ["secret.key", "..%2Fsecret.key", "horizon-2026-12-02.sqlite"] {
+        let refused = app.get(&format!("/api/backups/{name}"), Some(&c)).await;
+        assert_eq!(refused.status(), StatusCode::NOT_FOUND, "{name}");
+    }
+    drop(copy);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn a_locked_out_admin_gets_back_in_from_the_command_line() {
+    use horizon_server::users::recover_admin;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let setup = json_body(
+        app.post("/api/me/totp/setup", json!({ "password": "motdepasse" }), Some(&c))
+            .await,
+    )
+    .await;
+    let secret = base32_decode(setup["secret"].as_str().unwrap());
+    app.post("/api/me/totp", json!({ "code": totp_code(&secret, 0) }), Some(&c))
+        .await;
+    let login = json!({ "username": "admin", "password": "motdepasse" });
+    assert!(json_body(app.post("/api/login", login.clone(), None).await).await["second_factor"].is_object());
+
+    let wrong = recover_admin(&app.db, Some("inconnu".to_owned())).await.err().unwrap();
+    assert!(wrong.contains("admin"), "{wrong}");
+    let recovery = recover_admin(&app.db, None).await.unwrap();
+    assert_eq!(recovery.username, "admin");
+    let direct = app.post("/api/login", login, None).await;
+    assert!(
+        direct.headers().get(header::SET_COOKIE).is_some(),
+        "second facteur retiré"
+    );
+    let reset = app
+        .post(
+            &format!("/api/invites/{}", recovery.token),
+            json!({ "password": "nouveaumotdepasse" }),
+            None,
+        )
+        .await;
+    assert_eq!(reset.status(), StatusCode::OK);
+    assert!(reset.headers().get(header::SET_COOKIE).is_some());
+
+    let c = app.admin_session("nouveaumotdepasse").await;
+    let other = json!({ "username": "second", "display_name": "Second", "is_admin": true, "groups": [] });
+    app.post("/api/users", other, Some(&c)).await;
+    let ambiguous = recover_admin(&app.db, None).await.err().unwrap();
+    assert!(ambiguous.contains("second"), "{ambiguous}");
+    assert_eq!(
+        recover_admin(&app.db, Some("SECOND".to_owned()))
+            .await
+            .unwrap()
+            .username,
+        "second"
+    );
 }

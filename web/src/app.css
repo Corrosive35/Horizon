@@ -190,6 +190,14 @@ input {
   transition: filter 0.15s, background 0.15s, transform 0.05s;
 }
 
+a.btn {
+  text-decoration: none;
+}
+
+a.btn-ghost {
+  color: inherit;
+}
+
 .btn:active {
   transform: translateY(1px);
 }

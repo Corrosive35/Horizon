@@ -4,6 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
+use crate::backups;
+
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_dashboard.sql"),
@@ -23,6 +25,8 @@ pub enum DbError {
     TooNew { found: usize, supported: usize },
     #[error("tâche SQLite interrompue : {0}")]
     Task(String),
+    #[error("fichier : {0}")]
+    Io(#[from] std::io::Error),
 }
 
 /// Une seule connexion partagée : un tableau de bord écrit peu, et SQLite sérialise de toute façon les écritures.
@@ -31,7 +35,21 @@ pub struct Db(Arc<Mutex<Connection>>);
 
 impl Db {
     pub fn open(path: &Path) -> Result<Self, DbError> {
-        Self::init(Connection::open(path)?)
+        let conn = Connection::open(path)?;
+        let current = schema_version(&conn)?;
+        if current > 0
+            && current < MIGRATIONS.len()
+            && let Some(data_dir) = path.parent()
+        {
+            let dir = data_dir.join(backups::DIR);
+            std::fs::create_dir_all(&dir)?;
+            let target = dir.join(backups::schema_name(current));
+            if !target.exists() {
+                backups::copy_to(&conn, &target)?;
+                tracing::info!("Copie de la base avant sa mise à jour : {}", target.display());
+            }
+        }
+        Self::init(conn)
     }
 
     pub fn open_in_memory() -> Result<Self, DbError> {
@@ -63,9 +81,13 @@ impl Db {
     }
 }
 
-fn migrate(conn: &mut Connection) -> Result<(), DbError> {
+fn schema_version(conn: &Connection) -> Result<usize, DbError> {
     let current: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    let current = usize::try_from(current).unwrap_or(usize::MAX);
+    Ok(usize::try_from(current).unwrap_or(usize::MAX))
+}
+
+fn migrate(conn: &mut Connection) -> Result<(), DbError> {
+    let current = schema_version(conn)?;
     if current > MIGRATIONS.len() {
         return Err(DbError::TooNew {
             found: current,
@@ -84,6 +106,20 @@ fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         tracing::info!("Base de données : schéma {} appliqué.", index + 1);
     }
     Ok(())
+}
+
+/// Date UTC « AAAA-MM-JJ » (algorithme civil_from_days de Howard Hinnant).
+pub fn utc_date(ms: i64) -> String {
+    let z = ms.div_euclid(86_400_000) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 pub fn now_ms() -> i64 {
@@ -113,6 +149,42 @@ mod tests {
         assert_eq!(usize::try_from(version).unwrap(), MIGRATIONS.len());
 
         drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn utc_dates() {
+        assert_eq!(utc_date(0), "1970-01-01");
+        assert_eq!(utc_date(951_782_400_000), "2000-02-29");
+        assert_eq!(utc_date(1_797_534_166_312), "2026-12-17");
+        assert_eq!(utc_date(-1), "1969-12-31");
+    }
+
+    #[test]
+    fn an_upgrade_starts_with_a_copy_of_the_base() {
+        let dir = std::env::temp_dir().join(format!("horizon-db-upgrade-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("horizon.sqlite");
+        let old = MIGRATIONS.len() - 1;
+        let conn = Connection::open(&path).unwrap();
+        for sql in &MIGRATIONS[..old] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", i64::try_from(old).unwrap())
+            .unwrap();
+        conn.execute("INSERT INTO boards (name, position) VALUES ('Avant', 1)", [])
+            .unwrap();
+        drop(conn);
+
+        drop(Db::open(&path).unwrap());
+        let copy = Connection::open(dir.join(backups::DIR).join(backups::schema_name(old))).unwrap();
+        assert_eq!(schema_version(&copy).unwrap(), old);
+        let boards: i64 = copy
+            .query_row("SELECT COUNT(*) FROM boards WHERE name = 'Avant'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(boards, 1);
+        drop(copy);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

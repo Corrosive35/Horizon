@@ -427,6 +427,31 @@ struct FavoritesRequest {
     favorites: Vec<String>,
 }
 
+pub(crate) fn valid_favorites(app: &crate::catalog::App, requested: Vec<String>) -> Result<Vec<String>, ApiError> {
+    let mut favorites: Vec<String> = Vec::new();
+    for favorite in requested {
+        let valid = favorite.split_once(':').is_some_and(|(list, name)| {
+            app.lists.iter().any(|l| l.id == list)
+                && !name.is_empty()
+                && name.chars().count() <= 200
+                && !name.chars().any(char::is_control)
+        });
+        if !valid {
+            return Err(invalid("favorite_invalid", "Élément épinglé invalide."));
+        }
+        if !favorites.contains(&favorite) {
+            favorites.push(favorite);
+        }
+    }
+    if favorites.len() > FAVORITES_MAX {
+        return Err(invalid(
+            "favorites_too_many",
+            "Six éléments épinglés au plus par tuile.",
+        ));
+    }
+    Ok(favorites)
+}
+
 async fn set_favorites(
     _: AdminUser,
     State(state): State<AppState>,
@@ -449,27 +474,7 @@ async fn set_favorites(
     let app = app_id
         .and_then(|id| state.catalog.get(&id).cloned())
         .ok_or_else(not_connected)?;
-    let mut favorites: Vec<String> = Vec::new();
-    for favorite in req.favorites {
-        let valid = favorite.split_once(':').is_some_and(|(list, name)| {
-            app.lists.iter().any(|l| l.id == list)
-                && !name.is_empty()
-                && name.chars().count() <= 200
-                && !name.chars().any(char::is_control)
-        });
-        if !valid {
-            return Err(invalid("favorite_invalid", "Élément épinglé invalide."));
-        }
-        if !favorites.contains(&favorite) {
-            favorites.push(favorite);
-        }
-    }
-    if favorites.len() > FAVORITES_MAX {
-        return Err(invalid(
-            "favorites_too_many",
-            "Six éléments épinglés au plus par tuile.",
-        ));
-    }
+    let favorites = valid_favorites(&app, req.favorites)?;
     let json = serde_json::to_string(&favorites).map_err(ApiError::internal)?;
     state
         .db

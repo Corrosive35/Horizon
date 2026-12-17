@@ -118,6 +118,8 @@ pub struct IntegrationView {
     pub favorites: Vec<String>,
     pub self_signed: bool,
     pub pinned: bool,
+    /// Connexion importée sans ses clés : elles sont à saisir dans la tuile.
+    pub missing_secret: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,6 +132,31 @@ pub struct Appearance {
     pub show_greeting: bool,
     pub weather: Option<Place>,
     pub show_resources: bool,
+}
+
+impl Appearance {
+    pub(crate) fn validated(mut self) -> Result<Self, ApiError> {
+        let accent_ok = self
+            .accent
+            .as_deref()
+            .is_none_or(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()));
+        if !matches!(
+            self.background.as_str(),
+            "horizon" | "dawn" | "ocean" | "forest" | "plain"
+        ) || !matches!(self.tile_size.as_str(), "small" | "medium" | "large")
+            || !accent_ok
+            || !self.weather.as_ref().is_none_or(Place::is_valid)
+        {
+            return Err(ApiError::invalid(
+                "appearance_invalid",
+                "Réglages d'apparence invalides.",
+            ));
+        }
+        if let Some(place) = &mut self.weather {
+            place.name = place.name.trim().to_owned();
+        }
+        Ok(self)
+    }
 }
 
 impl Default for Appearance {
@@ -272,44 +299,44 @@ async fn delete_section(
 }
 
 #[derive(Debug, Deserialize)]
-struct TileRequest {
-    section_id: i64,
-    name: String,
-    url: String,
+pub(crate) struct TileRequest {
+    pub(crate) section_id: i64,
+    pub(crate) name: String,
+    pub(crate) url: String,
     #[serde(default)]
-    description: String,
+    pub(crate) description: String,
     #[serde(default)]
-    app_id: Option<String>,
+    pub(crate) app_id: Option<String>,
     #[serde(default)]
-    icon: Option<String>,
+    pub(crate) icon: Option<String>,
     #[serde(default = "default_new_tab")]
-    new_tab: bool,
+    pub(crate) new_tab: bool,
     #[serde(default)]
-    visibility: Option<String>,
+    pub(crate) visibility: Option<String>,
     #[serde(default)]
-    groups: Vec<i64>,
+    pub(crate) groups: Vec<i64>,
     /// Absent : activé pour une app du catalogue.
     #[serde(default)]
-    status: Option<bool>,
+    pub(crate) status: Option<bool>,
     #[serde(default)]
-    probe_url: Option<String>,
+    pub(crate) probe_url: Option<String>,
     /// Absent : la tuile n'interroge pas l'API de l'app (et une connexion existante est supprimée).
     #[serde(default)]
-    integration: Option<IntegrationRequest>,
+    pub(crate) integration: Option<IntegrationRequest>,
 }
 
 #[derive(Debug, Deserialize)]
-struct IntegrationRequest {
+pub(crate) struct IntegrationRequest {
     /// Un champ secret laissé vide garde la valeur enregistrée.
     #[serde(default)]
-    fields: HashMap<String, String>,
+    pub(crate) fields: HashMap<String, String>,
     #[serde(default)]
-    widgets: Vec<String>,
+    pub(crate) widgets: Vec<String>,
     /// Actions activées ; toutes sont désactivées par défaut.
     #[serde(default)]
-    actions: Vec<String>,
+    pub(crate) actions: Vec<String>,
     #[serde(default)]
-    self_signed: bool,
+    pub(crate) self_signed: bool,
 }
 
 fn default_new_tab() -> bool {
@@ -330,7 +357,7 @@ pub(crate) fn secret_context(tile_id: i64) -> String {
     format!("integration:{tile_id}")
 }
 
-struct ValidTile {
+pub(crate) struct ValidTile {
     section_id: i64,
     name: String,
     url: String,
@@ -418,12 +445,14 @@ fn validate_integration(req: IntegrationRequest, app: Option<&catalog::App>) -> 
     })
 }
 
-/// `same_app` : les secrets déjà enregistrés ne sont repris que pour la même application.
+/// `same_app` : les secrets déjà enregistrés ne sont repris que pour la même application. `imported` : une clé
+/// obligatoire peut manquer (un export n'en contient pas), le chiffré reste alors vide jusqu'à sa saisie.
 fn save_integration(
     tx: &Transaction,
     secrets: &Secrets,
     tile_id: i64,
     same_app: bool,
+    imported: bool,
     integration: Option<ValidIntegration>,
 ) -> Result<Result<(), ApiError>, DbError> {
     let Some(integration) = integration else {
@@ -445,20 +474,23 @@ fn save_integration(
         .unwrap_or_default();
     values.retain(|id, _| integration.secret_ids.iter().any(|(s, _)| s == id));
     values.extend(integration.secrets);
-    if integration
+    let missing = integration
         .secret_ids
         .iter()
-        .any(|(id, optional)| !optional && !values.contains_key(id))
-    {
+        .any(|(id, optional)| !optional && !values.contains_key(id));
+    let sealed = if missing && imported {
+        Vec::new()
+    } else if missing {
         return Ok(Err(ApiError::invalid(
             "field_required",
             "Renseignez tous les champs de connexion.",
         )));
-    }
-    let plain = serde_json::to_vec(&values).map_err(|e| DbError::Task(e.to_string()))?;
-    let sealed = match secrets.seal(&context, &plain) {
-        Ok(sealed) => sealed,
-        Err(e) => return Ok(Err(ApiError::internal(e))),
+    } else {
+        let plain = serde_json::to_vec(&values).map_err(|e| DbError::Task(e.to_string()))?;
+        match secrets.seal(&context, &plain) {
+            Ok(sealed) => sealed,
+            Err(e) => return Ok(Err(ApiError::internal(e))),
+        }
     };
     let clear = serde_json::to_string(&integration.clear).map_err(|e| DbError::Task(e.to_string()))?;
     let widgets = serde_json::to_string(&integration.widgets).map_err(|e| DbError::Task(e.to_string()))?;
@@ -485,7 +517,7 @@ fn save_integration(
     Ok(Ok(()))
 }
 
-fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<ValidTile, ApiError> {
+pub(crate) fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<ValidTile, ApiError> {
     let name = clean(&req.name, TILE_NAME_MAX, true).ok_or_else(|| {
         ApiError::invalid(
             "tile_name_invalid",
@@ -564,28 +596,36 @@ async fn create_tile(
 ) -> Result<Json<Dashboard>, ApiError> {
     let t = validate_tile(req, &state.catalog)?;
     let secrets = Arc::clone(&state.secrets);
-    mutate(&state, move |tx| {
-        if !exists(tx, "SELECT 1 FROM sections WHERE id = ?1", t.section_id)? {
-            return Ok(Err(not_found("section")));
-        }
-        if upload_missing(tx, t.icon.as_deref())? {
-            return Ok(Err(ApiError::invalid("icon_invalid", "Icône introuvable.")));
-        }
-        tx.execute(
-            "INSERT INTO tiles (section_id, position, name, url, description, app_id, icon, new_tab, status_check, probe_url)
-             VALUES (?1, (SELECT COALESCE(MAX(position), -1) + 1 FROM tiles WHERE section_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![t.section_id, t.name, t.url, t.description, t.app_id, t.icon, t.new_tab, t.status, t.probe_url],
-        )?;
-        let id = tx.last_insert_rowid();
-        if let Err(e) = save_integration(tx, &secrets, id, false, t.integration)? {
-            return Ok(Err(e));
-        }
-        match t.access {
-            Some(access) => apply_access(tx, "tile", id, access),
-            None => Ok(Ok(())),
-        }
-    })
-    .await
+    mutate(&state, move |tx| Ok(insert_tile(tx, &secrets, t, false)?.map(|_| ()))).await
+}
+
+pub(crate) fn insert_tile(
+    tx: &Transaction,
+    secrets: &Secrets,
+    t: ValidTile,
+    imported: bool,
+) -> Result<Result<i64, ApiError>, DbError> {
+    if !exists(tx, "SELECT 1 FROM sections WHERE id = ?1", t.section_id)? {
+        return Ok(Err(not_found("section")));
+    }
+    if upload_missing(tx, t.icon.as_deref())? {
+        return Ok(Err(ApiError::invalid("icon_invalid", "Icône introuvable.")));
+    }
+    tx.execute(
+        "INSERT INTO tiles (section_id, position, name, url, description, app_id, icon, new_tab, status_check, probe_url)
+         VALUES (?1, (SELECT COALESCE(MAX(position), -1) + 1 FROM tiles WHERE section_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![t.section_id, t.name, t.url, t.description, t.app_id, t.icon, t.new_tab, t.status, t.probe_url],
+    )?;
+    let id = tx.last_insert_rowid();
+    if let Err(e) = save_integration(tx, secrets, id, false, imported, t.integration)? {
+        return Ok(Err(e));
+    }
+    if let Some(access) = t.access
+        && let Err(e) = apply_access(tx, "tile", id, access)?
+    {
+        return Ok(Err(e));
+    }
+    Ok(Ok(id))
 }
 
 async fn update_tile(
@@ -626,7 +666,7 @@ async fn update_tile(
                 id
             ],
         )?;
-        if let Err(e) = save_integration(tx, &secrets, id, current_app == t.app_id, t.integration)? {
+        if let Err(e) = save_integration(tx, &secrets, id, current_app == t.app_id, false, t.integration)? {
             return Ok(Err(e));
         }
         if current_section != t.section_id {
@@ -678,14 +718,18 @@ struct LayoutTile {
 
 impl LayoutTile {
     fn is_valid(&self) -> bool {
-        let span = 1..=TILE_SPAN_MAX;
-        let placed = match (self.x, self.y) {
-            (Some(x), Some(y)) => x <= GRID_X_MAX && y <= GRID_Y_MAX,
-            (None, None) => true,
-            _ => false,
-        };
-        placed && span.contains(&self.width) && self.height.is_none_or(|h| span.contains(&h))
+        valid_cell(self.x, self.y, self.width, self.height)
     }
+}
+
+pub(crate) fn valid_cell(x: Option<u16>, y: Option<u16>, width: u8, height: Option<u8>) -> bool {
+    let span = 1..=TILE_SPAN_MAX;
+    let placed = match (x, y) {
+        (Some(x), Some(y)) => x <= GRID_X_MAX && y <= GRID_Y_MAX,
+        (None, None) => true,
+        _ => false,
+    };
+    placed && span.contains(&width) && height.is_none_or(|h| span.contains(&h))
 }
 
 /// Disposition complète d'un tableau : ordre des sections, case et taille des tuiles. Le client envoie tout ce qu'il
@@ -743,34 +787,22 @@ async fn set_appearance(
     State(state): State<AppState>,
     JsonBody(a): JsonBody<Appearance>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    let accent_ok = a
-        .accent
-        .as_deref()
-        .is_none_or(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()));
-    if !matches!(a.background.as_str(), "horizon" | "dawn" | "ocean" | "forest" | "plain")
-        || !matches!(a.tile_size.as_str(), "small" | "medium" | "large")
-        || !accent_ok
-        || !a.weather.as_ref().is_none_or(Place::is_valid)
-    {
-        return Err(ApiError::invalid(
-            "appearance_invalid",
-            "Réglages d'apparence invalides.",
-        ));
-    }
-    let mut a = a;
-    if let Some(place) = &mut a.weather {
-        place.name = place.name.trim().to_owned();
-    }
-    let json = serde_json::to_string(&a).map_err(ApiError::internal)?;
+    let a = a.validated()?;
     mutate(&state, move |tx| {
-        tx.execute(
-            "INSERT INTO settings (key, value) VALUES ('appearance', ?1)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            [json],
-        )?;
+        save_appearance(tx, &a)?;
         Ok(Ok(()))
     })
     .await
+}
+
+pub(crate) fn save_appearance(tx: &Transaction, a: &Appearance) -> Result<(), DbError> {
+    let json = serde_json::to_string(a).map_err(|e| DbError::Task(e.to_string()))?;
+    tx.execute(
+        "INSERT INTO settings (key, value) VALUES ('appearance', ?1)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [json],
+    )?;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -809,7 +841,7 @@ async fn set_visibility(
     .await
 }
 
-fn validate_access(visibility: &str, mut groups: Vec<i64>) -> Result<(String, Vec<i64>), ApiError> {
+pub(crate) fn validate_access(visibility: &str, mut groups: Vec<i64>) -> Result<(String, Vec<i64>), ApiError> {
     match visibility {
         "everyone" | "public" => Ok((visibility.to_owned(), Vec::new())),
         "groups" if !groups.is_empty() => {
@@ -823,7 +855,7 @@ fn validate_access(visibility: &str, mut groups: Vec<i64>) -> Result<(String, Ve
 }
 
 /// `kind` vient toujours d'une liste fermée (board, section, tile) : il peut composer le nom de la table.
-fn apply_access(
+pub(crate) fn apply_access(
     tx: &Transaction,
     kind: &'static str,
     id: i64,
@@ -950,7 +982,8 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
     if matches!(audience, Audience::Admin) {
         let mut integrations: HashMap<i64, IntegrationView> = conn
             .prepare(
-                "SELECT tile_id, fields, widgets, self_signed, tls_pin IS NOT NULL, actions, favorites FROM integrations",
+                "SELECT tile_id, fields, widgets, self_signed, tls_pin IS NOT NULL, actions, favorites, length(secret) = 0
+                 FROM integrations",
             )?
             .query_map([], |r| {
                 Ok((
@@ -962,6 +995,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
                         favorites: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
                         self_signed: r.get(3)?,
                         pinned: r.get(4)?,
+                        missing_secret: r.get(7)?,
                     },
                 ))
             })?
@@ -1067,7 +1101,7 @@ fn clean(raw: &str, max: usize, required: bool) -> Option<String> {
     ok.then(|| s.to_owned())
 }
 
-fn board_name(raw: &str) -> Result<String, ApiError> {
+pub(crate) fn board_name(raw: &str) -> Result<String, ApiError> {
     clean(raw, BOARD_NAME_MAX, true).ok_or_else(|| {
         ApiError::invalid(
             "board_name_invalid",
@@ -1076,7 +1110,7 @@ fn board_name(raw: &str) -> Result<String, ApiError> {
     })
 }
 
-fn section_name(raw: &str) -> Result<String, ApiError> {
+pub(crate) fn section_name(raw: &str) -> Result<String, ApiError> {
     clean(raw, SECTION_NAME_MAX, false).ok_or_else(|| {
         ApiError::invalid(
             "section_name_invalid",

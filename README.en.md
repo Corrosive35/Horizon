@@ -5,8 +5,7 @@
 A self-hosted dashboard to organise your apps and shortcuts and share them with other users. Powerful, yet simple:
 one image, one volume, one port, and everything is configured from the interface.
 
-> Horizon is at a very early stage (version 0.1). Configuration export and Docker container discovery are coming
-> in the next releases.
+> Horizon is at a very early stage (version 0.1). Docker container discovery is coming in a future release.
 
 ## Installation
 
@@ -105,6 +104,32 @@ fingerprint is remembered on first contact, and Horizon stops if it changes.
 API keys are encrypted in the database with a key unique to your installation, `secret.key`, created in the data
 folder on first start. They are never sent back to the browser. Back up `secret.key` together with
 `horizon.sqlite`: without it, app keys will have to be entered again.
+
+## Backup
+
+Account menu › Backup (administrators).
+
+- **Configuration**: "Export" downloads a readable YAML file (boards, sections, tiles, icons, appearance) to keep,
+  edit or reuse on another Horizon. "Import a file…" shows what it contains, then replaces the current boards or
+  adds them alongside. App keys and accounts are not included: after an import, tiles connected to their app wait
+  for their key.
+- **Database copies**: every day, Horizon copies its whole database to `/data/backups` and keeps the last 7, plus a
+  copy before each upgrade that changes the database. They can be downloaded from the same window.
+
+To go back to a copy: stop the container, replace `/data/horizon.sqlite` with the copy (renamed
+`horizon.sqlite`), then restart. The `secret.key` file must remain the one of the installation.
+
+## Lost access
+
+If no administrator can sign in anymore (forgotten password, lost phone without recovery codes):
+
+```bash
+docker exec horizon horizon reset-admin
+```
+
+The command re-enables the administrator account, removes its two-factor authentication and passkeys, and prints a
+link to open in the browser to choose a new password. With several administrators, name one:
+`horizon reset-admin username`.
 
 ## Advanced settings
 

@@ -15,6 +15,7 @@
   import AppPanel from '../lib/AppPanel.svelte';
   import { applyAppearance } from '../lib/appearance';
   import AppearanceDialog from '../lib/AppearanceDialog.svelte';
+  import BackupDialog from '../lib/BackupDialog.svelte';
   import BoardView from '../lib/BoardView.svelte';
   import InfoBar from '../lib/InfoBar.svelte';
   import Logo from '../lib/Logo.svelte';
@@ -44,6 +45,7 @@
   let appearanceOpen = $state(false);
   let accountOpen = $state(false);
   let usersOpen = $state(false);
+  let backupOpen = $state(false);
   let boardVisibilityOpen = $state(false);
   // sectionId 0 : le tableau est vide, une section sans titre sera créée à l'enregistrement.
   let tileDialog = $state<{ sectionId: number; tile?: Tile } | null>(null);
@@ -71,6 +73,7 @@
       appearanceOpen ||
       accountOpen ||
       usersOpen ||
+      backupOpen ||
       boardVisibilityOpen ||
       tileDialog !== null ||
       panelTile !== null,
@@ -328,6 +331,9 @@
                   type="button"
                   onclick={() => openFromMenu(() => (appearanceOpen = true))}>{t.appearance}</button
                 >
+                <button class="menu-item" role="menuitem" type="button" onclick={() => openFromMenu(() => (backupOpen = true))}
+                  >{t.backup}</button
+                >
               {/if}
               <button class="menu-item" role="menuitem" type="button" onclick={logout}>{t.logout}</button>
             </div>
@@ -441,6 +447,10 @@
     }}
     onclose={() => (appearanceOpen = false)}
   />
+{/if}
+
+{#if backupOpen}
+  <BackupDialog onimported={setData} onclose={() => (backupOpen = false)} />
 {/if}
 
 {#if accountOpen && user}

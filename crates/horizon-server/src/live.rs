@@ -105,6 +105,13 @@ impl Live {
         lock(&self.widgets).remove(&tile);
     }
 
+    /// Après un import, les identifiants de tuiles peuvent désigner d'autres apps.
+    pub(crate) fn forget_all(&self) {
+        lock(&self.statuses).clear();
+        lock(&self.widgets).clear();
+        lock(&self.sessions).clear();
+    }
+
     pub(crate) fn begin(&self, tile: i64) -> bool {
         lock(&self.busy).insert(tile)
     }
@@ -415,7 +422,11 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                 .open(&dashboard::secret_context(t.id), &i.secret)
                 .and_then(|plain| serde_json::from_slice(&plain).ok());
             let Some(secrets) = secrets else {
-                let problem = Problem::new("secret_unreadable");
+                let problem = Problem::new(if i.secret.is_empty() {
+                    "secret_missing"
+                } else {
+                    "secret_unreadable"
+                });
                 ready.push(Done::Widgets {
                     id: t.id,
                     key: i.key.clone(),

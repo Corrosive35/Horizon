@@ -34,6 +34,8 @@ pub fn router() -> Router<AppState> {
         .merge(crate::live::router())
         .merge(crate::control::router())
         .merge(security::router())
+        .merge(crate::transfer::router())
+        .merge(crate::backups::router())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found", "Ressource introuvable.") })
         .layer(middleware::map_response(no_store_by_default))
 }
@@ -52,6 +54,8 @@ pub struct ApiError {
     status: StatusCode,
     pub(crate) code: &'static str,
     message: Cow<'static, str>,
+    /// Emplacement de l'erreur dans un fichier importé (« Accueil › Médias › Plex », « 12:5 »).
+    at: Option<String>,
 }
 
 impl ApiError {
@@ -60,7 +64,13 @@ impl ApiError {
             status,
             code,
             message: message.into(),
+            at: None,
         }
+    }
+
+    pub(crate) fn at(mut self, at: impl Into<String>) -> Self {
+        self.at = Some(at.into());
+        self
     }
 
     pub(crate) fn invalid(code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
@@ -79,7 +89,10 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let body = serde_json::json!({ "error": self.code, "message": self.message });
+        let mut body = serde_json::json!({ "error": self.code, "message": self.message });
+        if let Some(at) = self.at {
+            body["at"] = at.into();
+        }
         (self.status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
     }
 }

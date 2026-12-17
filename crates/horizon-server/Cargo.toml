@@ -35,6 +35,7 @@ ring = "0.17"
 ciborium = "0.2.2"
 base64 = "0.23"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+serde-saphyr = { version = "3.1", default-features = false, features = ["serialize", "deserialize"] }
 
 [lints]
 workspace = true

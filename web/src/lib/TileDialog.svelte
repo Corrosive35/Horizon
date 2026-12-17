@@ -71,7 +71,9 @@
 
   const app = $derived(catalog.find((a) => a.id === form.app_id));
   const appApi = $derived(app?.api);
-  const savedIntegration = $derived(!!tile?.integration && tile.app_id === form.app_id);
+  const savedIntegration = $derived(
+    !!tile?.integration && !tile.integration.missing_secret && tile.app_id === form.app_id,
+  );
   const https = $derived(/^https:/i.test(form.probe_url?.trim() || form.url));
   const candidateUrl = $derived(toUrl(query.trim()));
   const matches = $derived(filter(catalog));

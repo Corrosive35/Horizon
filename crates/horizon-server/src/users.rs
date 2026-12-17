@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::{self, AdminUser, ApiError, CurrentUser, JsonBody, Prefs, SessionView, UserView, VERSION};
 use crate::app::AppState;
 use crate::auth::{self, SessionToken};
-use crate::db::{DbError, now_ms};
+use crate::db::{Db, DbError, now_ms};
 use crate::security;
 
 const LINK_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -629,6 +629,65 @@ fn other_active_admins(tx: &Transaction, id: i64) -> rusqlite::Result<i64> {
     )
 }
 
+pub struct Recovery {
+    pub username: String,
+    pub token: String,
+    pub expires_ms: i64,
+}
+
+/// Recours quand plus aucun administrateur ne peut se connecter (`horizon reset-admin` dans le conteneur) : le
+/// compte est réactivé, son second facteur et ses passkeys retirés, et un lien de réinitialisation créé.
+pub async fn recover_admin(db: &Db, username: Option<String>) -> Result<Recovery, String> {
+    let token = auth::new_session_token()?;
+    let outcome = db
+        .call(move |conn| {
+            let tx = conn.transaction()?;
+            let admins: Vec<(i64, String, bool)> = tx
+                .prepare("SELECT id, username, password_hash IS NOT NULL FROM users WHERE is_admin = 1 ORDER BY id")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<Result<_, _>>()?;
+            let names = admins.iter().map(|(_, name, _)| name.as_str()).collect::<Vec<_>>().join(", ");
+            let chosen = match username.as_deref().map(str::trim) {
+                _ if admins.is_empty() => {
+                    return Ok(Err(
+                        "Aucun administrateur : ouvrez Horizon dans le navigateur pour le créer.".to_owned(),
+                    ));
+                }
+                Some(wanted) => admins.iter().find(|(_, name, _)| name.eq_ignore_ascii_case(wanted)),
+                None if admins.len() == 1 => admins.first(),
+                None => {
+                    return Ok(Err(format!(
+                        "Plusieurs administrateurs ({names}) : indiquez lequel, par exemple « horizon reset-admin {} ».",
+                        admins[0].1
+                    )));
+                }
+            };
+            let Some((id, name, has_password)) = chosen.cloned() else {
+                let wanted = username.as_deref().unwrap_or_default().trim();
+                return Ok(Err(format!(
+                    "« {wanted} » n'est pas un compte administrateur. Administrateurs : {names}."
+                )));
+            };
+            tx.execute("UPDATE users SET disabled = 0 WHERE id = ?1", [id])?;
+            security::clear_second_factor(&tx, id)?;
+            tx.execute("DELETE FROM passkeys WHERE user_id = ?1", [id])?;
+            let kind = if has_password { "reset" } else { "invite" };
+            let link = create_link(&tx, id, kind, token)?;
+            tx.commit()?;
+            Ok(Ok(Recovery {
+                username: name,
+                token: link.token,
+                expires_ms: link.expires_ms,
+            }))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Ok(r) = &outcome {
+        tracing::info!("Compte « {} » débloqué en ligne de commande.", r.username);
+    }
+    outcome
+}
+
 fn create_link(tx: &Transaction, user_id: i64, kind: &'static str, token: SessionToken) -> rusqlite::Result<LinkView> {
     let expires_ms = now_ms() + LINK_TTL_MS;
     tx.execute("DELETE FROM password_links WHERE user_id = ?1", [user_id])?;
@@ -675,7 +734,7 @@ fn group_taken(tx: &Transaction, name: &str, except: Option<i64>) -> rusqlite::R
         .is_some())
 }
 
-fn group_name(raw: &str) -> Result<String, ApiError> {
+pub(crate) fn group_name(raw: &str) -> Result<String, ApiError> {
     let name = raw.trim();
     if name.is_empty() || name.chars().count() > GROUP_NAME_MAX || name.chars().any(char::is_control) {
         return Err(ApiError::invalid(

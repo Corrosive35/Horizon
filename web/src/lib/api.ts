@@ -63,6 +63,8 @@ export interface IntegrationView {
   favorites: string[];
   self_signed: boolean;
   pinned: boolean;
+  /** Connexion importée sans sa clé : elle est à saisir dans la tuile. */
+  missing_secret: boolean;
 }
 
 export interface Section {
@@ -344,26 +346,50 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly status: number,
+    /** Emplacement de l'erreur dans un fichier importé. */
+    readonly at?: string,
   ) {
     super(message);
   }
 }
 
+export type ImportMode = 'replace' | 'merge';
+
+export interface ImportSummary {
+  boards: number;
+  sections: number;
+  tiles: number;
+  icons: number;
+  new_groups: string[];
+  keys_needed: number;
+  current_boards: number;
+}
+
+export interface BackupsData {
+  backups: { name: string; size: number; modified_ms: number; before_upgrade: boolean }[];
+  daily_kept: number;
+}
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 // Chemins relatifs : résolus contre <base>, donc valables sous n'importe quel sous-chemin.
-async function request<T>(method: Method, path: string, body?: unknown, file?: File): Promise<T> {
+async function request<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  raw?: { type: string; data: Blob | string },
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: file
-        ? { 'Content-Type': file.type.startsWith('image/') ? file.type : 'image/png' }
+      headers: raw
+        ? { 'Content-Type': raw.type }
         : body === undefined
           ? undefined
           : { 'Content-Type': 'application/json' },
-      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('network', 'Serveur injoignable.', 0);
@@ -371,7 +397,12 @@ async function request<T>(method: Method, path: string, body?: unknown, file?: F
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(data?.error ?? 'http_' + response.status, data?.message ?? response.statusText, response.status);
+    throw new ApiError(
+      data?.error ?? 'http_' + response.status,
+      data?.message ?? response.statusText,
+      response.status,
+      data?.at,
+    );
   }
   return data as T;
 }
@@ -410,7 +441,19 @@ export const api = {
   updateTile: (id: number, input: TileInput) => request<DashboardData>('PATCH', `api/tiles/${id}`, input),
   deleteTile: (id: number) => request<DashboardData>('DELETE', `api/tiles/${id}`),
   setAppearance: (appearance: Appearance) => request<DashboardData>('PUT', 'api/appearance', appearance),
-  uploadIcon: (file: File) => request<{ icon: string }>('POST', 'api/icons', undefined, file),
+  uploadIcon: (file: File) =>
+    request<{ icon: string }>('POST', 'api/icons', undefined, {
+      type: file.type.startsWith('image/') ? file.type : 'image/png',
+      data: file,
+    }),
+  importConfig: (yaml: string, mode: ImportMode, dryRun: boolean) =>
+    request<{ summary: ImportSummary; dashboard?: DashboardData }>(
+      'POST',
+      `api/config?mode=${mode}${dryRun ? '&dry_run=true' : ''}`,
+      undefined,
+      { type: 'application/yaml', data: yaml },
+    ),
+  backups: () => request<BackupsData>('GET', 'api/backups'),
   favicon: (url: string) => request<{ name: string | null; icon: string | null }>('POST', 'api/favicon', { url }),
   live: () => request<LiveData>('GET', 'api/live'),
   list: (tile: number, list: string) => request<ListData>('GET', `api/tiles/${tile}/lists/${list}`),

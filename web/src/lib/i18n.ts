@@ -93,6 +93,40 @@ const fr = {
   signIn: 'Se connecter',
   myAccount: 'Mon compte',
   users: 'Utilisateurs',
+  backup: 'Sauvegarde',
+  configTitle: 'Configuration',
+  configLead:
+    'Tableaux, sections, tuiles, icônes et apparence dans un fichier YAML, pour les garder, les modifier ou les reprendre sur un autre Horizon. Les clés des applications et les comptes n’y figurent pas.',
+  exportConfig: 'Exporter',
+  importConfig: 'Importer un fichier…',
+  importContents: (boards: number, sections: number, tiles: number) =>
+    `${boards} tableau${boards > 1 ? 'x' : ''}, ${sections} section${sections > 1 ? 's' : ''}, ${tiles} tuile${tiles > 1 ? 's' : ''}.`,
+  importGroups: (names: string) => `Groupes créés : ${names}.`,
+  importKeys: (n: number) =>
+    n > 1
+      ? `${n} tuiles connectées à leur app attendront leur clé : ouvrez-les pour la saisir.`
+      : 'Une tuile connectée à son app attendra sa clé : ouvrez-la pour la saisir.',
+  importMode: 'Que faire des tableaux actuels ?',
+  importReplace: 'Remplacer',
+  importReplaceHint: (n: number) =>
+    `Vos ${n} tableau${n > 1 ? 'x' : ''} actuel${n > 1 ? 's' : ''} et l’apparence sont remplacés par ceux du fichier.`,
+  importMerge: 'Ajouter',
+  importMergeHint: 'Les tableaux du fichier s’ajoutent après les vôtres ; l’apparence ne change pas.',
+  importApply: 'Importer',
+  confirmReplace: (n: number) =>
+    `Remplacer vos ${n} tableau${n > 1 ? 'x' : ''} par ceux du fichier ? Pensez à exporter la configuration actuelle avant.`,
+  importDone: (boards: number, tiles: number) =>
+    `Importé : ${boards} tableau${boards > 1 ? 'x' : ''}, ${tiles} tuile${tiles > 1 ? 's' : ''}.`,
+  atLine: (line: number, column: number) => `(ligne ${line}, colonne ${column})`,
+  copiesTitle: 'Copies de la base',
+  copiesLead: (days: number) =>
+    `Horizon copie chaque jour toute sa base (comptes et clés compris) dans le dossier backups de /data et garde les ${days} dernières, plus une copie avant chaque mise à jour.`,
+  copiesNone: 'Aucune copie pour l’instant : la première est faite au démarrage.',
+  copyDaily: 'Copie du jour',
+  copyBeforeUpgrade: 'Avant une mise à jour',
+  copyNow: 'Télécharger une copie maintenant',
+  restoreHint:
+    'Pour revenir à une copie : arrêtez le conteneur, remplacez horizon.sqlite par la copie dans /data, puis redémarrez. Gardez aussi le fichier secret.key, sans lequel les clés des applications ne se relisent pas.',
   nothingVisible: 'Aucune application ne vous est encore partagée.',
   guestNothing: 'Rien n’est public pour l’instant. Connectez-vous pour voir vos applications.',
   visibility: 'Visibilité',
@@ -299,6 +333,7 @@ const fr = {
     bad_response: 'Réponse de l’application non comprise (version différente ?).',
     too_large: 'Réponse de l’application trop volumineuse.',
     secret_unreadable: 'Clé illisible (fichier secret.key remplacé ?) : saisissez-la à nouveau.',
+    secret_missing: 'Configuration importée : saisissez la clé de l’application dans la tuile.',
     no_entities: 'Indiquez les entités à afficher dans la tuile.',
   } as Record<string, string>,
   backgrounds: { horizon: 'Horizon', dawn: 'Aube', ocean: 'Océan', forest: 'Forêt', plain: 'Uni' } as Record<string, string>,
@@ -369,6 +404,13 @@ const fr = {
     totp_already_enabled: 'La double authentification est déjà active.',
     totp_setup_expired: 'Délai dépassé : recommencez l’activation.',
     totp_disabled: 'Activez d’abord la double authentification.',
+    yaml_required: 'Choisissez un fichier YAML exporté par Horizon.',
+    yaml_invalid: 'Fichier YAML illisible',
+    config_version: 'Ce fichier vient d’une version d’Horizon plus récente : mettez Horizon à jour.',
+    config_empty: 'Ce fichier ne contient aucun tableau.',
+    visibility_invalid: 'Visibilité invalide.',
+    group_unknown: 'Groupe introuvable.',
+    app_unknown: 'Application inconnue du catalogue.',
     integration_unavailable: 'Cette application ne propose pas de données à afficher.',
     widget_unknown: 'Information inconnue pour cette application.',
     widgets_required: 'Choisissez au moins une information à afficher.',
@@ -481,6 +523,40 @@ const en: Messages = {
   signIn: 'Sign in',
   myAccount: 'My account',
   users: 'Users',
+  backup: 'Backup',
+  configTitle: 'Configuration',
+  configLead:
+    'Boards, sections, tiles, icons and appearance in a YAML file, to keep them, edit them or reuse them on another Horizon. App keys and accounts are not included.',
+  exportConfig: 'Export',
+  importConfig: 'Import a file…',
+  importContents: (boards: number, sections: number, tiles: number) =>
+    `${boards} board${boards > 1 ? 's' : ''}, ${sections} section${sections > 1 ? 's' : ''}, ${tiles} tile${tiles > 1 ? 's' : ''}.`,
+  importGroups: (names: string) => `Groups created: ${names}.`,
+  importKeys: (n: number) =>
+    n > 1
+      ? `${n} tiles connected to their app will wait for their key: open them to enter it.`
+      : 'One tile connected to its app will wait for its key: open it to enter it.',
+  importMode: 'What about the current boards?',
+  importReplace: 'Replace',
+  importReplaceHint: (n: number) =>
+    `Your ${n} current board${n > 1 ? 's' : ''} and the appearance are replaced by those of the file.`,
+  importMerge: 'Add',
+  importMergeHint: 'The boards of the file are added after yours; the appearance does not change.',
+  importApply: 'Import',
+  confirmReplace: (n: number) =>
+    `Replace your ${n} board${n > 1 ? 's' : ''} with those of the file? Consider exporting the current configuration first.`,
+  importDone: (boards: number, tiles: number) =>
+    `Imported: ${boards} board${boards > 1 ? 's' : ''}, ${tiles} tile${tiles > 1 ? 's' : ''}.`,
+  atLine: (line: number, column: number) => `(line ${line}, column ${column})`,
+  copiesTitle: 'Database copies',
+  copiesLead: (days: number) =>
+    `Every day, Horizon copies its whole database (accounts and keys included) to the backups folder of /data and keeps the last ${days}, plus a copy before each upgrade.`,
+  copiesNone: 'No copy yet: the first one is made at startup.',
+  copyDaily: 'Daily copy',
+  copyBeforeUpgrade: 'Before an upgrade',
+  copyNow: 'Download a copy now',
+  restoreHint:
+    'To go back to a copy: stop the container, replace horizon.sqlite with the copy in /data, then restart. Also keep the secret.key file, without which app keys cannot be read.',
   nothingVisible: 'No apps have been shared with you yet.',
   guestNothing: 'Nothing is public yet. Sign in to see your apps.',
   visibility: 'Visibility',
@@ -684,6 +760,7 @@ const en: Messages = {
     bad_response: 'Unexpected answer from the app (different version?).',
     too_large: 'The app answer is too large.',
     secret_unreadable: 'Unreadable key (secret.key file replaced?): enter it again.',
+    secret_missing: 'Imported configuration: enter the app key in the tile.',
     no_entities: 'Enter the entities to show on the tile.',
   } as Record<string, string>,
   backgrounds: { horizon: 'Horizon', dawn: 'Dawn', ocean: 'Ocean', forest: 'Forest', plain: 'Plain' },
@@ -754,6 +831,13 @@ const en: Messages = {
     totp_already_enabled: 'Two-factor authentication is already on.',
     totp_setup_expired: 'Timed out: start the activation again.',
     totp_disabled: 'Turn on two-factor authentication first.',
+    yaml_required: 'Choose a YAML file exported by Horizon.',
+    yaml_invalid: 'Unreadable YAML file',
+    config_version: 'This file comes from a newer version of Horizon: update Horizon.',
+    config_empty: 'This file contains no board.',
+    visibility_invalid: 'Invalid visibility.',
+    group_unknown: 'Group not found.',
+    app_unknown: 'App not in the catalog.',
     integration_unavailable: 'This app does not offer data to show.',
     widget_unknown: 'Unknown information for this app.',
     widgets_required: 'Choose at least one piece of information to show.',
@@ -780,8 +864,11 @@ export const t: Messages = locale === 'fr' ? fr : en;
 document.documentElement.lang = locale;
 
 export function errorText(error: unknown): string {
-  if (error instanceof ApiError) return t.errors[error.code] ?? error.message;
-  return t.errors.internal;
+  if (!(error instanceof ApiError)) return t.errors.internal!;
+  const text = t.errors[error.code] ?? error.message;
+  const line = /^(\d+):(\d+)$/.exec(error.at ?? '');
+  if (line) return `${text} ${t.atLine(Number(line[1]), Number(line[2]))}`;
+  return error.at ? `${text} (${error.at})` : text;
 }
 
 export function greeting(date: Date): string {

@@ -12,6 +12,7 @@
     type TileSize,
   } from './api';
   import AccessBadge from './AccessBadge.svelte';
+  import { arrange, firstFree, type Arrangement, type Cell } from './grid';
   import { statusText } from './format';
   import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
@@ -62,11 +63,9 @@
     return admin && (!!t?.toggles?.length || !!t?.favorites?.length || hasPanel(tile));
   }
 
-  // Copie locale réordonnée pendant un glisser ; remplacée dès que le serveur renvoie le tableau.
+  // Copie locale de la disposition, remplacée dès que le serveur renvoie le tableau.
   let layout = $derived(board.sections);
-  let dragging = $state<number | null>(null);
   let visibilityFor = $state<Section | null>(null);
-  let dropped = false;
 
   const iconSize = $derived(tileSize === 'small' ? 28 : tileSize === 'large' ? 52 : 40);
 
@@ -81,25 +80,80 @@
   let gridWidth = $state(0);
   const cols = $derived(Math.max(1, Math.floor((gridWidth + grid.gap) / (grid.min + grid.gap))));
 
+  type Pin = { id: number; x: number; y: number };
+
   // Hauteur mesurée des tuiles en taille automatique, gardée en mode Modifier où leur contenu est réduit.
   let autoRows = $state<Record<number, number>>({});
-  let preview = $state<{ id: number; width: number; height: number | null } | null>(null);
-  let resizing = $state<{
-    id: number;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    auto: boolean;
-    colStep: number;
-    rowStep: number;
-  } | null>(null);
+  let preview = $state<(Pin & { width: number; height: number | null }) | null>(null);
+  let drag = $state<(Pin & { section: number }) | null>(null);
+  let frozen = $state<Record<number, number>>({});
+  let resizing: { x: number; y: number; width: number; height: number; auto: boolean; colStep: number } | null = null;
+  let press: { tile: Tile; section: number; x: number; y: number; dx: number; dy: number } | null = null;
 
   const clampSpan = (value: number, max: number) => Math.min(max, Math.max(1, value));
 
   function size(tile: Tile) {
     const s = preview?.id === tile.id ? preview : tile;
     return { width: Math.min(s.width, cols), height: s.height ?? autoRows[tile.id] ?? 1 };
+  }
+
+  // Pendant un glisser, la tuile passe dans la section survolée.
+  const view = $derived.by(() => {
+    const d = drag;
+    const tile = d && layout.flatMap((s) => s.tiles).find((x) => x.id === d.id);
+    if (!d || !tile) return layout;
+    return layout.map((s) => {
+      const tiles = s.tiles.filter((x) => x.id !== d.id);
+      if (s.id === d.section) tiles.push(tile);
+      return { ...s, tiles };
+    });
+  });
+
+  function arrangeSection(section: Section, pin?: Pin): Arrangement {
+    const items = section.tiles.map((tile) => {
+      const s = size(tile);
+      return { id: tile.id, x: tile.x, y: tile.y, w: s.width, h: s.height };
+    });
+    return arrange(items, cols, pin);
+  }
+
+  function pinFor(section: Section): Pin | undefined {
+    if (drag?.section === section.id) return drag;
+    if (preview && section.tiles.some((x) => x.id === preview?.id)) return preview;
+  }
+
+  const arranged = $derived(new Map(view.map((s) => [s.id, arrangeSection(s, pinFor(s))])));
+
+  function cellOf(section: Section, tile: Tile): Cell {
+    return arranged.get(section.id)?.cells.get(tile.id) ?? { x: 0, y: 0, w: 1, h: 1 };
+  }
+
+  // Écrit dans les tuiles des sections touchées les cases calculées, dans l'ordre de lecture.
+  function settle(sections: Section[], touched: number[], pins: Record<number, Pin> = {}): Section[] {
+    return sections.map((s) => {
+      if (!touched.includes(s.id)) return s;
+      const { cells } = arrangeSection(s, pins[s.id]);
+      const tiles = s.tiles.map((tile) => {
+        const c = cells.get(tile.id) ?? { x: 0, y: 0 };
+        const sz = preview?.id === tile.id ? preview : tile;
+        return { ...tile, x: c.x, y: c.y, width: sz.width, height: sz.height };
+      });
+      return { ...s, tiles: tiles.sort((a, b) => a.y - b.y || a.x - b.x) };
+    });
+  }
+
+  async function save(sections: Section[]) {
+    layout = sections;
+    try {
+      const payload = sections.map((s) => ({
+        id: s.id,
+        tiles: s.tiles.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
+      }));
+      onchange(await api.setLayout(board.id, payload));
+    } catch (e) {
+      layout = board.sections;
+      onerror(e);
+    }
   }
 
   function fitRows(id: number) {
@@ -115,53 +169,54 @@
     };
   }
 
-  function resizeStart(event: PointerEvent, tile: Tile) {
-    if (event.button !== 0) return;
+  function resizeStart(event: PointerEvent, tile: Tile, section: Section) {
+    if (event.button !== 0 || drag) return;
     event.preventDefault();
     event.stopPropagation();
-    const handle = event.currentTarget as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     const current = size(tile);
+    const cell = cellOf(section, tile);
     resizing = {
-      id: tile.id,
       x: event.clientX,
       y: event.clientY,
       width: current.width,
       height: current.height,
       auto: tile.height === null,
       colStep: (gridWidth - grid.gap * (cols - 1)) / cols + grid.gap,
-      rowStep: grid.row + grid.gap,
     };
+    preview = { id: tile.id, x: cell.x, y: cell.y, width: tile.width, height: tile.height };
   }
 
   function resizeMove(event: PointerEvent) {
     const r = resizing;
-    if (!r) return;
+    if (!r || !preview) return;
     const width = clampSpan(r.width + Math.round((event.clientX - r.x) / r.colStep), Math.min(cols, SPAN_MAX));
-    const rows = clampSpan(r.height + Math.round((event.clientY - r.y) / r.rowStep), SPAN_MAX);
+    const rows = clampSpan(r.height + Math.round((event.clientY - r.y) / (grid.row + grid.gap)), SPAN_MAX);
     const height = r.auto && rows === r.height ? null : rows;
-    if (preview?.width !== width || preview.height !== height) preview = { id: r.id, width, height };
+    if (preview.width !== width || preview.height !== height) preview = { ...preview, width, height };
   }
 
-  function resizeEnd(tile: Tile, keep: boolean) {
+  function resizeEnd(tile: Tile, section: Section, keep: boolean) {
     if (!resizing) return;
     resizing = null;
     const p = preview;
-    if (keep && p && (p.width !== tile.width || p.height !== tile.height)) void saveSize(tile, p.width, p.height);
+    if (keep && p && (p.width !== tile.width || p.height !== tile.height)) commitSize(section, p);
     else preview = null;
   }
 
-  async function saveSize(tile: Tile, width: number, height: number | null) {
-    preview = { id: tile.id, width, height };
-    try {
-      onchange(await api.setTileSize(tile.id, width, height));
-    } catch (e) {
-      onerror(e);
-    }
+  function commitSize(section: Section, p: NonNullable<typeof preview>) {
+    preview = p;
+    const next = settle(view, [section.id], { [section.id]: p });
     preview = null;
+    void save(next);
   }
 
-  function resizeKey(event: KeyboardEvent, tile: Tile) {
+  function resetSize(tile: Tile, section: Section) {
+    const cell = cellOf(section, tile);
+    if (tile.width !== 1 || tile.height !== null) commitSize(section, { id: tile.id, x: cell.x, y: cell.y, width: 1, height: null });
+  }
+
+  function resizeKey(event: KeyboardEvent, tile: Tile, section: Section) {
     const current = size(tile);
     let width = current.width;
     let height = tile.height;
@@ -174,110 +229,148 @@
     event.preventDefault();
     width = clampSpan(width, Math.min(cols, SPAN_MAX));
     if (height !== null) height = clampSpan(height, SPAN_MAX);
-    if (width !== tile.width || height !== tile.height) void saveSize(tile, width, height);
+    const cell = cellOf(section, tile);
+    if (width !== tile.width || height !== tile.height) commitSize(section, { id: tile.id, x: cell.x, y: cell.y, width, height });
   }
 
-  function position(sections: Section[], tileId: number) {
-    for (const s of sections) {
-      const index = s.tiles.findIndex((x) => x.id === tileId);
-      if (index >= 0) return { sectionId: s.id, index };
-    }
-    return null;
-  }
-
-  function moved(sections: Section[], tileId: number, toSection: number, toIndex: number): Section[] {
-    let tile: Tile | undefined;
-    const without = sections.map((s) => {
-      const found = s.tiles.find((x) => x.id === tileId);
-      if (!found) return s;
-      tile = found;
-      return { ...s, tiles: s.tiles.filter((x) => x.id !== tileId) };
-    });
-    if (!tile) return sections;
-    const moving = tile;
-    return without.map((s) =>
-      s.id === toSection ? { ...s, tiles: [...s.tiles.slice(0, toIndex), moving, ...s.tiles.slice(toIndex)] } : s,
-    );
-  }
-
-  async function persist(sections: Section[] = layout) {
-    try {
-      onchange(await api.setLayout(board.id, sections.map((s) => ({ id: s.id, tiles: s.tiles.map((x) => x.id) }))));
-    } catch (e) {
-      layout = board.sections;
-      onerror(e);
-    }
-  }
-
-  function dragStart(event: DragEvent, tile: Tile) {
-    if (resizing) {
-      event.preventDefault();
-      return;
-    }
-    dragging = tile.id;
-    dropped = false;
-    event.dataTransfer?.setData('text/plain', String(tile.id));
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-  }
-
-  function dragOverTile(event: DragEvent, section: Section, target: Tile) {
-    if (dragging === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (target.id === dragging) return;
+  // Souris : toute la tuile se déplace. Au doigt, seule la poignée : le reste de la tuile laisse défiler la page.
+  function pressStart(event: PointerEvent, tile: Tile, section: Section) {
+    if (event.button !== 0 || press || preview) return;
+    if (event.pointerType !== 'mouse' && !(event.target as Element).closest('.handle')) return;
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const after = event.clientX > rect.left + rect.width / 2;
-    const index = section.tiles.filter((x) => x.id !== dragging).findIndex((x) => x.id === target.id) + (after ? 1 : 0);
-    const current = position(layout, dragging);
-    if (current?.sectionId === section.id && current.index === index) return;
-    layout = moved(layout, dragging, section.id, index);
+    press = { tile, section: section.id, x: event.clientX, y: event.clientY, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+    window.addEventListener('pointermove', pressMove);
+    window.addEventListener('pointerup', pressEnd);
+    window.addEventListener('pointercancel', pressCancel);
+    window.addEventListener('keydown', pressKey);
   }
 
-  function dragOverSection(event: DragEvent, section: Section) {
-    if (dragging === null) return;
+  function pressMove(event: PointerEvent) {
+    const p = press;
+    if (!p) return;
+    if (!drag) {
+      if (Math.hypot(event.clientX - p.x, event.clientY - p.y) < 6) return;
+      // Les sections gardent leur hauteur pendant le glisser : le contenu ne remonte pas sous le pointeur.
+      frozen = Object.fromEntries(
+        [...document.querySelectorAll<HTMLElement>('[data-section]')].map((el) => [el.dataset.section, el.offsetHeight]),
+      );
+      const section = layout.find((s) => s.id === p.section);
+      const cell = section ? cellOf(section, p.tile) : { x: 0, y: 0 };
+      drag = { id: p.tile.id, section: p.section, x: cell.x, y: cell.y };
+    }
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-section]');
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const w = Math.min(p.tile.width, cols);
+    const colStep = (rect.width + grid.gap) / cols;
+    const x = Math.min(cols - w, Math.max(0, Math.round((event.clientX - p.dx - rect.left) / colStep)));
+    const y = Math.max(0, Math.round((event.clientY - p.dy - rect.top) / (grid.row + grid.gap)));
+    const section = Number(target.dataset.section);
+    if (drag.section !== section || drag.x !== x || drag.y !== y) drag = { id: drag.id, section, x, y };
+  }
+
+  const swallow = (event: Event) => {
+    event.stopPropagation();
     event.preventDefault();
-    if (position(layout, dragging)?.sectionId === section.id) return;
-    layout = moved(layout, dragging, section.id, section.tiles.length);
+  };
+
+  function pressEnd() {
+    const p = press;
+    const d = drag;
+    stopPress();
+    if (!p || !d) return;
+    // Le relâchement ne doit pas ouvrir la fenêtre de la tuile.
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+    const next = settle(view, [...new Set([p.section, d.section])], { [d.section]: d });
+    drag = null;
+    frozen = {};
+    void save(next);
   }
 
-  function drop(event: DragEvent) {
-    if (dragging === null) return;
+  function pressCancel() {
+    stopPress();
+    drag = null;
+    frozen = {};
+  }
+
+  function pressKey(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !drag) return;
     event.preventDefault();
-    dropped = true;
-    void persist();
+    pressCancel();
   }
 
-  function dragEnd() {
-    if (!dropped) layout = board.sections;
-    dragging = null;
+  function stopPress() {
+    press = null;
+    window.removeEventListener('pointermove', pressMove);
+    window.removeEventListener('pointerup', pressEnd);
+    window.removeEventListener('pointercancel', pressCancel);
+    window.removeEventListener('keydown', pressKey);
   }
+
+  $effect(() => stopPress);
 
   async function focusHandle(tileId: number) {
     await tick();
     document.querySelector<HTMLElement>(`[data-handle="${tileId}"]`)?.focus();
   }
 
-  async function keyMove(event: KeyboardEvent, tile: Tile) {
-    const pos = position(layout, tile.id);
-    if (!pos) return;
-    const si = layout.findIndex((s) => s.id === pos.sectionId);
-    const here = layout[si]!;
-    let target: { sectionId: number; index: number } | null = null;
-    if (event.key === 'ArrowLeft' && pos.index > 0) target = { sectionId: here.id, index: pos.index - 1 };
-    else if (event.key === 'ArrowRight' && pos.index < here.tiles.length - 1)
-      target = { sectionId: here.id, index: pos.index + 1 };
-    else if (event.key === 'ArrowUp' && si > 0) {
-      const prev = layout[si - 1]!;
-      target = { sectionId: prev.id, index: Math.min(pos.index, prev.tiles.length) };
-    } else if (event.key === 'ArrowDown' && si < layout.length - 1) {
-      const next = layout[si + 1]!;
-      target = { sectionId: next.id, index: Math.min(pos.index, next.tiles.length) };
-    } else if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  // Flèches : échange avec la tuile collée de ce côté, sinon une case plus loin ; depuis le haut ou le bas de la
+  // section, passage à la section voisine.
+  async function keyMove(event: KeyboardEvent, tile: Tile, section: Section) {
+    const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const step = steps[event.key];
+    if (!step) return;
     event.preventDefault();
-    if (!target) return;
-    layout = moved(layout, tile.id, target.sectionId, target.index);
+    const [dx, dy] = step;
+    const me = cellOf(section, tile);
+    const pos = new Map(section.tiles.map((x) => [x.id, { ...cellOf(section, x) }]));
+    const rows = (c: Cell) => c.y < me.y + me.h && me.y < c.y + c.h;
+    const columns = (c: Cell) => c.x < me.x + me.w && me.x < c.x + c.w;
+    const touching = (c: Cell) =>
+      dx < 0
+        ? c.x + c.w === me.x && rows(c)
+        : dx > 0
+          ? c.x === me.x + me.w && rows(c)
+          : dy < 0
+            ? c.y + c.h === me.y && columns(c)
+            : c.y === me.y + me.h && columns(c);
+    const neighbour = [...pos]
+      .filter(([id, c]) => id !== tile.id && touching(c))
+      .sort(([, a], [, b]) => a.y - b.y || a.x - b.x)[0]?.[1];
+    const mine = pos.get(tile.id)!;
+    let next: Section[] | null = null;
+    if (neighbour) {
+      if (dx < 0) [mine.x, neighbour.x] = [neighbour.x, neighbour.x + me.w];
+      else if (dx > 0) [neighbour.x, mine.x] = [me.x, me.x + neighbour.w];
+      else if (dy < 0) [mine.y, neighbour.y] = [neighbour.y, neighbour.y + me.h];
+      else [neighbour.y, mine.y] = [me.y, me.y + neighbour.h];
+    } else if (dx !== 0) {
+      mine.x = Math.min(cols - me.w, Math.max(0, me.x + dx));
+      if (mine.x === me.x) return;
+    }
+    if (neighbour || dx !== 0) {
+      const moved = view.map((s) =>
+        s.id === section.id ? { ...s, tiles: s.tiles.map((x) => ({ ...x, x: pos.get(x.id)!.x, y: pos.get(x.id)!.y })) } : s,
+      );
+      next = settle(moved, [section.id]);
+    } else {
+      const si = view.findIndex((s) => s.id === section.id);
+      const target = view[si + dy];
+      if (!target) return;
+      const bottom = Math.max(0, ...[...(arranged.get(target.id)?.cells.values() ?? [])].map((c) => c.y + c.h));
+      const moved = view.map((s) =>
+        s.id === section.id
+          ? { ...s, tiles: s.tiles.filter((x) => x.id !== tile.id) }
+          : s.id === target.id
+            ? { ...s, tiles: [...s.tiles, tile] }
+            : s,
+      );
+      next = settle(moved, [section.id, target.id], { [target.id]: { id: tile.id, x: me.x, y: dy < 0 ? bottom : 0 } });
+    }
+    const saving = save(next);
     await focusHandle(tile.id);
-    await persist();
+    await saving;
     await focusHandle(tile.id);
   }
 
@@ -285,8 +378,7 @@
     const next = [...layout];
     const [section] = next.splice(index, 1);
     next.splice(index + delta, 0, section!);
-    layout = next;
-    await persist(next);
+    await save(next);
   }
 
   async function run(action: () => Promise<DashboardData>) {
@@ -311,7 +403,8 @@
   <p class="hint">{t.dragHint}</p>
 {/if}
 
-{#each layout as section, si (section.id)}
+{#each view as section, si (section.id)}
+  {@const placement = arranged.get(section.id)}
   <section class="section" aria-label={section.name || undefined}>
     {#if editing}
       <div class="section-head">
@@ -371,35 +464,35 @@
           >
         </button>
       </div>
+      {#if placement?.reflowed}
+        <p class="hint">{t.layoutReflowed}</p>
+      {/if}
     {:else if section.name}
       <h2 class="section-title">{section.name}</h2>
     {/if}
 
-    <!-- Glisser-déposer à la souris ; l'équivalent clavier est sur la poignée de chaque tuile. -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <!-- Glisser au pointeur ; l'équivalent clavier est sur la poignée de chaque tuile. -->
     <div
       class="tiles {tileSize}"
+      data-section={section.id}
       bind:clientWidth={gridWidth}
-      style:--tile-min="{grid.min}px"
+      style:--cols={cols}
       style:--row="{grid.row}px"
       style:--gap="{grid.gap}px"
-      ondragover={(e) => dragOverSection(e, section)}
-      ondrop={drop}
+      style:min-height={frozen[section.id] ? `${frozen[section.id]}px` : null}
     >
       {#each section.tiles as tile (tile.id)}
-        {@const sz = size(tile)}
+        {@const c = placement?.cells.get(tile.id) ?? { x: 0, y: 0, w: 1, h: 1 }}
         {#if editing}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="tile editing"
-            class:dragging={dragging === tile.id}
+            class:dragging={drag?.id === tile.id}
             class:resizing={preview?.id === tile.id}
-            style:grid-column="span {sz.width}"
-            style:grid-row="span {sz.height}"
-            draggable={resizing ? 'false' : 'true'}
-            ondragstart={(e) => dragStart(e, tile)}
-            ondragover={(e) => dragOverTile(e, section, tile)}
-            ondragend={dragEnd}
+            style:grid-column="{c.x + 1} / span {c.w}"
+            style:grid-row="{c.y + 1} / span {c.h}"
+            onpointerdown={(e) => pressStart(e, tile, section)}
+            ondragstart={(e) => e.preventDefault()}
           >
             <button class="tile-main" type="button" aria-label={t.editTile(tile.name)} onclick={() => onedittile(tile, section.id)}>
               {@render statusDot(tile)}
@@ -412,7 +505,7 @@
               type="button"
               data-handle={tile.id}
               aria-label={t.moveTile(tile.name)}
-              onkeydown={(e) => keyMove(e, tile)}
+              onkeydown={(e) => keyMove(e, tile, section)}
             >
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
                 ><path
@@ -428,19 +521,19 @@
               type="button"
               aria-label={t.resizeTile(tile.name)}
               title={t.resizeHint}
-              onpointerdown={(e) => resizeStart(e, tile)}
+              onpointerdown={(e) => resizeStart(e, tile, section)}
               onpointermove={resizeMove}
-              onpointerup={() => resizeEnd(tile, true)}
-              onpointercancel={() => resizeEnd(tile, false)}
-              ondblclick={() => saveSize(tile, 1, null)}
-              onkeydown={(e) => resizeKey(e, tile)}
+              onpointerup={() => resizeEnd(tile, section, true)}
+              onpointercancel={() => resizeEnd(tile, section, false)}
+              ondblclick={() => resetSize(tile, section)}
+              onkeydown={(e) => resizeKey(e, tile, section)}
             >
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
                 ><path d="M14 5 5 14M14 10l-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
               >
             </button>
             {#if preview?.id === tile.id}
-              <span class="size-label">{sz.width} × {preview.height ?? t.auto}</span>
+              <span class="size-label">{c.w} × {preview.height ?? t.auto}</span>
             {/if}
           </div>
         {:else if hasControls(tile)}
@@ -448,8 +541,8 @@
           <div
             class="tile with-controls"
             class:fixed={tile.height !== null}
-            style:grid-column="span {sz.width}"
-            style:grid-row="span {sz.height}"
+            style:grid-column="{c.x + 1} / span {c.w}"
+            style:grid-row="{c.y + 1} / span {c.h}"
           >
             {@render statusDot(tile)}
             <div class="body" {@attach tile.height === null && fitRows(tile.id)}>
@@ -480,13 +573,13 @@
             </div>
           </div>
         {:else}
-          {@const tall = sz.height > 1 && !live?.tiles[tile.id]?.widgets?.length}
+          {@const tall = c.h > 1 && !live?.tiles[tile.id]?.widgets?.length}
           <a
             class="tile"
             class:fixed={tile.height !== null}
             class:tall
-            style:grid-column="span {sz.width}"
-            style:grid-row="span {sz.height}"
+            style:grid-column="{c.x + 1} / span {c.w}"
+            style:grid-row="{c.y + 1} / span {c.h}"
             href={tile.url}
             target={tile.new_tab ? '_blank' : undefined}
             rel="noopener noreferrer"
@@ -498,7 +591,14 @@
         {/if}
       {/each}
       {#if editing}
-        <button class="tile add" type="button" onclick={() => onaddtile(section.id)}>
+        {@const slot = firstFree(placement?.cells.values() ?? [], cols, 1, 1)}
+        <button
+          class="tile add"
+          type="button"
+          style:grid-column="{slot.x + 1} / span 1"
+          style:grid-row="{slot.y + 1} / span 1"
+          onclick={() => onaddtile(section.id)}
+        >
           <span class="plus" aria-hidden="true">+</span>
           <span class="name">{t.addTile}</span>
         </button>
@@ -572,9 +672,8 @@
   .tiles {
     display: grid;
     gap: var(--gap);
-    grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr));
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     grid-auto-rows: var(--row);
-    grid-auto-flow: row dense;
     min-height: 20px;
   }
   .tile {
@@ -729,6 +828,7 @@
     padding: 0;
     cursor: grab;
     border-style: dashed;
+    user-select: none;
   }
   .tile.editing.resizing {
     border-style: solid;
@@ -767,7 +867,12 @@
     pointer-events: none;
   }
   .tile.dragging {
-    opacity: 0.45;
+    z-index: 1;
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+    cursor: grabbing;
   }
   .tile-main {
     flex: 1;
@@ -797,6 +902,7 @@
     background: none;
     color: var(--muted);
     cursor: grab;
+    touch-action: none;
   }
   .handle:focus-visible {
     color: var(--accent);

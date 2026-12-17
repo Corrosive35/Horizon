@@ -59,9 +59,12 @@ const fr = {
   confirmDeleteSection: (name: string, count: number) =>
     `Supprimer la section « ${name} »${count ? ` et ses ${count} tuile${count > 1 ? 's' : ''}` : ''} ?`,
   editTile: (name: string) => `Modifier ${name}`,
-  moveTile: (name: string) => `Déplacer ${name} : flèches gauche et droite, haut et bas pour changer de section`,
+  moveTile: (name: string) =>
+    `Déplacer ${name} : flèches pour changer de case, ou de section depuis le haut ou le bas de la section`,
   dragHint:
-    'Glissez les tuiles pour les réorganiser et tirez leur coin pour les agrandir. Double-cliquez sur le coin pour revenir à la taille automatique.',
+    'Glissez une tuile où vous voulez, les autres se décalent pour lui faire de la place ; sur écran tactile, glissez sa poignée. Tirez son coin pour l’agrandir, double-cliquez dessus pour revenir à la taille automatique.',
+  layoutReflowed:
+    'Cette section a été disposée sur un écran plus large : ici, ses tuiles se suivent dans l’ordre de lecture. Déplacer une tuile adapte la disposition à cet écran.',
   resizeTile: (name: string) =>
     `Redimensionner ${name} : flèches pour la largeur et la hauteur, touche Début pour la taille automatique`,
   resizeHint: 'Faites glisser pour redimensionner, double-cliquez pour la taille automatique',
@@ -294,7 +297,7 @@ const fr = {
     image_required: 'Le fichier doit être une image.',
     last_board: 'Impossible de supprimer le dernier tableau.',
     layout_outdated: 'Le tableau a changé entre-temps : il a été rechargé.',
-    tile_size_invalid: 'Taille de tuile invalide.',
+    layout_invalid: 'Disposition invalide.',
     too_many_attempts: 'Trop d’essais : patientez quelques minutes avant de réessayer.',
     account_disabled: 'Ce compte est désactivé.',
     link_invalid: 'Ce lien n’est plus valable : demandez-en un nouveau à l’administrateur.',
@@ -387,8 +390,11 @@ const en: Messages = {
   confirmDeleteSection: (name: string, count: number) =>
     `Delete the section "${name}"${count ? ` and its ${count} tile${count > 1 ? 's' : ''}` : ''}?`,
   editTile: (name: string) => `Edit ${name}`,
-  moveTile: (name: string) => `Move ${name}: left and right arrows, up and down to change section`,
-  dragHint: 'Drag tiles to rearrange them and pull their corner to enlarge them. Double-click the corner to return to automatic size.',
+  moveTile: (name: string) => `Move ${name}: arrow keys change its cell, or its section from the top or bottom of the section`,
+  dragHint:
+    'Drag a tile wherever you want, the others shift to make room; on a touch screen, drag its handle. Pull its corner to enlarge it, double-click the corner to return to automatic size.',
+  layoutReflowed:
+    'This section was arranged on a wider screen: here its tiles follow reading order. Moving a tile adapts the layout to this screen.',
   resizeTile: (name: string) => `Resize ${name}: arrow keys for width and height, Home for automatic size`,
   resizeHint: 'Drag to resize, double-click for automatic size',
   auto: 'auto',
@@ -619,7 +625,7 @@ const en: Messages = {
     image_required: 'The file must be an image.',
     last_board: 'The last board cannot be deleted.',
     layout_outdated: 'The board changed in the meantime: it has been reloaded.',
-    tile_size_invalid: 'Invalid tile size.',
+    layout_invalid: 'Invalid layout.',
     too_many_attempts: 'Too many attempts: wait a few minutes before trying again.',
     account_disabled: 'This account is disabled.',
     link_invalid: 'This link is no longer valid: ask the administrator for a new one.',

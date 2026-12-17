@@ -49,11 +49,12 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   (Jellyfin, Unraid, mailcow…) ou un site connu (YouTube, Gmail, Netflix, impots.gouv.fr… une cinquantaine) : nom,
   icône et adresse sont déjà remplis. Pour n'importe quel autre site, collez son adresse : Horizon récupère son nom
   et son icône.
-- **Organiser** : sections et tableaux (onglets) ; glissez les tuiles, ou utilisez les flèches du clavier sur leur
-  poignée.
-- **Taille des tuiles** : en mode « Modifier », tirez le coin d'une tuile pour l'élargir ou l'allonger (jusqu'à 6
-  colonnes et 6 rangées). Les autres tuiles gardent leur taille et viennent se ranger à côté. Par défaut, la hauteur
-  suit le contenu ; un double-clic sur le coin y revient.
+- **Organiser** : sections et tableaux (onglets). En mode « Modifier », glissez une tuile sur la case de votre choix,
+  à côté ou en dessous d'une autre : celles qu'elle rencontre se décalent pour lui laisser la place. Sur écran
+  tactile, glissez sa poignée ; au clavier, utilisez les flèches sur la poignée.
+- **Taille des tuiles** : tirez le coin d'une tuile pour l'élargir ou l'allonger (jusqu'à 6 colonnes et 6 rangées) ;
+  ses voisines se décalent sans changer de taille. Par défaut, la hauteur suit le contenu ; un double-clic sur le coin
+  y revient. Sur un écran plus étroit que la disposition, les tuiles se suivent dans l'ordre de lecture.
 - **Statut** : une pastille verte, rouge ou orange indique si l'application répond (activée d'office pour les
   applications du catalogue et les adresses du réseau local).
 - **Données des applications** : pour une application du catalogue, cochez « Afficher des informations sur la

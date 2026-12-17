@@ -22,6 +22,8 @@ const DESCRIPTION_MAX: usize = 200;
 const URL_MAX: usize = 2048;
 const FIELD_MAX: usize = 2000;
 const TILE_SPAN_MAX: u8 = 6;
+const GRID_X_MAX: u16 = 99;
+const GRID_Y_MAX: u16 = 9999;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -34,7 +36,6 @@ pub fn router() -> Router<AppState> {
         .route("/sections/{id}", patch(rename_section).delete(delete_section))
         .route("/tiles", post(create_tile))
         .route("/tiles/{id}", patch(update_tile).delete(delete_tile))
-        .route("/tiles/{id}/size", put(set_tile_size))
         .route("/appearance", put(set_appearance))
         .route("/visibility/{kind}/{id}", put(set_visibility))
 }
@@ -97,6 +98,8 @@ pub struct Tile {
     pub status: bool,
     pub width: u8,
     pub height: Option<u8>,
+    pub x: Option<u16>,
+    pub y: Option<u16>,
     /// Administrateurs seulement, comme `access` et `integration`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub probe_url: Option<String>,
@@ -628,7 +631,7 @@ async fn update_tile(
         }
         if current_section != t.section_id {
             tx.execute(
-                "UPDATE tiles SET section_id = ?1,
+                "UPDATE tiles SET section_id = ?1, x = NULL, y = NULL,
                  position = (SELECT COALESCE(MAX(position), -1) + 1 FROM tiles WHERE section_id = ?1) WHERE id = ?2",
                 params![t.section_id, id],
             )?;
@@ -654,32 +657,6 @@ async fn delete_tile(
 }
 
 #[derive(Debug, Deserialize)]
-struct SizeRequest {
-    width: u8,
-    height: Option<u8>,
-}
-
-async fn set_tile_size(
-    _: AdminUser,
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-    JsonBody(req): JsonBody<SizeRequest>,
-) -> Result<Json<Dashboard>, ApiError> {
-    let span = 1..=TILE_SPAN_MAX;
-    if !span.contains(&req.width) || !req.height.is_none_or(|h| span.contains(&h)) {
-        return Err(ApiError::invalid("tile_size_invalid", "Taille de tuile invalide."));
-    }
-    mutate(&state, move |tx| {
-        let changed = tx.execute(
-            "UPDATE tiles SET width = ?1, height = ?2 WHERE id = ?3",
-            params![req.width, req.height, id],
-        )?;
-        Ok(found(changed, "tile"))
-    })
-    .await
-}
-
-#[derive(Debug, Deserialize)]
 struct LayoutRequest {
     sections: Vec<LayoutSection>,
 }
@@ -687,17 +664,41 @@ struct LayoutRequest {
 #[derive(Debug, Deserialize)]
 struct LayoutSection {
     id: i64,
-    tiles: Vec<i64>,
+    tiles: Vec<LayoutTile>,
 }
 
-/// Ordre complet des sections et des tuiles d'un tableau. Le client envoie tout ce qu'il affiche : si cela ne
-/// correspond plus à la base (autre onglet, autre administrateur), rien n'est appliqué.
+#[derive(Debug, Deserialize)]
+struct LayoutTile {
+    id: i64,
+    x: Option<u16>,
+    y: Option<u16>,
+    width: u8,
+    height: Option<u8>,
+}
+
+impl LayoutTile {
+    fn is_valid(&self) -> bool {
+        let span = 1..=TILE_SPAN_MAX;
+        let placed = match (self.x, self.y) {
+            (Some(x), Some(y)) => x <= GRID_X_MAX && y <= GRID_Y_MAX,
+            (None, None) => true,
+            _ => false,
+        };
+        placed && span.contains(&self.width) && self.height.is_none_or(|h| span.contains(&h))
+    }
+}
+
+/// Disposition complète d'un tableau : ordre des sections, case et taille des tuiles. Le client envoie tout ce qu'il
+/// affiche : si cela ne correspond plus à la base (autre onglet, autre administrateur), rien n'est appliqué.
 async fn set_layout(
     _: AdminUser,
     State(state): State<AppState>,
     Path(board_id): Path<i64>,
     JsonBody(req): JsonBody<LayoutRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
+    if !req.sections.iter().flat_map(|s| &s.tiles).all(LayoutTile::is_valid) {
+        return Err(ApiError::invalid("layout_invalid", "Disposition invalide."));
+    }
     mutate(&state, move |tx| {
         if !exists(tx, "SELECT 1 FROM boards WHERE id = ?1", board_id)? {
             return Ok(Err(not_found("board")));
@@ -709,7 +710,7 @@ async fn set_layout(
             board_id,
         )?;
         let wanted_sections: Vec<i64> = req.sections.iter().map(|s| s.id).collect();
-        let wanted_tiles: Vec<i64> = req.sections.iter().flat_map(|s| s.tiles.iter().copied()).collect();
+        let wanted_tiles: Vec<i64> = req.sections.iter().flat_map(|s| s.tiles.iter().map(|t| t.id)).collect();
         let same = |current: &HashSet<i64>, wanted: &[i64]| {
             wanted.len() == current.len() && wanted.iter().copied().collect::<HashSet<_>>() == *current
         };
@@ -727,8 +728,8 @@ async fn set_layout(
             )?;
             for (tile_pos, tile) in (0i64..).zip(&section.tiles) {
                 tx.execute(
-                    "UPDATE tiles SET section_id = ?1, position = ?2 WHERE id = ?3",
-                    params![section.id, tile_pos, tile],
+                    "UPDATE tiles SET section_id = ?1, position = ?2, x = ?3, y = ?4, width = ?5, height = ?6 WHERE id = ?7",
+                    params![section.id, tile_pos, tile.x, tile.y, tile.width, tile.height, tile.id],
                 )?;
             }
         }
@@ -918,7 +919,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
     let mut tiles: Vec<(i64, Tile)> = conn
         .prepare(
             "SELECT section_id, id, name, url, description, app_id, icon, new_tab, visibility, status_check, probe_url,
-                    width, height
+                    width, height, x, y
              FROM tiles ORDER BY position, id",
         )?
         .query_map([], |r| {
@@ -937,6 +938,8 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
                     probe_url: r.get(10)?,
                     width: r.get(11)?,
                     height: r.get(12)?,
+                    x: r.get(13)?,
+                    y: r.get(14)?,
                     access: access(r.get(8)?, &tile_groups, id),
                     integration: None,
                 },

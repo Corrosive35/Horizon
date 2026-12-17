@@ -331,40 +331,7 @@ async fn boards_sections_and_tiles() {
     let (t1, t2) = (tiles[0]["id"].as_i64().unwrap(), tiles[1]["id"].as_i64().unwrap());
     assert_eq!(tiles[0]["width"], 1);
     assert_eq!(tiles[0]["height"], Value::Null);
-
-    let d = json_body(
-        app.json(
-            "PUT",
-            &format!("/api/tiles/{t1}/size"),
-            json!({ "width": 2, "height": 3 }),
-            Some(&c),
-        )
-        .await,
-    )
-    .await;
-    assert_eq!(d["boards"][0]["sections"][0]["tiles"][0]["width"], 2);
-    assert_eq!(d["boards"][0]["sections"][0]["tiles"][0]["height"], 3);
-    for bad in [
-        json!({ "width": 0, "height": null }),
-        json!({ "width": 7, "height": null }),
-        json!({ "width": 1, "height": 0 }),
-        json!({ "width": 1, "height": 7 }),
-    ] {
-        let status = app
-            .json("PUT", &format!("/api/tiles/{t1}/size"), bad, Some(&c))
-            .await
-            .status();
-        assert!(status.is_client_error(), "{status}");
-    }
-    let missing = app
-        .json(
-            "PUT",
-            "/api/tiles/999/size",
-            json!({ "width": 1, "height": null }),
-            Some(&c),
-        )
-        .await;
-    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(tiles[0]["x"], Value::Null);
 
     for bad in [
         json!({ "section_id": s1, "name": "X", "url": "javascript:alert(1)" }),
@@ -379,7 +346,11 @@ async fn boards_sections_and_tiles() {
         );
     }
 
-    let layout = json!({ "sections": [{ "id": s2, "tiles": [t2] }, { "id": s1, "tiles": [t1] }] });
+    let placed = |id: i64, x: Value, y: Value, width: Value, height: Value| json!({ "id": id, "x": x, "y": y, "width": width, "height": height });
+    let layout = json!({ "sections": [
+        { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
+        { "id": s1, "tiles": [placed(t1, json!(3), json!(1), json!(2), json!(3))] },
+    ] });
     let d = json_body(
         app.json("PUT", &format!("/api/boards/{board}/layout"), layout, Some(&c))
             .await,
@@ -387,8 +358,32 @@ async fn boards_sections_and_tiles() {
     .await;
     assert_eq!(d["boards"][0]["sections"][0]["name"], "Médias");
     assert_eq!(d["boards"][0]["sections"][0]["tiles"][0]["name"], "Wiki");
+    let jelly = &d["boards"][0]["sections"][1]["tiles"][0];
+    assert_eq!((&jelly["x"], &jelly["y"]), (&json!(3), &json!(1)));
+    assert_eq!((&jelly["width"], &jelly["height"]), (&json!(2), &json!(3)));
 
-    let stale = json!({ "sections": [{ "id": s1, "tiles": [t1] }] });
+    for (x, y, width, height) in [
+        (json!(0), Value::Null, json!(1), Value::Null),
+        (json!(100), json!(0), json!(1), Value::Null),
+        (json!(-1), json!(0), json!(1), Value::Null),
+        (json!(0), json!(0), json!(0), Value::Null),
+        (json!(0), json!(0), json!(7), Value::Null),
+        (json!(0), json!(0), json!(1), json!(0)),
+        (json!(0), json!(0), json!(1), json!(7)),
+    ] {
+        let bad = json!({ "sections": [
+            { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
+            { "id": s1, "tiles": [placed(t1, x, y, width, height)] },
+        ] });
+        let status = app
+            .json("PUT", &format!("/api/boards/{board}/layout"), bad, Some(&c))
+            .await
+            .status();
+        assert!(status.is_client_error(), "{status}");
+    }
+
+    let stale =
+        json!({ "sections": [{ "id": s1, "tiles": [placed(t1, Value::Null, Value::Null, json!(1), Value::Null)] }] });
     let response = app
         .json("PUT", &format!("/api/boards/{board}/layout"), stale, Some(&c))
         .await;
@@ -402,6 +397,11 @@ async fn boards_sections_and_tiles() {
     assert_eq!(
         (medias[1]["width"].clone(), medias[1]["height"].clone()),
         (json!(2), json!(3))
+    );
+    assert_eq!(
+        medias[1]["x"],
+        Value::Null,
+        "une tuile changée de section se place à la suite"
     );
 
     let last = app.delete(&format!("/api/boards/{board}"), &c).await;

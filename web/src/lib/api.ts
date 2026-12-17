@@ -43,9 +43,17 @@ export interface Tile {
   /** Colonnes occupées ; hauteur en rangées, `null` : ajustée au contenu. */
   width: number;
   height: number | null;
+  /** Case dans la grille de la section, `null` : placée à la suite. */
+  x: number | null;
+  y: number | null;
   probe_url?: string | null;
   access?: Access;
   integration?: IntegrationView;
+}
+
+export interface LayoutSection {
+  id: number;
+  tiles: Pick<Tile, 'id' | 'x' | 'y' | 'width' | 'height'>[];
 }
 
 export interface IntegrationView {
@@ -329,7 +337,7 @@ export const api = {
   createBoard: (name: string) => request<DashboardData>('POST', 'api/boards', { name }),
   renameBoard: (id: number, name: string) => request<DashboardData>('PATCH', `api/boards/${id}`, { name }),
   deleteBoard: (id: number) => request<DashboardData>('DELETE', `api/boards/${id}`),
-  setLayout: (boardId: number, sections: { id: number; tiles: number[] }[]) =>
+  setLayout: (boardId: number, sections: LayoutSection[]) =>
     request<DashboardData>('PUT', `api/boards/${boardId}/layout`, { sections }),
   createSection: (boardId: number, name: string) =>
     request<DashboardData>('POST', 'api/sections', { board_id: boardId, name }),
@@ -338,8 +346,6 @@ export const api = {
   createTile: (input: TileInput) => request<DashboardData>('POST', 'api/tiles', input),
   updateTile: (id: number, input: TileInput) => request<DashboardData>('PATCH', `api/tiles/${id}`, input),
   deleteTile: (id: number) => request<DashboardData>('DELETE', `api/tiles/${id}`),
-  setTileSize: (id: number, width: number, height: number | null) =>
-    request<DashboardData>('PUT', `api/tiles/${id}/size`, { width, height }),
   setAppearance: (appearance: Appearance) => request<DashboardData>('PUT', 'api/appearance', appearance),
   uploadIcon: (file: File) => request<{ icon: string }>('POST', 'api/icons', undefined, file),
   favicon: (url: string) => request<{ name: string | null; icon: string | null }>('POST', 'api/favicon', { url }),

@@ -48,10 +48,12 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 - **Add an app**: "Edit" button, then "+". Pick the app from the catalog (Jellyfin, Unraid, mailcow…) or a
   well-known website (YouTube, Gmail, Netflix… about fifty): name, icon and address are already filled in. For any
   other site, paste its address: Horizon fetches its name and icon.
-- **Organise**: sections and boards (tabs); drag tiles, or use the arrow keys on their handle.
-- **Tile size**: in "Edit" mode, pull a tile's corner to make it wider or taller (up to 6 columns and 6 rows). The
-  other tiles keep their size and fit in next to it. By default, the height follows the content; double-clicking
-  the corner returns to it.
+- **Organise**: sections and boards (tabs). In "Edit" mode, drag a tile onto the cell of your choice, next to or
+  below another one: the tiles in its way shift to make room. On a touch screen, drag its handle; with the keyboard,
+  use the arrow keys on the handle.
+- **Tile size**: pull a tile's corner to make it wider or taller (up to 6 columns and 6 rows); its neighbours shift
+  without changing size. By default, the height follows the content; double-clicking the corner returns to it. On a
+  screen narrower than the layout, tiles follow reading order.
 - **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
   network addresses).
 - **App data**: for a catalog app, tick "Show information on the tile" and paste its API key; the tile then shows

@@ -5,8 +5,8 @@
 A self-hosted dashboard to organise your apps and shortcuts and share them with other users. Powerful, yet simple:
 one image, one volume, one port, and everything is configured from the interface.
 
-> Horizon is at a very early stage (version 0.1). Passkey sign-in, configuration export and Docker container
-> discovery are coming in the next releases.
+> Horizon is at a very early stage (version 0.1). Configuration export and Docker container discovery are coming
+> in the next releases.
 
 ## Installation
 
@@ -73,6 +73,15 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   a board, a section or a tile to some people. Access without an account (off by default) only shows what you mark
   "Public".
 - **My account**: display name, password, light or dark theme, language, board shown at start.
+- **Secure sign-in**: account menu › My account › Sign-in security.
+  - Two-factor authentication: after the password, Horizon asks for the 6-digit code of an app (Aegis, 2FAS,
+    Google Authenticator, Bitwarden…). Keep the recovery codes somewhere safe: each one replaces the code once if
+    you no longer have your phone.
+  - Passkeys: sign in without a password, using the device's fingerprint, face or PIN, or a security key. They
+    need Horizon to be opened over HTTPS through a domain name (see below); through an IP address, the option is
+    hidden and the password remains available.
+  - An administrator can remove two-factor authentication and passkeys from an account in Users, for example after
+    a lost phone. The password does not change.
 
 Catalog icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0). Logos remain
 trademarks of their owners and are only used to identify the apps.
@@ -83,6 +92,8 @@ Horizon works on a subdomain (`horizon.example.com`) with no configuration. For 
 set `HORIZON_BASE_PATH=/horizon` and forward the full path to the container.
 
 Horizon reads `X-Forwarded-Proto` to detect HTTPS and then secures its session cookie.
+Passkeys are bound to the domain name you open Horizon with: a passkey created on `horizon.example.com` only works
+there.
 
 If an app is protected by an authentication proxy (Authelia, authentik…), set an internal address in the tile,
 under "Advanced options", through which the Horizon server reaches it directly (for example

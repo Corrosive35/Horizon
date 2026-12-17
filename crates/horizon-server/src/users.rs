@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,7 @@ use crate::api::{self, AdminUser, ApiError, CurrentUser, JsonBody, Prefs, Sessio
 use crate::app::AppState;
 use crate::auth::{self, SessionToken};
 use crate::db::{DbError, now_ms};
+use crate::security;
 
 const LINK_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const GROUP_NAME_MAX: usize = 40;
@@ -21,6 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", patch(update_user).delete(delete_user))
         .route("/users/{id}/link", post(new_link))
+        .route("/users/{id}/security", delete(reset_security))
         .route("/groups", post(create_group))
         .route("/groups/{id}", patch(rename_group).delete(delete_group))
         .route("/guest-access", put(set_guest_access))
@@ -62,6 +64,8 @@ struct UserRow {
     is_admin: bool,
     disabled: bool,
     has_password: bool,
+    two_factor: bool,
+    passkeys: i64,
     last_login_ms: Option<i64>,
     link_expires_ms: Option<i64>,
     groups: Vec<i64>,
@@ -87,7 +91,9 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
         .prepare(
             "SELECT u.id, u.username, u.display_name, u.is_admin, u.disabled, u.password_hash IS NOT NULL,
                     u.last_login_ms,
-                    (SELECT MAX(expires_ms) FROM password_links l WHERE l.user_id = u.id AND l.expires_ms > ?1)
+                    (SELECT MAX(expires_ms) FROM password_links l WHERE l.user_id = u.id AND l.expires_ms > ?1),
+                    u.totp_secret IS NOT NULL,
+                    (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id)
              FROM users u ORDER BY u.username COLLATE NOCASE",
         )?
         .query_map([now_ms()], |r| {
@@ -98,6 +104,8 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
                 is_admin: r.get(3)?,
                 disabled: r.get(4)?,
                 has_password: r.get(5)?,
+                two_factor: r.get(8)?,
+                passkeys: r.get(9)?,
                 last_login_ms: r.get(6)?,
                 link_expires_ms: r.get(7)?,
                 groups: Vec::new(),
@@ -272,6 +280,26 @@ async fn delete_user(
     .await
 }
 
+/// Compte dont le téléphone ou la clé de sécurité est perdu : retire double authentification, codes de secours et
+/// passkeys. Le mot de passe reste le même.
+async fn reset_security(
+    AdminUser(admin): AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<UsersView>, ApiError> {
+    let view = admin_change(&state, move |tx| {
+        if target(tx, id)?.is_none() {
+            return Ok(Err(user_not_found()));
+        }
+        security::clear_second_factor(tx, id)?;
+        tx.execute("DELETE FROM passkeys WHERE user_id = ?1", [id])?;
+        Ok(Ok(None))
+    })
+    .await?;
+    tracing::info!("Sécurité du compte {id} réinitialisée par « {} ».", admin.username);
+    Ok(view)
+}
+
 async fn new_link(
     _: AdminUser,
     State(state): State<AppState>,
@@ -421,7 +449,7 @@ async fn accept_invite(
     let session = auth::new_session_token().map_err(ApiError::internal)?;
     let session_hash = session.hash;
 
-    let (user, guest) = state
+    let (user, guest, two_factor) = state
         .db
         .call(move |conn| {
             let tx = conn.transaction()?;
@@ -445,20 +473,31 @@ async fn accept_invite(
             let Some(user) = user else { return Ok(None) };
             let now = now_ms();
             tx.execute(
-                "UPDATE users SET password_hash = ?1, last_login_ms = ?2 WHERE id = ?3",
-                params![password_hash, now, user.id],
+                "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+                params![password_hash, user.id],
             )?;
             tx.execute("DELETE FROM password_links WHERE user_id = ?1", [user.id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?1", [user.id])?;
-            api::insert_session(&tx, &session_hash, user.id, now)?;
+            let two_factor = security::has_second_factor(&tx, user.id)?;
+            if !two_factor {
+                tx.execute(
+                    "UPDATE users SET last_login_ms = ?1 WHERE id = ?2",
+                    params![now, user.id],
+                )?;
+                api::insert_session(&tx, &session_hash, user.id, now)?;
+            }
             let guest = guest_access(&tx)?;
             tx.commit()?;
-            Ok(Some((user, guest)))
+            Ok(Some((user, guest, two_factor)))
         })
         .await?
         .ok_or_else(invalid_link)?;
-    state.limiter.succeeded(&user.username);
     tracing::info!("Mot de passe défini pour « {} ».", user.username);
+    // Un lien de réinitialisation intercepté ne doit pas contourner la double authentification.
+    if two_factor {
+        return security::second_factor(&state, user.id, &user.username);
+    }
+    state.limiter.succeeded(&user.username);
     Ok(api::signed_in(&state, &headers, &session.cookie_value, user, guest))
 }
 

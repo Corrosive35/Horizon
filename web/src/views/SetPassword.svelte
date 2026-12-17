@@ -3,6 +3,7 @@
   import { api, type InviteInfo, type Session } from '../lib/api';
   import AuthCard from '../lib/AuthCard.svelte';
   import PasswordInput from '../lib/PasswordInput.svelte';
+  import SecondFactor from '../lib/SecondFactor.svelte';
   import { errorText, t } from '../lib/i18n';
 
   let {
@@ -17,6 +18,7 @@
   let confirmPassword = $state('');
   let error = $state('');
   let busy = $state(false);
+  let secondFactor = $state<string | null>(null);
 
   onMount(async () => {
     try {
@@ -35,7 +37,9 @@
     }
     busy = true;
     try {
-      onDone(await api.acceptInvite(token, password));
+      const result = await api.acceptInvite(token, password);
+      if ('second_factor' in result) secondFactor = result.second_factor.token;
+      else onDone(result);
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -44,7 +48,9 @@
   }
 </script>
 
-{#if invalid}
+{#if secondFactor}
+  <SecondFactor token={secondFactor} {onDone} {onCancel} />
+{:else if invalid}
   <AuthCard title="Horizon" lead={invalid}>
     <button class="btn btn-primary" type="button" onclick={onCancel}>{t.goHome}</button>
   </AuthCard>

@@ -14,6 +14,7 @@ use crate::config::Config;
 use crate::db::Db;
 use crate::live::Live;
 use crate::secrets::Secrets;
+use crate::security::Ceremonies;
 use crate::{api, icons, web};
 
 #[derive(Clone)]
@@ -26,6 +27,7 @@ pub struct AppState {
     pub limiter: Arc<LoginLimiter>,
     pub secrets: Arc<Secrets>,
     pub live: Arc<Live>,
+    pub ceremonies: Arc<Ceremonies>,
 }
 
 impl AppState {
@@ -45,6 +47,7 @@ impl AppState {
             limiter: Arc::default(),
             secrets: Arc::new(secrets),
             live: Arc::default(),
+            ceremonies: Arc::default(),
         }
     }
 }

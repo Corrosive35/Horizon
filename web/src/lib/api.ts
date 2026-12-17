@@ -111,6 +111,8 @@ export interface UserRow {
   is_admin: boolean;
   disabled: boolean;
   has_password: boolean;
+  two_factor: boolean;
+  passkeys: number;
   last_login_ms: number | null;
   link_expires_ms: number | null;
   groups: number[];
@@ -121,6 +123,55 @@ export interface UsersData {
   groups: (GroupRef & { members: number })[];
   guest_access: boolean;
   link?: { user_id: number; kind: 'invite' | 'reset'; token: string; expires_ms: number };
+}
+
+/** Mot de passe correct, double authentification active : le code se demande avec ce jeton. */
+export interface SecondFactor {
+  second_factor: { token: string };
+}
+
+export type LoginResult = Session | SecondFactor;
+
+export interface SecurityData {
+  totp: boolean;
+  recovery_codes: number;
+  passkeys: { id: number; name: string; created_ms: number; last_used_ms: number | null }[];
+}
+
+export interface TotpSetup {
+  secret: string;
+  uri: string;
+  qr_svg: string;
+}
+
+export interface RecoveryCodes {
+  recovery_codes: string[];
+  security: SecurityData;
+}
+
+/** Options WebAuthn du serveur ; les valeurs binaires sont en base64url. */
+export interface PasskeyCreation extends Omit<PublicKeyCredentialCreationOptions, 'challenge' | 'user' | 'excludeCredentials'> {
+  challenge: string;
+  user: { id: string; name: string; displayName: string };
+  excludeCredentials: { type: 'public-key'; id: string }[];
+}
+
+export interface PasskeyRequest extends Omit<PublicKeyCredentialRequestOptions, 'challenge'> {
+  challenge: string;
+}
+
+export interface PasskeyRegistration {
+  id: string;
+  client_data: string;
+  attestation: string;
+}
+
+export interface PasskeyAssertion {
+  id: string;
+  client_data: string;
+  authenticator_data: string;
+  signature: string;
+  user_handle: string | null;
 }
 
 export interface InviteInfo {
@@ -329,7 +380,19 @@ export const api = {
   session: () => request<Session>('GET', 'api/session'),
   setup: (body: { username: string; display_name?: string; password: string }) =>
     request<Session>('POST', 'api/setup', body),
-  login: (body: { username: string; password: string }) => request<Session>('POST', 'api/login', body),
+  login: (body: { username: string; password: string }) => request<LoginResult>('POST', 'api/login', body),
+  loginCode: (token: string, code: string) => request<Session>('POST', 'api/login/code', { token, code }),
+  passkeyLoginOptions: () => request<PasskeyRequest>('POST', 'api/passkeys/login/options', {}),
+  passkeyLogin: (assertion: PasskeyAssertion) => request<Session>('POST', 'api/passkeys/login', assertion),
+  security: () => request<SecurityData>('GET', 'api/me/security'),
+  passkeyOptions: (password: string) => request<PasskeyCreation>('POST', 'api/me/passkeys/options', { password }),
+  addPasskey: (body: PasskeyRegistration & { name: string }) => request<SecurityData>('POST', 'api/me/passkeys', body),
+  removePasskey: (id: number, password: string) =>
+    request<SecurityData>('DELETE', `api/me/passkeys/${id}`, { password }),
+  totpSetup: (password: string) => request<TotpSetup>('POST', 'api/me/totp/setup', { password }),
+  totpEnable: (code: string) => request<RecoveryCodes>('POST', 'api/me/totp', { code }),
+  totpDisable: (password: string) => request<SecurityData>('DELETE', 'api/me/totp', { password }),
+  renewRecoveryCodes: (password: string) => request<RecoveryCodes>('POST', 'api/me/recovery-codes', { password }),
   logout: () => request<void>('POST', 'api/logout', {}),
 
   dashboard: () => request<DashboardData>('GET', 'api/dashboard'),
@@ -371,13 +434,15 @@ export const api = {
     request<UsersData>('PATCH', `api/users/${id}`, body),
   deleteUser: (id: number) => request<UsersData>('DELETE', `api/users/${id}`),
   userLink: (id: number) => request<UsersData>('POST', `api/users/${id}/link`, {}),
+  resetSecurity: (id: number) => request<UsersData>('DELETE', `api/users/${id}/security`),
   createGroup: (name: string) => request<UsersData>('POST', 'api/groups', { name }),
   renameGroup: (id: number, name: string) => request<UsersData>('PATCH', `api/groups/${id}`, { name }),
   deleteGroup: (id: number) => request<UsersData>('DELETE', `api/groups/${id}`),
   setGuestAccess: (enabled: boolean) => request<UsersData>('PUT', 'api/guest-access', { enabled }),
 
   invite: (token: string) => request<InviteInfo>('GET', `api/invites/${token}`),
-  acceptInvite: (token: string, password: string) => request<Session>('POST', `api/invites/${token}`, { password }),
+  acceptInvite: (token: string, password: string) =>
+    request<LoginResult>('POST', `api/invites/${token}`, { password }),
   updateMe: (body: { display_name: string; prefs: Prefs }) => request<Session>('PATCH', 'api/me', body),
   changePassword: (current: string, next: string) =>
     request<void>('POST', 'api/me/password', { current, new: next }),

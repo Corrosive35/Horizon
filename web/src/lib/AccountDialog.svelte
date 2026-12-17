@@ -2,6 +2,7 @@
   import { api, type Board, type Prefs, type Session, type User } from './api';
   import Dialog from './Dialog.svelte';
   import PasswordInput from './PasswordInput.svelte';
+  import SecuritySection from './SecuritySection.svelte';
   import { errorText, t } from './i18n';
 
   let {
@@ -106,6 +107,8 @@
     {#if passwordMessage}<p class="ok" role="status">{passwordMessage}</p>{/if}
     <button class="btn btn-ghost" type="submit" disabled={!current || !next}>{t.changePassword}</button>
   </form>
+
+  <SecuritySection />
 </Dialog>
 
 <style>

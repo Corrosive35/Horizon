@@ -79,7 +79,7 @@ impl Secrets {
     }
 }
 
-fn random<const N: usize>() -> Result<[u8; N], String> {
+pub(crate) fn random<const N: usize>() -> Result<[u8; N], String> {
     let mut out = [0u8; N];
     getrandom::fill(&mut out).map_err(|e| format!("générateur aléatoire indisponible : {e}"))?;
     Ok(out)

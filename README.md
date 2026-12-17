@@ -5,8 +5,8 @@
 Tableau de bord auto-hébergé pour ranger vos applications et vos raccourcis, et les partager avec d'autres
 utilisateurs. Puissant, mais simple : une image, un volume, un port, et tout se règle depuis l'interface.
 
-> Horizon est en tout début de développement (version 0.1). La connexion par passkey, l'export de la configuration
-> et la découverte des conteneurs Docker arrivent dans les prochaines versions.
+> Horizon est en tout début de développement (version 0.1). L'export de la configuration et la découverte des
+> conteneurs Docker arrivent dans les prochaines versions.
 
 ## Installation
 
@@ -76,6 +76,15 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   groupes (« Famille », « Médias »…) permettent de réserver un tableau, une section ou une tuile à certaines
   personnes. Un accès sans compte (désactivé par défaut) affiche uniquement ce que vous marquez « Public ».
 - **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue, tableau affiché à l'ouverture.
+- **Sécuriser la connexion** : menu du compte › Mon compte › Sécurité de la connexion.
+  - Double authentification : après le mot de passe, Horizon demande le code à 6 chiffres d'une application
+    (Aegis, 2FAS, Google Authenticator, Bitwarden…). Gardez les codes de secours en lieu sûr : chacun remplace
+    le code une fois si vous n'avez plus votre téléphone.
+  - Passkeys : connexion sans mot de passe, par l'empreinte, le visage ou le code de l'appareil, ou par une clé de
+    sécurité. Elles demandent d'ouvrir Horizon en HTTPS par un nom de domaine (voir ci-dessous) ; par une adresse
+    IP, l'option est masquée et le mot de passe reste disponible.
+  - Un administrateur peut retirer la double authentification et les passkeys d'un compte depuis Utilisateurs,
+    par exemple après la perte d'un téléphone. Le mot de passe ne change pas.
 
 Les icônes du catalogue viennent de [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0).
 Les logos restent des marques de leurs propriétaires et servent uniquement à identifier les applications.
@@ -86,6 +95,8 @@ Horizon fonctionne en sous-domaine (`horizon.exemple.fr`) sans aucun réglage. P
 (`exemple.fr/horizon`), indiquez-le avec `HORIZON_BASE_PATH=/horizon` et transmettez le chemin complet au conteneur.
 
 Horizon lit `X-Forwarded-Proto` pour savoir que la connexion est en HTTPS et protège alors son cookie de session.
+Les passkeys sont liées au nom de domaine par lequel vous ouvrez Horizon : une passkey créée sur
+`horizon.exemple.fr` ne fonctionne que là.
 
 Si une application est protégée par un proxy d'authentification (Authelia, authentik…), indiquez dans la tuile,
 sous « Options avancées », une adresse interne par laquelle le serveur Horizon la joint directement (par exemple

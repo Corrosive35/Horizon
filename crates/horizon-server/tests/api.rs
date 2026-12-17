@@ -9,6 +9,9 @@ use horizon_server::db::Db;
 use horizon_server::secrets::Secrets;
 use serde_json::{Value, json};
 
+#[path = "support/softkey.rs"]
+mod softkey;
+
 struct TestApp {
     router: axum::Router,
     base: Arc<str>,
@@ -44,12 +47,27 @@ impl TestApp {
     }
 
     async fn json(&self, method: &str, uri: &str, body: Value, cookie: Option<&str>) -> Response {
+        self.json_from(None, method, uri, body, cookie).await
+    }
+
+    /// Requête envoyée par une page de l'origine donnée, comme le fait le navigateur.
+    async fn json_from(
+        &self,
+        origin: Option<&str>,
+        method: &str,
+        uri: &str,
+        body: Value,
+        cookie: Option<&str>,
+    ) -> Response {
         let mut req = Request::builder()
             .method(method)
             .uri(uri)
             .header(header::CONTENT_TYPE, "application/json");
         if let Some(c) = cookie {
             req = req.header(header::COOKIE, c);
+        }
+        if let Some(o) = origin {
+            req = req.header(header::ORIGIN, o);
         }
         self.send(req.body(Body::from(body.to_string())).unwrap()).await
     }
@@ -1182,4 +1200,371 @@ async fn unraid_containers_use_the_action_key_and_server_side_checks() {
         d["boards"][0]["sections"][0]["tiles"][0]["integration"]["favorites"],
         json!(["containers:plex"])
     );
+}
+
+fn base32_decode(text: &str) -> Vec<u8> {
+    let (mut out, mut buffer, mut bits) = (Vec::new(), 0u32, 0u32);
+    for c in text.bytes() {
+        let value = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'2'..=b'7' => c - b'2' + 26,
+            _ => panic!("base32 : {c}"),
+        };
+        buffer = (buffer << 5) | u32::from(value);
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+        }
+    }
+    out
+}
+
+fn totp_code(secret: &[u8], step_offset: i64) -> String {
+    use horizon_server::totp::{STEP_MS, code_at};
+    let step = horizon_server::db::now_ms() / STEP_MS + step_offset;
+    format!("{:06}", code_at(secret, step))
+}
+
+#[tokio::test]
+async fn totp_is_asked_after_the_password_and_recovery_codes_work_once() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let security = json_body(app.get("/api/me/security", Some(&c)).await).await;
+    assert_eq!(security["totp"], false);
+
+    let wrong = app
+        .post("/api/me/totp/setup", json!({ "password": "pas le bon" }), Some(&c))
+        .await;
+    assert_eq!(wrong.status(), StatusCode::FORBIDDEN);
+    let setup = json_body(
+        app.post("/api/me/totp/setup", json!({ "password": "motdepasse" }), Some(&c))
+            .await,
+    )
+    .await;
+    assert!(
+        setup["uri"]
+            .as_str()
+            .unwrap()
+            .starts_with("otpauth://totp/Horizon:admin?secret=")
+    );
+    assert!(setup["qr_svg"].as_str().unwrap().contains("<svg"));
+    let secret = base32_decode(setup["secret"].as_str().unwrap());
+    let bad = app.post("/api/me/totp", json!({ "code": "000000" }), Some(&c)).await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    let enabled = json_body(
+        app.post("/api/me/totp", json!({ "code": totp_code(&secret, 0) }), Some(&c))
+            .await,
+    )
+    .await;
+    let codes: Vec<String> = serde_json::from_value(enabled["recovery_codes"].clone()).unwrap();
+    assert_eq!(codes.len(), 10);
+    assert_eq!(enabled["security"]["totp"], true);
+    assert_eq!(enabled["security"]["recovery_codes"], 10);
+    let again = app
+        .post("/api/me/totp/setup", json!({ "password": "motdepasse" }), Some(&c))
+        .await;
+    assert_eq!(again.status(), StatusCode::CONFLICT);
+
+    let login = json!({ "username": "admin", "password": "motdepasse" });
+    let step = app.post("/api/login", login.clone(), None).await;
+    assert_eq!(step.status(), StatusCode::OK);
+    assert!(
+        step.headers().get(header::SET_COOKIE).is_none(),
+        "pas de session avant le code"
+    );
+    let token = json_body(step).await["second_factor"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let replay = app
+        .post(
+            "/api/login/code",
+            json!({ "token": token, "code": totp_code(&secret, 0) }),
+            None,
+        )
+        .await;
+    assert_eq!(
+        replay.status(),
+        StatusCode::UNAUTHORIZED,
+        "un code déjà servi est refusé"
+    );
+    let ok = app
+        .post(
+            "/api/login/code",
+            json!({ "token": token, "code": totp_code(&secret, 1) }),
+            None,
+        )
+        .await;
+    assert_eq!(ok.status(), StatusCode::OK);
+    let cookie = session_cookie(&ok);
+    let session = json_body(app.get("/api/session", Some(&cookie)).await).await;
+    assert_eq!(session["user"]["username"], "admin");
+    let used = app
+        .post(
+            "/api/login/code",
+            json!({ "token": token, "code": totp_code(&secret, 1) }),
+            None,
+        )
+        .await;
+    assert_eq!(json_body(used).await["error"], "second_factor_expired");
+
+    let token = json_body(app.post("/api/login", login.clone(), None).await).await["second_factor"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let recovery = codes[0].to_uppercase().replace('-', " ");
+    let ok = app
+        .post("/api/login/code", json!({ "token": token, "code": recovery }), None)
+        .await;
+    assert_eq!(ok.status(), StatusCode::OK);
+    let security = json_body(app.get("/api/me/security", Some(&c)).await).await;
+    assert_eq!(security["recovery_codes"], 9);
+    let token = json_body(app.post("/api/login", login.clone(), None).await).await["second_factor"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let reused = app
+        .post("/api/login/code", json!({ "token": token, "code": codes[0] }), None)
+        .await;
+    assert_eq!(reused.status(), StatusCode::UNAUTHORIZED);
+
+    // Un lien de réinitialisation ne contourne pas le second facteur.
+    let users = json_body(app.post("/api/users/1/link", json!({}), Some(&c)).await).await;
+    let link = users["link"]["token"].as_str().unwrap();
+    let reset = app
+        .post(
+            &format!("/api/invites/{link}"),
+            json!({ "password": "nouveaumotdepasse" }),
+            None,
+        )
+        .await;
+    assert!(reset.headers().get(header::SET_COOKIE).is_none());
+    let token = json_body(reset).await["second_factor"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ok = app
+        .post("/api/login/code", json!({ "token": token, "code": codes[1] }), None)
+        .await;
+    let c = session_cookie(&ok);
+    let login = json!({ "username": "admin", "password": "nouveaumotdepasse" });
+
+    let users = json_body(app.get("/api/users", Some(&c)).await).await;
+    assert_eq!(users["users"][0]["two_factor"], true);
+    let renewed = json_body(
+        app.post(
+            "/api/me/recovery-codes",
+            json!({ "password": "nouveaumotdepasse" }),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(renewed["security"]["recovery_codes"], 10);
+
+    let off = app
+        .json(
+            "DELETE",
+            "/api/me/totp",
+            json!({ "password": "nouveaumotdepasse" }),
+            Some(&c),
+        )
+        .await;
+    assert_eq!(json_body(off).await["totp"], false);
+    let direct = app.post("/api/login", login.clone(), None).await;
+    assert!(direct.headers().get(header::SET_COOKIE).is_some());
+
+    // Réactivée, puis réinitialisée par un administrateur.
+    let setup = json_body(
+        app.post(
+            "/api/me/totp/setup",
+            json!({ "password": "nouveaumotdepasse" }),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    let secret = base32_decode(setup["secret"].as_str().unwrap());
+    app.post("/api/me/totp", json!({ "code": totp_code(&secret, 0) }), Some(&c))
+        .await;
+    let users = json_body(app.delete("/api/users/1/security", &c).await).await;
+    assert_eq!(users["users"][0]["two_factor"], false);
+    let setup = json_body(
+        app.post(
+            "/api/me/totp/setup",
+            json!({ "password": "nouveaumotdepasse" }),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    let secret = base32_decode(setup["secret"].as_str().unwrap());
+    app.post("/api/me/totp", json!({ "code": totp_code(&secret, 0) }), Some(&c))
+        .await;
+
+    // Cinq mauvais codes : il faut retaper le mot de passe, et le compte attend.
+    let token = json_body(app.post("/api/login", login.clone(), None).await).await["second_factor"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for _ in 0..5 {
+        let wrong = app
+            .post("/api/login/code", json!({ "token": token, "code": "123456" }), None)
+            .await;
+        assert_eq!(json_body(wrong).await["error"], "invalid_code");
+    }
+    let gone = app
+        .post(
+            "/api/login/code",
+            json!({ "token": token, "code": totp_code(&secret, 1) }),
+            None,
+        )
+        .await;
+    assert_eq!(json_body(gone).await["error"], "second_factor_expired");
+    let blocked = app.post("/api/login", login, None).await;
+    assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+async fn login_challenge(app: &TestApp, origin: &str) -> String {
+    let options = app
+        .json_from(Some(origin), "POST", "/api/passkeys/login/options", json!({}), None)
+        .await;
+    json_body(options).await["challenge"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn passkeys_register_and_sign_in_on_their_domain_only() {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
+    use softkey::SoftKey;
+
+    const ORIGIN: &str = "https://horizon.example.com";
+    const RP: &str = "horizon.example.com";
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let password = json!({ "password": "motdepasse" });
+
+    for origin in [
+        None,
+        Some("http://192.168.1.10:7480"),
+        Some("http://horizon.example.com"),
+    ] {
+        let refused = app
+            .json_from(origin, "POST", "/api/me/passkeys/options", password.clone(), Some(&c))
+            .await;
+        assert_eq!(json_body(refused).await["error"], "passkey_unavailable");
+    }
+    let options = json_body(
+        app.json_from(
+            Some(ORIGIN),
+            "POST",
+            "/api/me/passkeys/options",
+            password.clone(),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(options["rp"]["id"], RP);
+    assert_eq!(options["authenticatorSelection"]["userVerification"], "required");
+    assert_eq!(options["excludeCredentials"], json!([]));
+    let handle = options["user"]["id"].as_str().unwrap().to_owned();
+
+    let mut key = SoftKey::new(b"cle-yubikey");
+    let (client, attestation) = key.register(options["challenge"].as_str().unwrap(), ORIGIN, RP);
+    let registration = json!({
+        "name": "YubiKey",
+        "id": B64.encode(&key.id),
+        "client_data": B64.encode(&client),
+        "attestation": B64.encode(&attestation),
+    });
+    let added = json_body(
+        app.json_from(Some(ORIGIN), "POST", "/api/me/passkeys", registration.clone(), Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(added["passkeys"][0]["name"], "YubiKey");
+    let passkey_id = added["passkeys"][0]["id"].as_i64().unwrap();
+    let replay = app
+        .json_from(Some(ORIGIN), "POST", "/api/me/passkeys", registration, Some(&c))
+        .await;
+    assert_eq!(json_body(replay).await["error"], "passkey_invalid");
+    let options = json_body(
+        app.json_from(
+            Some(ORIGIN),
+            "POST",
+            "/api/me/passkeys/options",
+            password.clone(),
+            Some(&c),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(options["excludeCredentials"][0]["id"], B64.encode(&key.id));
+    assert_eq!(options["user"]["id"], handle, "même identifiant opaque à chaque fois");
+
+    let sign_in = |key: &mut SoftKey, challenge: &str, flags: u8| {
+        let (client, auth, sig) = key.sign(challenge, ORIGIN, RP, flags);
+        json!({
+            "id": B64.encode(&key.id),
+            "client_data": B64.encode(&client),
+            "authenticator_data": B64.encode(&auth),
+            "signature": B64.encode(&sig),
+            "user_handle": handle,
+        })
+    };
+
+    let assertion = sign_in(&mut key, &login_challenge(&app, ORIGIN).await, 0x05);
+    let ok = app
+        .json_from(Some(ORIGIN), "POST", "/api/passkeys/login", assertion.clone(), None)
+        .await;
+    assert_eq!(ok.status(), StatusCode::OK);
+    let cookie = session_cookie(&ok);
+    assert_eq!(
+        json_body(app.get("/api/session", Some(&cookie)).await).await["user"]["username"],
+        "admin"
+    );
+    let replay = app
+        .json_from(Some(ORIGIN), "POST", "/api/passkeys/login", assertion, None)
+        .await;
+    assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
+
+    let assertion = sign_in(&mut key, &login_challenge(&app, ORIGIN).await, 0x05);
+    let elsewhere = app
+        .json_from(
+            Some("https://autre.example.com"),
+            "POST",
+            "/api/passkeys/login",
+            assertion,
+            None,
+        )
+        .await;
+    assert_eq!(elsewhere.status(), StatusCode::UNAUTHORIZED);
+    let assertion = sign_in(&mut key, &login_challenge(&app, ORIGIN).await, 0x01);
+    let unverified = app
+        .json_from(Some(ORIGIN), "POST", "/api/passkeys/login", assertion, None)
+        .await;
+    assert_eq!(unverified.status(), StatusCode::UNAUTHORIZED);
+    let mut stranger = SoftKey::new(b"inconnue");
+    let assertion = sign_in(&mut stranger, &login_challenge(&app, ORIGIN).await, 0x05);
+    let unknown = app
+        .json_from(Some(ORIGIN), "POST", "/api/passkeys/login", assertion, None)
+        .await;
+    assert_eq!(unknown.status(), StatusCode::UNAUTHORIZED);
+
+    let users = json_body(app.get("/api/users", Some(&c)).await).await;
+    assert_eq!(users["users"][0]["passkeys"], 1);
+    let path = format!("/api/me/passkeys/{passkey_id}");
+    let wrong = app
+        .json("DELETE", &path, json!({ "password": "pas le bon" }), Some(&c))
+        .await;
+    assert_eq!(wrong.status(), StatusCode::FORBIDDEN);
+    let removed = json_body(app.json("DELETE", &path, password, Some(&c)).await).await;
+    assert_eq!(removed["passkeys"], json!([]));
+    let assertion = sign_in(&mut key, &login_challenge(&app, ORIGIN).await, 0x05);
+    let gone = app
+        .json_from(Some(ORIGIN), "POST", "/api/passkeys/login", assertion, None)
+        .await;
+    assert_eq!(gone.status(), StatusCode::UNAUTHORIZED);
 }

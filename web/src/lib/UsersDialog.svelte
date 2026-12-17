@@ -78,6 +78,10 @@
     if (confirm(t.confirmDeleteUser(u.display_name)) && (await run(() => api.deleteUser(u.id)))) editing = null;
   }
 
+  function resetSecurity(u: UserRow) {
+    if (confirm(t.confirmResetSecurity(u.display_name))) void run(() => api.resetSecurity(u.id));
+  }
+
   async function addGroup(event: SubmitEvent) {
     event.preventDefault();
     if (await run(() => api.createGroup(newGroup))) newGroup = '';
@@ -167,6 +171,9 @@
                     >{t.newLink}</button
                   >
                 {/if}
+                {#if u.two_factor || u.passkeys}
+                  <button class="btn btn-ghost small" type="button" onclick={() => resetSecurity(u)}>{t.resetSecurity}</button>
+                {/if}
                 <span class="spacer"></span>
                 <button class="btn btn-ghost small" type="button" onclick={() => (editing = null)}>{t.cancel}</button>
                 <button class="btn btn-primary small" type="button" onclick={saveUser}>{t.save}</button>
@@ -180,6 +187,7 @@
                 <small>@{u.username}{u.groups.length ? ` · ${groupNames(u.groups)}` : ''}</small>
               </span>
               {#if u.is_admin}<span class="tag">{t.administrator}</span>{/if}
+              {#if u.two_factor}<span class="tag">{t.twoFactorTag}</span>{/if}
               <small class="status" class:warn={u.disabled || !u.has_password}>{status(u)}</small>
               <button
                 class="btn btn-ghost small"

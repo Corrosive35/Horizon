@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Request, State};
@@ -14,7 +15,7 @@ use crate::app::AppState;
 use crate::auth;
 use crate::dashboard::{self, Audience};
 use crate::db::{DbError, now_ms};
-use crate::{icons, users};
+use crate::{icons, security, users};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const USERNAME_MAX_CHARS: usize = 64;
@@ -32,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .merge(users::router())
         .merge(crate::live::router())
         .merge(crate::control::router())
+        .merge(security::router())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found", "Ressource introuvable.") })
         .layer(middleware::map_response(no_store_by_default))
 }
@@ -352,16 +354,10 @@ async fn login(
     };
     let username = req.username.trim().to_owned();
     if let Some(wait) = state.limiter.wait(&username) {
-        let seconds = wait.as_secs() + 1;
-        let mut response = ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too_many_attempts",
-            format!("Trop d'essais : réessayez dans {seconds} s."),
-        )
-        .into_response();
+        let mut response = retry_later(wait).into_response();
         response
             .headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+            .insert(header::RETRY_AFTER, HeaderValue::from(wait.as_secs() + 1));
         return Ok(response);
     }
     if req.password.len() > auth::PASSWORD_MAX_BYTES {
@@ -374,8 +370,9 @@ async fn login(
         .call(move |conn| {
             Ok(conn
                 .query_row(
-                    "SELECT id, username, display_name, password_hash, is_admin, disabled, prefs FROM users
-                     WHERE username = ?1",
+                    "SELECT id, username, display_name, password_hash, is_admin, disabled, prefs,
+                            totp_secret IS NOT NULL
+                     FROM users WHERE username = ?1",
                     [lookup],
                     |row| {
                         Ok((
@@ -388,6 +385,7 @@ async fn login(
                             },
                             row.get::<_, Option<String>>(3)?,
                             row.get::<_, bool>(5)?,
+                            row.get::<_, bool>(7)?,
                         ))
                     },
                 )
@@ -396,9 +394,9 @@ async fn login(
         .await?;
 
     let password = req.password;
-    let (user, stored_hash, disabled) = match found {
-        Some((user, hash, disabled)) => (Some(user), hash, disabled),
-        None => (None, None, false),
+    let (user, stored_hash, disabled, two_factor) = match found {
+        Some((user, hash, disabled, two_factor)) => (Some(user), hash, disabled, two_factor),
+        None => (None, None, false, false),
     };
     let ok = tokio::task::spawn_blocking(move || auth::verify_password(stored_hash.as_deref(), &password))
         .await
@@ -408,6 +406,11 @@ async fn login(
         tracing::warn!("Échec de connexion pour « {username} ».");
         return Err(invalid());
     };
+    // Le compteur d'échecs n'est remis à zéro qu'une fois le second facteur passé : sinon, retaper le bon mot de
+    // passe offrirait de nouveaux essais de code sans attente.
+    if two_factor && !disabled {
+        return security::second_factor(&state, user.id, &user.username);
+    }
     state.limiter.succeeded(&username);
     if disabled {
         return Err(ApiError::new(
@@ -452,6 +455,14 @@ async fn logout(
     }
     let cookie = auth::clear_session_cookie(&state.config.base_path, auth::is_https(&headers));
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+pub(crate) fn retry_later(wait: Duration) -> ApiError {
+    ApiError::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        "too_many_attempts",
+        format!("Trop d'essais : réessayez dans {} s.", wait.as_secs() + 1),
+    )
 }
 
 pub(crate) fn signed_in(

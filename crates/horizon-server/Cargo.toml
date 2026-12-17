@@ -31,6 +31,10 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
 webpki-root-certs = "1.0.12"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
+ring = "0.17"
+ciborium = "0.2.2"
+base64 = "0.23"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 
 [lints]
 workspace = true

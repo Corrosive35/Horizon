@@ -48,3 +48,21 @@ name = { fr = "Quarantaine", en = "Quarantine" }
 id = "mailboxes"
 name = { fr = "Boîtes et quotas", en = "Mailboxes and quotas" }
 refresh = "slow"
+
+[[widgets]]
+id = "spam"
+name = { fr = "Antispam (depuis le démarrage de Rspamd)", en = "Anti-spam (since Rspamd started)" }
+
+[[widgets]]
+id = "bans"
+name = { fr = "IP bannies (Fail2ban)", en = "Banned IPs (Fail2ban)" }
+
+[[widgets]]
+id = "storage"
+name = { fr = "Stockage des mails", en = "Mail storage" }
+refresh = "slow"
+
+[[widgets]]
+id = "syncjobs"
+name = { fr = "Synchronisations IMAP", en = "IMAP sync jobs" }
+refresh = "slow"

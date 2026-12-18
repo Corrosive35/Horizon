@@ -186,6 +186,10 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("mailcow", "queue") => one("/get/mailq/all", mailcow_queue),
         ("mailcow", "quarantine") => one("/get/quarantine/all", mailcow_quarantine),
         ("mailcow", "mailboxes") => one("/get/mailbox/all", mailcow_mailboxes),
+        ("mailcow", "spam") => one("/get/logs/rspamd-stats", mailcow_spam),
+        ("mailcow", "bans") => one("/get/fail2ban", mailcow_bans),
+        ("mailcow", "storage") => one("/get/status/vmail", mailcow_storage),
+        ("mailcow", "syncjobs") => one("/get/syncjobs/all/no_log", mailcow_syncjobs),
         ("nginx-proxy-manager", "proxy_hosts") => one("/reports/hosts", npm_hosts),
         ("nginx-proxy-manager", "certificates") => one("/nginx/certificates", npm_certificates),
         ("home-assistant", "entities") => Some(Plan {
@@ -1174,16 +1178,83 @@ fn mailcow_containers(r: &[Value]) -> Option<Vec<Stat>> {
     Some(vec![ratio("Services actifs", "Services up", running, all.len())])
 }
 
+/// mailcow renvoie `{}` au lieu de `[]` pour une liste vide.
+fn mailcow_list(v: &Value) -> Option<&[Value]> {
+    match v {
+        Value::Array(all) => Some(all),
+        Value::Object(o) if o.is_empty() => Some(&[]),
+        _ => None,
+    }
+}
+
 fn mailcow_queue(r: &[Value]) -> Option<Vec<Stat>> {
-    Some(vec![Stat::count("En file", "Queued", len(&r[0], "")?)])
+    Some(vec![Stat::count(
+        "En file",
+        "Queued",
+        mailcow_list(&r[0])?.len() as f64,
+    )])
 }
 
 fn mailcow_quarantine(r: &[Value]) -> Option<Vec<Stat>> {
-    Some(vec![Stat::count("En quarantaine", "Quarantined", len(&r[0], "")?)])
+    Some(vec![Stat::count(
+        "En quarantaine",
+        "Quarantined",
+        mailcow_list(&r[0])?.len() as f64,
+    )])
+}
+
+fn mailcow_spam(r: &[Value]) -> Option<Vec<Stat>> {
+    let v = &r[0];
+    Some(vec![
+        Stat::count("Analysés", "Scanned", num(v, "/scanned")?),
+        Stat::count("Spams", "Spam", num(v, "/spam_count")?),
+        Stat::count("Rejetés", "Rejected", num(v, "/actions/reject").unwrap_or(0.0)),
+    ])
+}
+
+fn mailcow_bans(r: &[Value]) -> Option<Vec<Stat>> {
+    let v = r[0].as_object()?;
+    let count = |key: &str| v.get(key).and_then(Value::as_array).map_or(0, Vec::len) as f64;
+    let mut stats = vec![Stat::count("IP bannies", "Banned IPs", count("active_bans"))];
+    let permanent = count("perm_bans");
+    if permanent > 0.0 {
+        stats.push(Stat::count("Définitivement", "Permanently", permanent));
+    }
+    Some(stats)
+}
+
+fn mailcow_storage(r: &[Value]) -> Option<Vec<Stat>> {
+    let v = &r[0];
+    let used = text(v, "/used_percent")?
+        .trim()
+        .trim_end_matches('%')
+        .trim()
+        .parse::<f64>()
+        .ok()?;
+    let mut stats = vec![Stat::new("Utilisé", "Used", used, Unit::Percent).tone_if(used >= 90.0, Tone::Warn)];
+    if let (Some(part), Some(total)) = (text(v, "/used"), text(v, "/total")) {
+        stats.push(Stat::text("Occupé", "Occupied", format!("{part} / {total}")));
+    }
+    Some(stats)
+}
+
+fn mailcow_syncjobs(r: &[Value]) -> Option<Vec<Stat>> {
+    let active: Vec<&Value> = mailcow_list(&r[0])?
+        .iter()
+        .filter(|j| num(j, "/active") == Some(1.0))
+        .collect();
+    let failed = active
+        .iter()
+        .filter(|j| num(j, "/success").is_some_and(|s| s != 1.0))
+        .count() as f64;
+    Some(vec![
+        Stat::count("Synchronisations", "Sync jobs", active.len() as f64),
+        Stat::count("En échec", "Failed", failed).tone_if(failed > 0.0, Tone::Bad),
+    ])
 }
 
 fn mailcow_mailboxes(r: &[Value]) -> Option<Vec<Stat>> {
-    let all = r[0].as_array()?;
+    let all = mailcow_list(&r[0])?;
     let fullest = all
         .iter()
         .filter_map(|m| num(m, "/percent_in_use"))
@@ -1590,8 +1661,45 @@ mod tests {
         );
         let mailcow = json!({ "postfix-mailcow": { "state": "running" }, "dovecot-mailcow": { "state": "exited" } });
         assert_eq!(value(&run("mailcow", "containers", &[mailcow]), "Services up"), "1/2");
-        let boxes = json!([{ "percent_in_use": "12" }, { "percent_in_use": 95 }]);
+        let boxes = json!([{ "percent_in_use": "12" }, { "percent_in_use": 95 }, { "percent_in_use": "- " }]);
         assert_eq!(value(&run("mailcow", "mailboxes", &[boxes]), "Fullest quota"), 95.0);
+        assert_eq!(
+            value(&run("mailcow", "queue", &[json!({})]), "Queued"),
+            0.0,
+            "file vide : {{}}"
+        );
+        assert_eq!(
+            value(&run("mailcow", "quarantine", &[json!([{ "id": 1 }])]), "Quarantined"),
+            1.0
+        );
+        assert!(mailcow_queue(&[json!({ "type": "error" })]).is_none());
+        let rspamd = json!({ "scanned": 1200, "spam_count": 85, "ham_count": 1115, "actions": { "reject": 40, "no action": 1100 } });
+        let spam = run("mailcow", "spam", &[rspamd]);
+        assert_eq!(
+            (value(&spam, "Spam"), value(&spam, "Rejected")),
+            (json!(85.0), json!(40.0))
+        );
+        assert!(mailcow_spam(&[json!({})]).is_none(), "Rspamd injoignable");
+        let bans = run(
+            "mailcow",
+            "bans",
+            &[json!({ "ban_time": 1800, "active_bans": [{ "ip": "203.0.113.7" }] })],
+        );
+        assert_eq!((value(&bans, "Banned IPs"), bans.len()), (json!(1.0), 1));
+        let vmail = json!({ "disk": "/dev/sda1", "used": "13G", "total": "20G", "used_percent": "66%" });
+        let storage = run("mailcow", "storage", &[vmail]);
+        assert_eq!(
+            (value(&storage, "Used"), value(&storage, "Occupied")),
+            (json!(66.0), json!("13G / 20G"))
+        );
+        let jobs = json!([
+            { "active": 1, "success": 1 }, { "active": "1", "success": 0 }, { "active": 1, "success": null }, { "active": 0, "success": 0 },
+        ]);
+        let jobs = run("mailcow", "syncjobs", &[jobs]);
+        assert_eq!(
+            (value(&jobs, "Sync jobs"), value(&jobs, "Failed")),
+            (json!(3.0), json!(1.0))
+        );
         let states = [
             json!({ "entity_id": "sensor.salon", "state": "21.5", "attributes": { "friendly_name": "Salon", "unit_of_measurement": "°C" } }),
             json!({ "entity_id": "light.cuisine", "state": "on", "attributes": {} }),

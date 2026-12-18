@@ -54,6 +54,7 @@
     <span class="name">
       {item.name}<span class="sr-only"> ({t.itemGroups[item.state]})</span>
       {#if item.detail && !compact}<small>{item.detail}</small>{/if}
+      {#if item.update}<small class="update">{t.updateAvailable}</small>{/if}
     </span>
     {#if pinned !== undefined}
       <button
@@ -125,6 +126,10 @@
   .name small {
     color: var(--muted);
     font-size: 0.8rem;
+  }
+  .name small.update {
+    color: var(--warn);
+    font-weight: 600;
   }
   .mini {
     flex: none;

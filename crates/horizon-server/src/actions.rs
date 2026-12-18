@@ -28,6 +28,9 @@ pub struct Item {
     pub state: State,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Nouvelle image disponible (conteneur Unraid) : seule condition de l'opération `update`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub update: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ops: Vec<Op>,
 }
@@ -83,6 +86,12 @@ const POWER: &[OpSpec] = &[
     },
 ];
 
+const UPDATE: &[OpSpec] = &[OpSpec {
+    op: "update",
+    from: &[State::Running, State::Stopped, State::Paused],
+    confirm: true,
+}];
+
 const START_STOP: &[OpSpec] = &[
     OpSpec {
         op: "start",
@@ -109,6 +118,10 @@ pub fn spec(app: &str, action: &str) -> Option<Kind> {
             list: "containers",
             ops: POWER,
         }),
+        ("unraid", "container_update") => Some(Kind::Item {
+            list: "containers",
+            ops: UPDATE,
+        }),
         ("unraid" | "truenas", "vm_power") => Some(Kind::Item {
             list: "vms",
             ops: POWER,
@@ -121,7 +134,8 @@ pub fn spec(app: &str, action: &str) -> Option<Kind> {
     }
 }
 
-const UNRAID_CONTAINERS: &str = "query { docker { containers { id names state status } } }";
+const UNRAID_CONTAINERS: &str = "query { docker { containers { id names state status isUpdateAvailable } } }";
+const UNRAID_CONTAINERS_OLD: &str = "query { docker { containers { id names state status } } }";
 const UNRAID_VMS: &str = "query { vms { domains { id name state } } }";
 const UNRAID_DISKS: &str =
     "query { array { parities { name status temp } disks { name status temp } caches { name status temp } } }";
@@ -211,7 +225,13 @@ pub fn list(app: &str, list: &str) -> Option<ListPlan> {
         })
     };
     match (app, list) {
-        ("unraid", "containers") => plan(UNRAID_CONTAINERS, unraid_containers),
+        ("unraid", "containers") => Some(ListPlan {
+            request: Request {
+                older: Some(UNRAID_CONTAINERS_OLD),
+                ..graphql(UNRAID_CONTAINERS, None)
+            },
+            parse: unraid_containers,
+        }),
         ("unraid", "vms") => plan(UNRAID_VMS, unraid_vms),
         ("unraid", "disks") => plan(UNRAID_DISKS, unraid_disks),
         ("truenas", "apps") => Some(ListPlan {
@@ -308,6 +328,9 @@ pub fn item_request(app: &str, action: &str, op: &str, id: &str) -> Option<Reque
         ("unraid", "vm_power", "start") => "mutation ($id: PrefixedID!) { vm { start(id: $id) } }",
         ("unraid", "vm_power", "stop") => "mutation ($id: PrefixedID!) { vm { stop(id: $id) } }",
         ("unraid", "vm_power", "restart") => "mutation ($id: PrefixedID!) { vm { reboot(id: $id) } }",
+        ("unraid", "container_update", "update") => {
+            "mutation ($id: PrefixedID!) { docker { updateContainer(id: $id) { id } } }"
+        }
         _ => return None,
     };
     Some(graphql(query, Some(json!({ "id": id }))))
@@ -339,12 +362,16 @@ pub fn with_ops(app: &str, list: &str, enabled: &[String], mut items: Vec<Item>)
             continue;
         }
         for item in &mut items {
-            item.ops
-                .extend(ops.iter().filter(|o| o.from.contains(&item.state)).map(|o| Op {
+            let offered: Vec<Op> = ops
+                .iter()
+                .filter(|o| offered(o, item))
+                .map(|o| Op {
                     action,
                     op: o.op,
                     confirm: o.confirm,
-                }));
+                })
+                .collect();
+            item.ops.extend(offered);
         }
     }
     items
@@ -352,14 +379,24 @@ pub fn with_ops(app: &str, list: &str, enabled: &[String], mut items: Vec<Item>)
 
 /// L'identifiant d'action renvoyé au navigateur vient de cette liste, jamais de la requête.
 fn static_action(app: &str, action: &str) -> Option<&'static str> {
-    ["pause_blocking", "container_power", "vm_power", "app_power"]
-        .into_iter()
-        .find(|a| *a == action && spec(app, a).is_some())
+    [
+        "pause_blocking",
+        "container_power",
+        "container_update",
+        "vm_power",
+        "app_power",
+    ]
+    .into_iter()
+    .find(|a| *a == action && spec(app, a).is_some())
 }
 
-pub fn op_allowed(app: &str, action: &str, op: &str, state: State) -> bool {
+fn offered(spec: &OpSpec, item: &Item) -> bool {
+    spec.from.contains(&item.state) && (spec.op != "update" || item.update)
+}
+
+pub fn op_allowed(app: &str, action: &str, op: &str, item: &Item) -> bool {
     match spec(app, action) {
-        Some(Kind::Item { ops, .. }) => ops.iter().any(|o| o.op == op && o.from.contains(&state)),
+        Some(Kind::Item { ops, .. }) => ops.iter().any(|o| o.op == op && offered(o, item)),
         _ => false,
     }
 }
@@ -395,6 +432,7 @@ fn unraid_containers(v: &Value) -> Option<Vec<Item>> {
                         _ => State::Stopped,
                     },
                     detail: c["status"].as_str().map(str::to_owned),
+                    update: c["isUpdateAvailable"].as_bool() == Some(true),
                     ops: Vec::new(),
                 })
             })
@@ -417,6 +455,7 @@ fn unraid_vms(v: &Value) -> Option<Vec<Item>> {
                         _ => State::Stopped,
                     },
                     detail: None,
+                    update: false,
                     ops: Vec::new(),
                 })
             })
@@ -446,6 +485,7 @@ fn unraid_disks(v: &Value) -> Option<Vec<Item>> {
                 } else {
                     Some(status.trim_start_matches("DISK_").to_lowercase())
                 },
+                update: false,
                 ops: Vec::new(),
             });
         }
@@ -468,6 +508,7 @@ fn truenas_apps(v: &Value) -> Option<Vec<Item>> {
                         _ => State::Busy,
                     },
                     detail: a["human_version"].as_str().map(str::to_owned),
+                    update: false,
                     ops: Vec::new(),
                 })
             })
@@ -490,6 +531,7 @@ fn truenas_vms(v: &Value) -> Option<Vec<Item>> {
                         _ => State::Error,
                     },
                     detail: None,
+                    update: false,
                     ops: Vec::new(),
                 })
             })
@@ -620,9 +662,32 @@ mod tests {
         let fresh = (list("unraid", "containers").unwrap().parse)(&containers).unwrap();
         let none = with_ops("unraid", "containers", &["vm_power".to_owned()], fresh);
         assert!(none.iter().all(|i| i.ops.is_empty()));
-        assert!(op_allowed("unraid", "container_power", "start", State::Stopped));
-        assert!(!op_allowed("unraid", "container_power", "start", State::Running));
-        assert!(!op_allowed("unraid", "container_power", "remove", State::Stopped));
+        assert!(op_allowed("unraid", "container_power", "start", &none[1]));
+        assert!(!op_allowed("unraid", "container_power", "start", &none[0]));
+        assert!(!op_allowed("unraid", "container_power", "remove", &none[1]));
+        assert!(
+            !op_allowed("unraid", "container_update", "update", &none[0]),
+            "sans nouvelle image"
+        );
+
+        let outdated = json!({ "data": { "docker": { "containers": [
+            { "id": "c:1", "names": ["/plex"], "state": "RUNNING", "status": "Up", "isUpdateAvailable": true },
+            { "id": "c:2", "names": ["/sonarr"], "state": "RUNNING", "status": "Up", "isUpdateAvailable": false },
+        ] } } });
+        let enabled = ["container_power".to_owned(), "container_update".to_owned()];
+        let items = with_ops(
+            "unraid",
+            "containers",
+            &enabled,
+            (list("unraid", "containers").unwrap().parse)(&outdated).unwrap(),
+        );
+        let ops: Vec<&str> = items[0].ops.iter().map(|o| o.op).collect();
+        assert_eq!(ops, ["restart", "stop", "update"]);
+        assert!(items[1].ops.iter().all(|o| o.op != "update"));
+        assert!(op_allowed("unraid", "container_update", "update", &items[0]));
+        let update = item_request("unraid", "container_update", "update", "c:1").unwrap();
+        assert!(update.graphql.unwrap().contains("updateContainer(id: $id)"));
+        assert!(list("unraid", "containers").unwrap().request.older.is_some());
 
         let request = item_request("unraid", "vm_power", "restart", "vm:9").unwrap();
         assert!(request.graphql.unwrap().contains("reboot(id: $id)"));
@@ -669,7 +734,7 @@ mod tests {
                 ("plex", State::Running, vec!["stop"]),
             ]
         );
-        assert!(!op_allowed("truenas", "app_power", "restart", State::Running));
+        assert!(!op_allowed("truenas", "app_power", "restart", &items[2]));
         let stop = item_request("truenas", "app_power", "stop", "plex").unwrap();
         assert_eq!((stop.path.as_str(), stop.body), ("app.stop", Some(json!(["plex"]))));
 

@@ -27,7 +27,7 @@ auth = "header"
 header = "x-api-key"
 min_version = "7.2"
 key_help = { fr = "Dans Unraid : Settings › Management Access › API Keys › créer une clé. Avant Unraid 7.2, installez d'abord le plugin Unraid Connect.", en = "In Unraid: Settings › Management Access › API Keys › create a key. Before Unraid 7.2, install the Unraid Connect plugin first." }
-least_privilege = { fr = "Choisissez le rôle guest (lecture). Pour les actions, une seconde clé dont le rôle permet de gérer Docker et les VM ; la clé guest reste pour la lecture.", en = "Pick the guest role (read access). For actions, a second key whose role can manage Docker and VMs; the guest key stays for reading." }
+least_privilege = { fr = "Pour la lecture, le rôle viewer (lecture seule), ou guest s'il n'est pas proposé. Pour les actions, une seconde clé sans rôle, avec seulement les permissions Docker et VMS en modification (UPDATE_ANY) : jamais le rôle admin.", en = "For reading, the viewer role (read-only), or guest if it is not offered. For actions, a second key without a role, with only the Docker and VMS permissions for update (UPDATE_ANY): never the admin role." }
 action_key = "action_key"
 
 [[api.fields]]
@@ -59,6 +59,14 @@ id = "system"
 name = { fr = "Système", en = "System" }
 refresh = "fast"
 
+[[widgets]]
+id = "notifications"
+name = { fr = "Notifications non lues", en = "Unread notifications" }
+
+[[widgets]]
+id = "parity"
+name = { fr = "Contrôle de parité", en = "Parity check" }
+
 [[lists]]
 id = "containers"
 name = { fr = "Conteneurs", en = "Containers" }
@@ -75,6 +83,11 @@ name = { fr = "Disques", en = "Disks" }
 id = "container_power"
 name = { fr = "Démarrer, arrêter et redémarrer les conteneurs", en = "Start, stop and restart containers" }
 risk = "medium"
+
+[[actions]]
+id = "container_update"
+name = { fr = "Mettre à jour les conteneurs qui ont une nouvelle image", en = "Update containers that have a new image" }
+risk = "high"
 
 [[actions]]
 id = "vm_power"

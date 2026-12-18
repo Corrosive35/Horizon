@@ -226,6 +226,8 @@ export interface Item {
   name: string;
   state: ItemState;
   detail?: string;
+  /** Nouvelle image disponible (conteneur). */
+  update?: boolean;
   ops?: ItemOp[];
 }
 

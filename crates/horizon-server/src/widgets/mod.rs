@@ -25,6 +25,8 @@ pub struct Request {
     pub body: Option<Value>,
     /// Chemin de la version précédente de l'API, essayé quand le premier répond 404.
     pub fallback: Option<&'static str>,
+    /// Requête GraphQL sans les champs récents, essayée quand une version plus ancienne de l'app refuse la première.
+    pub older: Option<&'static str>,
     /// Corps `application/x-www-form-urlencoded` d'un `POST` : qBittorrent refuse tout corps JSON.
     pub form: Option<String>,
 }

@@ -74,7 +74,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Actions** : désactivées par défaut, elles s'activent tuile par tuile et sont réservées aux administrateurs.
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer
-  (confirmation pour arrêter) ; l'étoile épingle un conteneur sur la tuile. TrueNAS : le même panneau pour les
+  (confirmation pour arrêter) ; un conteneur qui a une nouvelle image est signalé, et « Mettre à jour » l'installe
+  (action à activer à part) ; l'étoile épingle un conteneur sur la tuile. La tuile Unraid peut aussi afficher les
+  notifications non lues et l'état du contrôle de parité. TrueNAS : le même panneau pour les
   applications et les VM. Pour ces deux systèmes, une seconde clé réservée aux actions laisse la clé de lecture en
   lecture seule. qBittorrent et Transmission : interrupteur de vitesse réduite ; SABnzbd, Deluge et NZBGet :
   interrupteur de pause. Sonarr, Radarr, Lidarr et Bazarr (recherche des manquants), Jellyfin, Plex, Emby et

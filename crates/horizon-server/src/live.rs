@@ -1040,8 +1040,20 @@ impl Caller<'_> {
         if self.api.kind == "websocket" {
             return self.call(request).await;
         }
-        match (self.fetch_at(&request.path, request).await, request.fallback) {
+        let result = match (self.fetch_at(&request.path, request).await, request.fallback) {
             (Err(p), Some(older)) if p.error == "not_found" => self.fetch_at(older, request).await,
+            (result, _) => result,
+        };
+        match (result, request.older) {
+            (Err(p), Some(older)) if p.error == "bad_response" => {
+                let older = Request {
+                    path: request.path.clone(),
+                    graphql: Some(older),
+                    body: request.body.clone(),
+                    ..Request::default()
+                };
+                self.fetch_at(&older.path, &older).await
+            }
             (result, _) => result,
         }
     }

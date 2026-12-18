@@ -299,6 +299,7 @@ const fr = {
     start: 'Démarrer',
     stop: 'Arrêter',
     restart: 'Redémarrer',
+    update: 'Mettre à jour',
     resume: 'Réactiver',
     pause: 'Suspendre',
     normal_speed: 'Vitesse normale',
@@ -309,6 +310,7 @@ const fr = {
   } as Record<string, string>,
   commandStarted: 'Lancé ✓',
   confirmOp: (op: string, name: string) => `${op} ${name} ?`,
+  updateAvailable: 'Mise à jour disponible',
   toggleLabels: {
     pause_blocking: { on: 'Blocage actif', off: 'Blocage suspendu' },
     alt_speed: { on: 'Vitesse normale', off: 'Vitesse réduite' },
@@ -749,6 +751,7 @@ const en: Messages = {
     start: 'Start',
     stop: 'Stop',
     restart: 'Restart',
+    update: 'Update',
     resume: 'Resume',
     pause: 'Pause',
     normal_speed: 'Normal speed',
@@ -759,6 +762,7 @@ const en: Messages = {
   } as Record<string, string>,
   commandStarted: 'Started ✓',
   confirmOp: (op: string, name: string) => `${op} ${name}?`,
+  updateAvailable: 'Update available',
   toggleLabels: {
     pause_blocking: { on: 'Blocking on', off: 'Blocking paused' },
     alt_speed: { on: 'Normal speed', off: 'Turtle mode' },

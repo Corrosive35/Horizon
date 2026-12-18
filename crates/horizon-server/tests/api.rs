@@ -1732,6 +1732,82 @@ async fn unraid_containers_use_the_action_key_and_server_side_checks() {
     );
 }
 
+#[tokio::test]
+async fn unraid_container_updates_fall_back_on_older_versions() {
+    use std::sync::Mutex;
+
+    use axum::http::HeaderMap;
+    use axum::routing::post;
+
+    #[derive(Default)]
+    struct Fake {
+        recent: bool,
+        updated: Vec<(String, String)>,
+    }
+    let fake = Arc::new(Mutex::new(Fake::default()));
+    let shared = Arc::clone(&fake);
+    let unraid = axum::Router::new().route(
+        "/graphql",
+        post(move |headers: HeaderMap, axum::Json(body): axum::Json<Value>| {
+            let key = headers["x-api-key"].to_str().unwrap().to_owned();
+            let query = body["query"].as_str().unwrap_or_default().to_owned();
+            let mut fake = shared.lock().unwrap();
+            let response = if query.contains("isUpdateAvailable") && !fake.recent {
+                json!({ "errors": [{ "message": "Cannot query field \"isUpdateAvailable\" on type \"DockerContainer\"." }] })
+            } else if query.contains("updateContainer") {
+                fake.updated
+                    .push((key, body["variables"]["id"].as_str().unwrap().to_owned()));
+                json!({ "data": { "docker": { "updateContainer": { "id": "c:1" } } } })
+            } else {
+                let recent = fake.recent;
+                json!({ "data": { "docker": { "containers": [
+                    { "id": "c:1", "names": ["/plex"], "state": "RUNNING", "status": "Up", "isUpdateAvailable": recent },
+                    { "id": "c:2", "names": ["/sonarr"], "state": "EXITED", "status": "Exited", "isUpdateAvailable": false },
+                ] } } })
+            };
+            async move { axum::Json(response) }
+        }),
+    );
+    let url = fake_app(unraid).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = json!({ "section_id": section, "name": "Unraid", "url": url, "app_id": "unraid",
+        "integration": { "fields": { "api_key": "lecture", "action_key": "ecriture" }, "widgets": ["containers"],
+        "actions": ["container_update"] } });
+    let d = json_body(app.post("/api/tiles", tile, Some(&c)).await).await;
+    let id = d["boards"][0]["sections"][0]["tiles"][0]["id"].as_i64().unwrap();
+    let list = format!("/api/tiles/{id}/lists/containers");
+    let update = format!("/api/tiles/{id}/actions/container_update");
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    assert_eq!(
+        live["tiles"][id.to_string()]["widgets"][0]["stats"][0]["value"],
+        1.0,
+        "version ancienne : la requête sans le champ récent prend le relais"
+    );
+    let old = json_body(app.get(&list, Some(&c)).await).await;
+    assert_eq!(old["items"][0]["name"], "plex");
+    assert!(old["items"][0].get("ops").is_none());
+    let refused = app
+        .post(&update, json!({ "op": "update", "target": "c:1" }), Some(&c))
+        .await;
+    assert_eq!(json_body(refused).await["error"], "action_not_allowed");
+
+    fake.lock().unwrap().recent = true;
+    let recent = json_body(app.get(&list, Some(&c)).await).await;
+    assert_eq!(recent["items"][0]["update"], true);
+    assert_eq!(recent["items"][0]["ops"][0]["op"], "update");
+    assert!(recent["items"][1].get("ops").is_none());
+    app.post(&update, json!({ "op": "update", "target": "c:1" }), Some(&c))
+        .await;
+    assert_eq!(
+        fake.lock().unwrap().updated,
+        [("ecriture".to_owned(), "c:1".to_owned())]
+    );
+}
+
 fn base32_decode(text: &str) -> Vec<u8> {
     let (mut out, mut buffer, mut bits) = (Vec::new(), 0u32, 0u32);
     for c in text.bytes() {

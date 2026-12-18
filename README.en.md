@@ -68,8 +68,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   run and its stars.
 - **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on
   the tile pauses blocking for 5 min, 30 min, 1 h or until resumed. Unraid: "See all" opens the panel of containers,
-  VMs and disks, with start, stop and restart (stopping asks for confirmation); the star pins a container on the
-  tile. TrueNAS: the same panel for apps and VMs. For both systems, a second key reserved to actions leaves the
+  VMs and disks, with start, stop and restart (stopping asks for confirmation); a container with a new image is
+  flagged, and "Update" installs it (an action enabled separately); the star pins a container on the tile. The
+  Unraid tile can also show unread notifications and the parity check status. TrueNAS: the same panel for apps and VMs. For both systems, a second key reserved to actions leaves the
   reading key read-only. qBittorrent and Transmission: a turtle mode switch; SABnzbd, Deluge and NZBGet: a pause
   switch. Sonarr, Radarr, Lidarr and Bazarr (missing search), Jellyfin, Plex, Emby and Navidrome (library scan),
   Speedtest Tracker (speed test): a button on the tile starts the command, at most once every 5 minutes.

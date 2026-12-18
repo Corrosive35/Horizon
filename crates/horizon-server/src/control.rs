@@ -412,7 +412,7 @@ async fn item(state: &AppState, link: &Link, tile: i64, action: &str, list: &str
         return outcome;
     };
     outcome.target = Some(item.name.clone());
-    if !actions::op_allowed(&link.app.id, action, &op, item.state) {
+    if !actions::op_allowed(&link.app.id, action, &op, item) {
         outcome.result = Err(ApiError::new(
             StatusCode::CONFLICT,
             "action_not_allowed",

@@ -10,7 +10,10 @@ const GITHUB_PAGE: usize = 50;
 
 const UNRAID_ARRAY: &str = "query { array { state capacity { kilobytes { used total } } } }";
 const UNRAID_DISKS: &str = "query { array { disks { status temp } parities { status temp } } }";
-const UNRAID_CONTAINERS: &str = "query { docker { containers { state } } }";
+const UNRAID_CONTAINERS: &str = "query { docker { containers { state isUpdateAvailable } } }";
+const UNRAID_CONTAINERS_OLD: &str = "query { docker { containers { state } } }";
+const UNRAID_NOTIFICATIONS: &str = "query { notifications { overview { unread { info warning alert } } } }";
+const UNRAID_PARITY: &str = "query { array { parityCheckStatus { status progress errors } } }";
 const UNRAID_SYSTEM: &str = "query { metrics { cpu { percentTotal } memory { percentTotal } } }";
 
 fn get(path: impl Into<String>) -> Request {
@@ -38,6 +41,18 @@ fn rpc(path: &str, body: Value, parse: Parser) -> Option<Plan> {
         requests: vec![Request {
             path: path.to_owned(),
             body: Some(body),
+            ..Request::default()
+        }],
+        parse,
+    })
+}
+
+/// Requête GraphQL avec un champ récent ; `older`, sans lui, sert aux versions plus anciennes de l'app.
+fn graphql_or(query: &'static str, older: &'static str, parse: Parser) -> Option<Plan> {
+    Some(Plan {
+        requests: vec![Request {
+            graphql: Some(query),
+            older: Some(older),
             ..Request::default()
         }],
         parse,
@@ -182,7 +197,9 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         }),
         ("unraid", "array") => graphql(UNRAID_ARRAY, unraid_array),
         ("unraid", "disks") => graphql(UNRAID_DISKS, unraid_disks),
-        ("unraid", "containers") => graphql(UNRAID_CONTAINERS, unraid_containers),
+        ("unraid", "containers") => graphql_or(UNRAID_CONTAINERS, UNRAID_CONTAINERS_OLD, unraid_containers),
+        ("unraid", "notifications") => graphql(UNRAID_NOTIFICATIONS, unraid_notifications),
+        ("unraid", "parity") => graphql(UNRAID_PARITY, unraid_parity),
         ("unraid", "system") => graphql(UNRAID_SYSTEM, unraid_system),
         _ => None,
     }
@@ -1255,10 +1272,50 @@ fn unraid_disks(r: &[Value]) -> Option<Vec<Stat>> {
 fn unraid_containers(r: &[Value]) -> Option<Vec<Stat>> {
     let all = r[0]["data"]["docker"]["containers"].as_array()?;
     let running = all.iter().filter(|c| c["state"] == "RUNNING").count();
-    Some(vec![
+    let updates = all.iter().filter(|c| c["isUpdateAvailable"] == true).count();
+    let mut stats = vec![
         Stat::count("En marche", "Running", running as f64),
         Stat::count("Arrêtés", "Stopped", (all.len() - running) as f64),
+    ];
+    if updates > 0 {
+        stats.push(Stat::count("Mises à jour", "Updates", updates as f64).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn unraid_notifications(r: &[Value]) -> Option<Vec<Stat>> {
+    let unread = &r[0]["data"]["notifications"]["overview"]["unread"];
+    let (alert, warning) = (num(unread, "/alert")?, num(unread, "/warning")?);
+    Some(vec![
+        Stat::count("Alertes", "Alerts", alert).tone_if(alert > 0.0, Tone::Bad),
+        Stat::count("Avertissements", "Warnings", warning).tone_if(warning > 0.0, Tone::Warn),
+        Stat::count("Infos", "Info", num(unread, "/info")?),
     ])
+}
+
+fn unraid_parity(r: &[Value]) -> Option<Vec<Stat>> {
+    let check = &r[0]["data"]["array"]["parityCheckStatus"];
+    let errors = num(check, "/errors").unwrap_or(0.0);
+    let status = match text(check, "/status")? {
+        "RUNNING" => state("Parité", "Parity", "en cours", "running"),
+        "PAUSED" => state("Parité", "Parity", "en pause", "paused").tone(Tone::Warn),
+        "COMPLETED" if errors > 0.0 => state("Parité", "Parity", "erreurs", "errors").tone(Tone::Bad),
+        "COMPLETED" => state("Parité", "Parity", "valide", "valid").tone(Tone::Good),
+        "FAILED" => state("Parité", "Parity", "échoué", "failed").tone(Tone::Bad),
+        "CANCELLED" => state("Parité", "Parity", "annulé", "cancelled").tone(Tone::Warn),
+        _ => state("Parité", "Parity", "jamais vérifiée", "never checked"),
+    };
+    let mut stats = vec![status];
+    match text(check, "/status")? {
+        "RUNNING" | "PAUSED" => {
+            if let Some(progress) = num(check, "/progress") {
+                stats.push(Stat::new("Avancement", "Progress", progress, Unit::Percent));
+            }
+        }
+        "COMPLETED" | "FAILED" => stats.push(Stat::count("Erreurs", "Errors", errors).tone_if(errors > 0.0, Tone::Bad)),
+        _ => {}
+    }
+    Some(stats)
 }
 
 fn unraid_system(r: &[Value]) -> Option<Vec<Stat>> {
@@ -1479,7 +1536,29 @@ mod tests {
         assert_eq!(value(&disks, "Hottest"), 41.0);
         let containers =
             json!({ "data": { "docker": { "containers": [{ "state": "RUNNING" }, { "state": "EXITED" }] } } });
-        assert_eq!(value(&run("unraid", "containers", &[containers]), "Stopped"), 1.0);
+        let stats = run("unraid", "containers", &[containers]);
+        assert_eq!(value(&stats, "Stopped"), 1.0);
+        assert!(
+            stats.iter().all(|(l, _)| l != "Updates"),
+            "rien à signaler sans mise à jour"
+        );
+        let outdated = json!({ "data": { "docker": { "containers": [
+            { "state": "RUNNING", "isUpdateAvailable": true }, { "state": "RUNNING", "isUpdateAvailable": false }] } } });
+        assert_eq!(value(&run("unraid", "containers", &[outdated]), "Updates"), 1.0);
+        let notifications = json!({ "data": { "notifications": { "overview": { "unread": { "info": 4, "warning": 1, "alert": 0 } } } } });
+        let stats = run("unraid", "notifications", &[notifications]);
+        assert_eq!(
+            (value(&stats, "Alerts"), value(&stats, "Warnings")),
+            (json!(0.0), json!(1.0))
+        );
+        let parity = |status: &str, progress: Value, errors: Value| json!({ "data": { "array": { "parityCheckStatus": { "status": status, "progress": progress, "errors": errors } } } });
+        let running = run("unraid", "parity", &[parity("RUNNING", json!(37), Value::Null)]);
+        assert_eq!(value(&running, "Progress"), 37.0);
+        let done = run("unraid", "parity", &[parity("COMPLETED", json!(100), json!(2))]);
+        assert_eq!(value(&done, "Parity")["en"], "errors");
+        assert_eq!(value(&done, "Errors"), 2.0);
+        let never = run("unraid", "parity", &[parity("NEVER_RUN", Value::Null, Value::Null)]);
+        assert_eq!(never.len(), 1);
     }
 
     #[test]

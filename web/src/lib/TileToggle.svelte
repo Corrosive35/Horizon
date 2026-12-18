@@ -58,16 +58,17 @@
     type="button"
     role="switch"
     aria-checked={current.on}
-    aria-expanded={current.on ? choosing : undefined}
+    aria-expanded={current.on && current.timed ? choosing : undefined}
     aria-label={labels.on}
     disabled={busy}
-    onclick={() => (current.on ? (choosing = !choosing) : run(true))}
+    onclick={() => (!current.on ? run(true) : current.timed ? (choosing = !choosing) : run(false))}
   ></button>
   <span class="state">
     {current.on ? labels.on : labels.off}
-    {#if !current.on}<small>{remaining !== null ? t.resumeIn(clock(remaining)) : t.untilResumed}</small>{/if}
+    {#if !current.on && current.timed}<small>{remaining !== null ? t.resumeIn(clock(remaining)) : t.untilResumed}</small
+      >{/if}
   </span>
-  {#if !current.on}
+  {#if !current.on && current.timed}
     <button class="link" type="button" disabled={busy} onclick={() => run(true)}>{t.ops.resume}</button>
   {/if}
 </div>

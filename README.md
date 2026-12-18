@@ -68,8 +68,10 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer
   (confirmation pour arrêter) ; l'étoile épingle un conteneur sur la tuile. Pour Unraid, une seconde clé réservée
-  aux actions garde la clé de lecture en rôle « guest ». Chaque action est notée dans un journal, visible dans la
-  fenêtre de la tuile.
+  aux actions garde la clé de lecture en rôle « guest ». Transmission : interrupteur de vitesse réduite ; Deluge et
+  NZBGet : interrupteur de pause. Lidarr, Bazarr, Emby, Navidrome et Speedtest Tracker : un bouton sur la tuile lance
+  la recherche des manquants, l'analyse de la bibliothèque ou un test de débit, au plus une fois toutes les 5 minutes.
+  Chaque action est notée dans un journal, visible dans la fenêtre de la tuile.
 - **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
 - **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, météo, ressources du
   serveur). La météo vient d'[Open-Meteo](https://open-meteo.com), interrogé par le serveur avec les coordonnées

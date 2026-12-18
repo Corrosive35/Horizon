@@ -25,12 +25,20 @@ docs = "https://www.navidrome.org/docs/developers/subsonic-api/"
 auth = "query"
 param = "apiKey"
 key_help = { fr = "Dans Navidrome, connecté avec un utilisateur simple : menu de l'utilisateur › Players & API keys › créez une clé (elle commence par nds_).", en = "In Navidrome, signed in as a regular user: user menu › Players & API keys › create a key (it starts with nds_)." }
-least_privilege = { fr = "Une clé d'un utilisateur non administrateur suffit pour lire.", en = "A key of a non-administrator user is enough to read." }
+least_privilege = { fr = "Une clé d'un utilisateur non administrateur suffit pour lire. Pour « Analyser la bibliothèque », une seconde clé, créée par un administrateur ; la première reste pour la lecture.", en = "A key of a non-administrator user is enough to read. For \"Scan the library\", a second key created by an administrator; the first one stays for reading." }
+action_key = "action_key"
 
 [[api.fields]]
 id = "api_key"
 label = { fr = "Clé d'API", en = "API key" }
 secret = true
+placeholder = "nds_…"
+
+[[api.fields]]
+id = "action_key"
+label = { fr = "Clé pour les actions (facultative)", en = "Key for actions (optional)" }
+secret = true
+optional = true
 placeholder = "nds_…"
 
 [[widgets]]

@@ -43,6 +43,9 @@ pub struct Toggle {
     pub on: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until_ms: Option<i64>,
+    /// Suspension avec durée (Pi-hole) ; sinon un simple interrupteur.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timed: bool,
 }
 
 pub struct OpSpec {
@@ -52,8 +55,10 @@ pub struct OpSpec {
 }
 
 pub enum Kind {
-    /// État basculé depuis la tuile (blocage Pi-hole).
-    Toggle,
+    /// État basculé depuis la tuile (blocage Pi-hole, vitesse réduite, pause des téléchargements).
+    Toggle { timed: bool },
+    /// Commande ponctuelle lancée depuis la tuile (rechercher les manquants, analyser la bibliothèque).
+    Command,
     /// Opérations sur les éléments d'une liste (conteneurs, VM).
     Item { list: &'static str, ops: &'static [OpSpec] },
 }
@@ -78,7 +83,11 @@ const POWER: &[OpSpec] = &[
 
 pub fn spec(app: &str, action: &str) -> Option<Kind> {
     match (app, action) {
-        ("pihole", "pause_blocking") => Some(Kind::Toggle),
+        ("pihole", "pause_blocking") => Some(Kind::Toggle { timed: true }),
+        ("transmission", "alt_speed") | ("deluge" | "nzbget", "pause_resume") => Some(Kind::Toggle { timed: false }),
+        ("lidarr" | "bazarr", "search_missing")
+        | ("emby" | "navidrome", "library_scan")
+        | ("speedtest-tracker", "run_test") => Some(Kind::Command),
         ("unraid", "container_power") => Some(Kind::Item {
             list: "containers",
             ops: POWER,
@@ -101,12 +110,67 @@ pub struct ListPlan {
     pub parse: fn(&Value) -> Option<Vec<Item>>,
 }
 
+fn get(path: &str) -> Request {
+    Request {
+        path: path.to_owned(),
+        ..Request::default()
+    }
+}
+
+fn post(path: &str, body: Value) -> Request {
+    Request {
+        path: path.to_owned(),
+        body: Some(body),
+        ..Request::default()
+    }
+}
+
+fn deluge(method: &str) -> Request {
+    post("", json!({ "method": method, "params": [], "id": 1 }))
+}
+
+/// Requêtes d'une commande ; `read`, quand il existe, est lu d'abord et passé à `build`.
+pub struct CommandPlan {
+    pub read: Option<Request>,
+    pub build: fn(Option<&Value>) -> Vec<Request>,
+}
+
+pub fn command(app: &str, action: &str) -> Option<CommandPlan> {
+    let fixed = |build: fn(Option<&Value>) -> Vec<Request>| Some(CommandPlan { read: None, build });
+    match (app, action) {
+        ("lidarr", "search_missing") => fixed(|_| vec![post("/command", json!({ "name": "MissingAlbumSearch" }))]),
+        ("bazarr", "search_missing") => Some(CommandPlan {
+            read: Some(get("/system/tasks")),
+            build: bazarr_searches,
+        }),
+        ("emby", "library_scan") => fixed(|_| vec![post("/Library/Refresh", json!({}))]),
+        ("navidrome", "library_scan") => fixed(|_| vec![get("/startScan?v=1.16.1&c=horizon&f=json")]),
+        ("speedtest-tracker", "run_test") => fixed(|_| vec![post("/speedtests/run", json!({}))]),
+        _ => None,
+    }
+}
+
+/// Bazarr ne crée ces tâches que si Sonarr ou Radarr est activé : en lancer une absente provoque une erreur.
+fn bazarr_searches(tasks: Option<&Value>) -> Vec<Request> {
+    let present: Vec<&str> = tasks
+        .and_then(|t| t["data"].as_array())
+        .map(|list| list.iter().filter_map(|t| t["job_id"].as_str()).collect())
+        .unwrap_or_default();
+    [
+        "wanted_search_missing_subtitles_series",
+        "wanted_search_missing_subtitles_movies",
+    ]
+    .into_iter()
+    .filter(|id| present.contains(id))
+    .map(|id| post("/system/tasks", json!({ "taskid": id })))
+    .collect()
+}
+
 fn graphql(query: &'static str, body: Option<Value>) -> Request {
     Request {
-        path: String::new(),
         graphql: Some(query),
         body,
-        fallback: None,
+        ..Request::default()
     }
 }
 
@@ -130,16 +194,26 @@ pub type ToggleParser = fn(&Value, i64) -> Option<(bool, Option<i64>)>;
 
 pub fn toggle_state(app: &str, action: &str) -> Option<(Request, ToggleParser)> {
     match (app, action) {
-        ("pihole", "pause_blocking") => Some((
-            Request {
-                path: "/dns/blocking".to_owned(),
-                graphql: None,
-                body: None,
-                fallback: None,
-            },
-            pihole_blocking,
+        ("pihole", "pause_blocking") => Some((get("/dns/blocking"), pihole_blocking)),
+        ("transmission", "alt_speed") => Some((
+            post("/rpc", json!({ "method": "session-get" })),
+            transmission_normal_speed,
         )),
+        ("deluge", "pause_resume") => Some((deluge("core.is_session_paused"), |v, _| {
+            Some((!v["result"].as_bool()?, None))
+        })),
+        ("nzbget", "pause_resume") => Some((get("/status"), |v, _| {
+            Some((!v["result"]["DownloadPaused"].as_bool()?, None))
+        })),
         _ => None,
+    }
+}
+
+/// Noms notés au journal pour l'état normal et l'autre état.
+pub fn toggle_ops(action: &str) -> (&'static str, &'static str) {
+    match action {
+        "alt_speed" => ("normal_speed", "slow_speed"),
+        _ => ("resume", "pause"),
     }
 }
 
@@ -151,13 +225,21 @@ pub fn toggle_request(app: &str, action: &str, on: bool, duration_s: Option<u32>
             if let Some(seconds) = duration_s.filter(|_| !on) {
                 body["timer"] = json!(seconds);
             }
-            Some(Request {
-                path: "/dns/blocking".to_owned(),
-                graphql: None,
-                body: Some(body),
-                fallback: None,
-            })
+            Some(post("/dns/blocking", body))
         }
+        ("transmission", "alt_speed") => Some(post(
+            "/rpc",
+            json!({ "method": "session-set", "arguments": { "alt-speed-enabled": !on } }),
+        )),
+        ("deluge", "pause_resume") => Some(deluge(if on {
+            "core.resume_session"
+        } else {
+            "core.pause_session"
+        })),
+        ("nzbget", "pause_resume") => Some(post(
+            "",
+            json!({ "method": if on { "resumedownload" } else { "pausedownload" }, "params": [] }),
+        )),
         _ => None,
     }
 }
@@ -213,6 +295,11 @@ pub fn op_allowed(app: &str, action: &str, op: &str, state: State) -> bool {
         Some(Kind::Item { ops, .. }) => ops.iter().any(|o| o.op == op && o.from.contains(&state)),
         _ => false,
     }
+}
+
+/// État normal : vitesse réduite désactivée.
+fn transmission_normal_speed(v: &Value, _: i64) -> Option<(bool, Option<i64>)> {
+    Some((!v["arguments"]["alt-speed-enabled"].as_bool()?, None))
 }
 
 fn pihole_blocking(v: &Value, now_ms: i64) -> Option<(bool, Option<i64>)> {
@@ -319,6 +406,57 @@ mod tests {
         assert_eq!(pause.body, Some(json!({ "blocking": false, "timer": 1800 })));
         let resume = toggle_request("pihole", "pause_blocking", true, Some(1800)).unwrap();
         assert_eq!(resume.body, Some(json!({ "blocking": true })));
+    }
+
+    #[test]
+    fn simple_toggles_and_commands() {
+        let (read, parse) = toggle_state("transmission", "alt_speed").unwrap();
+        assert_eq!(read.body, Some(json!({ "method": "session-get" })));
+        let turtle = json!({ "result": "success", "arguments": { "alt-speed-enabled": true } });
+        assert_eq!(parse(&turtle, 0), Some((false, None)));
+        let slow = toggle_request("transmission", "alt_speed", false, None).unwrap();
+        assert_eq!(slow.body.unwrap()["arguments"]["alt-speed-enabled"], true);
+        let (_, parse) = toggle_state("deluge", "pause_resume").unwrap();
+        assert_eq!(
+            parse(&json!({ "result": true, "error": null, "id": 1 }), 0),
+            Some((false, None))
+        );
+        let resume = toggle_request("deluge", "pause_resume", true, None).unwrap();
+        assert_eq!(resume.body.unwrap()["method"], "core.resume_session");
+        let (read, parse) = toggle_state("nzbget", "pause_resume").unwrap();
+        assert_eq!((read.path.as_str(), read.body), ("/status", None));
+        assert_eq!(
+            parse(&json!({ "result": { "DownloadPaused": false } }), 0),
+            Some((true, None))
+        );
+        let pause = toggle_request("nzbget", "pause_resume", false, None).unwrap();
+        assert_eq!(pause.body, Some(json!({ "method": "pausedownload", "params": [] })));
+        assert!(matches!(
+            spec("nzbget", "pause_resume"),
+            Some(Kind::Toggle { timed: false })
+        ));
+        assert_eq!(toggle_ops("alt_speed"), ("normal_speed", "slow_speed"));
+
+        let lidarr = command("lidarr", "search_missing").unwrap();
+        let requests = (lidarr.build)(None);
+        assert_eq!(requests[0].body, Some(json!({ "name": "MissingAlbumSearch" })));
+        let bazarr = command("bazarr", "search_missing").unwrap();
+        assert_eq!(bazarr.read.as_ref().map(|r| r.path.as_str()), Some("/system/tasks"));
+        let tasks =
+            json!({ "data": [{ "job_id": "wanted_search_missing_subtitles_movies" }, { "job_id": "update_series" }] });
+        let requests = (bazarr.build)(Some(&tasks));
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].body,
+            Some(json!({ "taskid": "wanted_search_missing_subtitles_movies" }))
+        );
+        assert!((bazarr.build)(Some(&json!({ "data": [] }))).is_empty());
+        let scan = (command("navidrome", "library_scan").unwrap().build)(None);
+        assert_eq!(
+            (scan[0].path.as_str(), &scan[0].body),
+            ("/startScan?v=1.16.1&c=horizon&f=json", &None)
+        );
+        assert!(command("emby", "restart").is_none());
     }
 
     #[test]

@@ -294,12 +294,25 @@ const fr = {
   risks: { low: 'risque faible', medium: 'risque moyen', high: 'risque élevé' } as Record<string, string>,
   actionLog: 'Dernières actions',
   actionLogEmpty: 'Aucune action pour l’instant.',
-  ops: { start: 'Démarrer', stop: 'Arrêter', restart: 'Redémarrer', resume: 'Réactiver', pause: 'Suspendre' } as Record<
-    string,
-    string
-  >,
+  ops: {
+    start: 'Démarrer',
+    stop: 'Arrêter',
+    restart: 'Redémarrer',
+    resume: 'Réactiver',
+    pause: 'Suspendre',
+    normal_speed: 'Vitesse normale',
+    slow_speed: 'Vitesse réduite',
+    search_missing: 'Recherche des manquants',
+    library_scan: 'Analyse de la bibliothèque',
+    run_test: 'Test de débit',
+  } as Record<string, string>,
+  commandStarted: 'Lancé ✓',
   confirmOp: (op: string, name: string) => `${op} ${name} ?`,
-  toggleLabels: { pause_blocking: { on: 'Blocage actif', off: 'Blocage suspendu' } } as Record<
+  toggleLabels: {
+    pause_blocking: { on: 'Blocage actif', off: 'Blocage suspendu' },
+    alt_speed: { on: 'Vitesse normale', off: 'Vitesse réduite' },
+    pause_resume: { on: 'Téléchargements actifs', off: 'Téléchargements en pause' },
+  } as Record<
     string,
     { on: string; off: string }
   >,
@@ -426,6 +439,8 @@ const fr = {
     action_busy: 'Une action est déjà en cours sur cette application.',
     action_invalid: 'Paramètres de l’action invalides.',
     action_not_allowed: 'Action impossible dans l’état actuel de cet élément.',
+    command_recent: 'Cette commande a déjà été lancée il y a moins de 5 minutes.',
+    nothing_to_run: 'L’application n’a rien à lancer pour cette commande.',
     action_unknown: 'Action inconnue pour cette application.',
     item_missing: 'Cet élément n’existe plus : la liste a été rechargée.',
     integration_missing: 'Cette tuile n’est pas connectée à son application.',
@@ -725,12 +740,25 @@ const en: Messages = {
   risks: { low: 'low risk', medium: 'medium risk', high: 'high risk' } as Record<string, string>,
   actionLog: 'Recent actions',
   actionLogEmpty: 'No actions yet.',
-  ops: { start: 'Start', stop: 'Stop', restart: 'Restart', resume: 'Resume', pause: 'Pause' } as Record<
-    string,
-    string
-  >,
+  ops: {
+    start: 'Start',
+    stop: 'Stop',
+    restart: 'Restart',
+    resume: 'Resume',
+    pause: 'Pause',
+    normal_speed: 'Normal speed',
+    slow_speed: 'Turtle mode',
+    search_missing: 'Search missing',
+    library_scan: 'Library scan',
+    run_test: 'Speed test',
+  } as Record<string, string>,
+  commandStarted: 'Started ✓',
   confirmOp: (op: string, name: string) => `${op} ${name}?`,
-  toggleLabels: { pause_blocking: { on: 'Blocking on', off: 'Blocking paused' } } as Record<
+  toggleLabels: {
+    pause_blocking: { on: 'Blocking on', off: 'Blocking paused' },
+    alt_speed: { on: 'Normal speed', off: 'Turtle mode' },
+    pause_resume: { on: 'Downloads active', off: 'Downloads paused' },
+  } as Record<
     string,
     { on: string; off: string }
   >,
@@ -857,6 +885,8 @@ const en: Messages = {
     action_busy: 'An action is already running on this app.',
     action_invalid: 'Invalid action parameters.',
     action_not_allowed: 'This action is not possible in the current state of this item.',
+    command_recent: 'This command was already started less than 5 minutes ago.',
+    nothing_to_run: 'The app has nothing to start for this command.',
     action_unknown: 'Unknown action for this app.',
     item_missing: 'This item no longer exists: the list was reloaded.',
     integration_missing: 'This tile is not connected to its app.',

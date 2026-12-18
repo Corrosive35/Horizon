@@ -109,7 +109,7 @@ pub struct ActionDef {
     pub id: String,
     pub name: Localized,
     pub risk: String,
-    /// `toggle` ou `item`, déduit de l'implémentation au chargement.
+    /// `toggle`, `command` ou `item`, déduit de l'implémentation au chargement.
     #[serde(default, skip_deserializing)]
     pub kind: String,
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
@@ -340,8 +340,12 @@ fn check(app: &App) -> Result<(), String> {
 fn keep_implemented_actions(app: &mut App) {
     let id = app.id.clone();
     app.actions.retain_mut(|a| match crate::actions::spec(&id, &a.id) {
-        Some(crate::actions::Kind::Toggle) => {
+        Some(crate::actions::Kind::Toggle { .. }) => {
             a.kind = "toggle".to_owned();
+            true
+        }
+        Some(crate::actions::Kind::Command) => {
+            a.kind = "command".to_owned();
             true
         }
         Some(crate::actions::Kind::Item { list, .. }) => {

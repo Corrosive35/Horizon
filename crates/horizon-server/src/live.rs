@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use crate::actions::{self, Item, Toggle};
+use crate::actions::{self, Item, Kind, Toggle};
 use crate::api::{ApiError, Viewer};
 use crate::app::AppState;
 use crate::catalog::{Api, Catalog};
@@ -37,6 +37,7 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(6);
 pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_SMALL_BODY: usize = 64 * 1024;
+const COMMAND_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const PARALLEL: usize = 8;
 
 pub fn router() -> Router<AppState> {
@@ -58,6 +59,8 @@ pub struct Live {
     system: Sampler,
     /// Tuiles dont une action est en cours : une seule à la fois par app.
     busy: Mutex<HashSet<i64>>,
+    /// Dernière commande réussie par tuile : une recherche ou un test de débit relancé en boucle sature l'app.
+    commands: Mutex<HashMap<(i64, String), Instant>>,
 }
 
 struct Cached<T> {
@@ -92,6 +95,7 @@ impl Default for Live {
             weather: Mutex::default(),
             system: Sampler::default(),
             busy: Mutex::default(),
+            commands: Mutex::default(),
         }
     }
 }
@@ -119,6 +123,16 @@ impl Live {
 
     pub(crate) fn end(&self, tile: i64) {
         lock(&self.busy).remove(&tile);
+    }
+
+    pub(crate) fn command_due(&self, tile: i64, action: &str) -> bool {
+        lock(&self.commands)
+            .get(&(tile, action.to_owned()))
+            .is_none_or(|at| at.elapsed() >= COMMAND_INTERVAL)
+    }
+
+    pub(crate) fn command_ran(&self, tile: i64, action: &str) {
+        lock(&self.commands).insert((tile, action.to_owned()), Instant::now());
     }
 }
 
@@ -582,6 +596,10 @@ fn envelope_error(value: &Value) -> Option<&'static str> {
     if value.get("id").is_some() && value["result"]["connected"] == false {
         return Some("daemon_disconnected");
     }
+    // Ancien protocole de Transmission : `result` vaut « success » ou le texte de l'erreur.
+    if value.get("arguments").is_some() && value["result"].as_str().is_some_and(|r| r != "success") {
+        return Some("bad_response");
+    }
     if let Some(error) = value.get("error").filter(|e| e.get("code").is_some())
         && ["id", "jsonrpc", "version"].iter().any(|k| value.get(k).is_some())
     {
@@ -811,6 +829,7 @@ impl Job {
                     action: action.clone(),
                     on,
                     until_ms,
+                    timed: matches!(actions::spec(&self.app_id, action), Some(Kind::Toggle { timed: true })),
                 });
             }
         }

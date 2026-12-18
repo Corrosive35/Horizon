@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import {
     api,
+    type ActionDef,
     type Board,
     type CatalogApp,
     type DashboardData,
@@ -17,6 +18,7 @@
   import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
   import TileStats from './TileStats.svelte';
+  import TileCommand from './TileCommand.svelte';
   import TileToggle from './TileToggle.svelte';
   import VisibilityDialog from './VisibilityDialog.svelte';
   import { t } from './i18n';
@@ -58,9 +60,18 @@
     return admin && !!tile.integration && !!apps.find((a) => a.id === tile.app_id)?.lists.length;
   }
 
+  function commandsOf(tile: Tile): ActionDef[] {
+    const enabled = tile.integration?.actions ?? [];
+    if (!admin || !enabled.length) return [];
+    const app = apps.find((a) => a.id === tile.app_id);
+    return app?.actions.filter((a) => a.kind === 'command' && enabled.includes(a.id)) ?? [];
+  }
+
   function hasControls(tile: Tile): boolean {
     const t = live?.tiles[tile.id];
-    return admin && (!!t?.toggles?.length || !!t?.favorites?.length || hasPanel(tile));
+    return (
+      admin && (!!t?.toggles?.length || !!t?.favorites?.length || hasPanel(tile) || commandsOf(tile).length > 0)
+    );
   }
 
   // Copie locale de la disposition, remplacée dès que le serveur renvoie le tableau.
@@ -597,6 +608,13 @@
                 {#each lt?.toggles ?? [] as toggle (toggle.action)}
                   <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
                 {/each}
+                {#if commandsOf(tile).length}
+                  <div class="commands">
+                    {#each commandsOf(tile) as command (command.id)}
+                      <TileCommand tile={tile.id} {command} ondone={onlive} {onnotice} />
+                    {/each}
+                  </div>
+                {/if}
                 {#if lt?.favorites?.length}
                   <div class="favorites">
                     {#each lt.favorites as favorite (favorite.list + favorite.item.id)}
@@ -834,6 +852,11 @@
   .favorites {
     display: grid;
     gap: 2px;
+  }
+  .commands {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .see-all {
     justify-self: start;

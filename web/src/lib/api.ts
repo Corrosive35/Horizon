@@ -206,7 +206,7 @@ export interface ActionDef {
   id: string;
   name: Localized;
   risk: 'low' | 'medium' | 'high';
-  kind: 'toggle' | 'item';
+  kind: 'toggle' | 'command' | 'item';
   list?: string;
 }
 
@@ -230,6 +230,8 @@ export interface ToggleState {
   action: string;
   on: boolean;
   until_ms?: number;
+  /** Suspension avec durée (Pi-hole) ; sinon un simple interrupteur. */
+  timed?: boolean;
 }
 
 export interface ListData {

@@ -24,7 +24,7 @@ base = "/api/v1"
 docs = "https://docs.speedtest-tracker.dev/api/authorization"
 auth = "bearer"
 key_help = { fr = "Dans Speedtest Tracker : menu › API Tokens › créez un jeton avec la capacité « Read Results ».", en = "In Speedtest Tracker: menu › API Tokens › create a token with the \"Read Results\" ability." }
-least_privilege = { fr = "Capacité « Read Results » seulement : lecture des résultats.", en = "\"Read Results\" ability only: reads results." }
+least_privilege = { fr = "Capacité « Read Results » seulement : lecture des résultats. Pour « Lancer un test », ajoutez « Run Speedtest ».", en = "\"Read Results\" ability only: reads results. For \"Run a test\", add \"Run Speedtest\"." }
 
 [[api.fields]]
 id = "token"

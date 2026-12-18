@@ -1112,6 +1112,100 @@ async fn rpc_download_clients_handshake_and_cookie_session() {
 }
 
 #[tokio::test]
+async fn commands_and_simple_toggles_run_from_the_tile() {
+    use std::sync::Mutex;
+
+    use axum::routing::{get, post};
+
+    let calls = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let paused = Arc::new(Mutex::new(false));
+    let (record, state, read) = (Arc::clone(&calls), Arc::clone(&paused), Arc::clone(&paused));
+    let fake = axum::Router::new()
+        .route(
+            "/api/v1/command",
+            post(move |axum::Json(body): axum::Json<Value>| async move {
+                record.lock().unwrap().push(body);
+                (
+                    StatusCode::CREATED,
+                    axum::Json(json!({ "id": 7, "name": "MissingAlbumSearch" })),
+                )
+            }),
+        )
+        .route(
+            "/jsonrpc/status",
+            get(move || async move {
+                let paused = *read.lock().unwrap();
+                axum::Json(json!({ "version": "1.1", "result": { "DownloadPaused": paused } }))
+            }),
+        )
+        .route(
+            "/jsonrpc",
+            post(move |axum::Json(body): axum::Json<Value>| async move {
+                *state.lock().unwrap() = body["method"] == "pausedownload";
+                axum::Json(json!({ "version": "1.1", "result": true }))
+            }),
+        );
+    let url = fake_app(fake).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tiles = [
+        json!({ "section_id": section, "name": "Lidarr", "url": url, "app_id": "lidarr",
+            "integration": { "fields": { "api_key": "k" }, "widgets": ["health"], "actions": ["search_missing"] } }),
+        json!({ "section_id": section, "name": "NZBGet", "url": url, "app_id": "nzbget",
+            "integration": { "fields": { "username": "u", "password": "p" }, "widgets": ["queue"], "actions": ["pause_resume"] } }),
+    ];
+    for tile in tiles {
+        assert_eq!(app.post("/api/tiles", tile, Some(&c)).await.status(), StatusCode::OK);
+    }
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let ids: Vec<i64> = d["boards"][0]["sections"][0]["tiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    let (lidarr, nzbget) = (ids[0], ids[1]);
+
+    let search = format!("/api/tiles/{lidarr}/actions/search_missing");
+    assert_eq!(app.post(&search, json!({}), Some(&c)).await.status(), StatusCode::OK);
+    let again = app.post(&search, json!({}), Some(&c)).await;
+    assert_eq!(again.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(json_body(again).await["error"], "command_recent");
+    assert_eq!(*calls.lock().unwrap(), [json!({ "name": "MissingAlbumSearch" })]);
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let toggle = &live["tiles"][nzbget.to_string()]["toggles"][0];
+    assert_eq!((&toggle["on"], toggle.get("timed")), (&json!(true), None));
+    let pause = format!("/api/tiles/{nzbget}/actions/pause_resume");
+    let paused_now = json_body(
+        app.post(&pause, json!({ "on": false, "duration_s": 1800 }), Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(paused_now["toggle"]["on"], false);
+    assert!(*paused.lock().unwrap());
+
+    let log = json_body(app.get(&format!("/api/tiles/{lidarr}/actions"), Some(&c)).await).await;
+    let ops: Vec<(&str, &Value)> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["op"].as_str().unwrap(), &e["error"]))
+        .collect();
+    assert_eq!(
+        ops,
+        [
+            ("search_missing", &json!("command_recent")),
+            ("search_missing", &Value::Null)
+        ]
+    );
+    let log = json_body(app.get(&format!("/api/tiles/{nzbget}/actions"), Some(&c)).await).await;
+    assert_eq!(log[0]["op"], "pause", "pas de durée pour un simple interrupteur");
+}
+
+#[tokio::test]
 async fn appearance_accepts_weather_place_and_resources() {
     let app = TestApp::new("/");
     let c = app.admin().await;

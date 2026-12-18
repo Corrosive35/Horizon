@@ -262,7 +262,8 @@ async fn run_action(
         ));
     }
     let outcome = match kind {
-        Kind::Toggle => toggle(&state, &link, tile, &action, &req).await,
+        Kind::Toggle { timed } => toggle(&state, &link, tile, &action, timed, &req).await,
+        Kind::Command => command(&state, &link, tile, &action).await,
         Kind::Item { list, .. } => item(&state, &link, tile, &action, list, &req).await,
     };
     state.live.end(tile);
@@ -297,14 +298,15 @@ fn invalid(code: &'static str, message: &'static str) -> ApiError {
     ApiError::invalid(code, message)
 }
 
-async fn toggle(state: &AppState, link: &Link, tile: i64, action: &str, req: &ActionRequest) -> Outcome {
+async fn toggle(state: &AppState, link: &Link, tile: i64, action: &str, timed: bool, req: &ActionRequest) -> Outcome {
     let app = &link.app.id;
     let on = req.on.unwrap_or(true);
-    let duration = req.duration_s.filter(|_| !on);
+    let duration = req.duration_s.filter(|_| !on && timed);
+    let (normal, other) = actions::toggle_ops(action);
     let op = match (on, duration) {
-        (true, _) => "resume".to_owned(),
-        (false, Some(s)) => format!("pause:{s}"),
-        (false, None) => "pause".to_owned(),
+        (true, _) => normal.to_owned(),
+        (false, Some(s)) => format!("{other}:{s}"),
+        (false, None) => other.to_owned(),
     };
     let outcome = |result| Outcome {
         op: op.clone(),
@@ -328,10 +330,58 @@ async fn toggle(state: &AppState, link: &Link, tile: i64, action: &str, req: &Ac
             action: action.to_owned(),
             on,
             until_ms,
+            timed,
         }),
         Err(_) => None,
     };
     outcome(Ok(ActionResult { toggle, list: None }))
+}
+
+async fn command(state: &AppState, link: &Link, tile: i64, action: &str) -> Outcome {
+    let mut outcome = Outcome {
+        op: action.to_owned(),
+        target: None,
+        result: Err(invalid("action_invalid", "Paramètres de l'action invalides.")),
+    };
+    let Some(plan) = actions::command(&link.app.id, action) else {
+        return outcome;
+    };
+    if !state.live.command_due(tile, action) {
+        outcome.result = Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "command_recent",
+            "Cette commande a déjà été lancée il y a moins de 5 minutes.",
+        ));
+        return outcome;
+    }
+    let read = match &plan.read {
+        Some(request) => match link.caller(state, tile, false).fetch(request).await {
+            Ok(body) => Some(body),
+            Err(p) => {
+                outcome.result = Err(app_error(&p));
+                return outcome;
+            }
+        },
+        None => None,
+    };
+    let requests = (plan.build)(read.as_ref());
+    if requests.is_empty() {
+        outcome.result = Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "nothing_to_run",
+            "L'application n'a rien à lancer pour cette commande.",
+        ));
+        return outcome;
+    }
+    for request in &requests {
+        if let Err(p) = link.caller(state, tile, true).fetch(request).await {
+            outcome.result = Err(app_error(&p));
+            return outcome;
+        }
+    }
+    state.live.command_ran(tile, action);
+    outcome.result = Ok(ActionResult::default());
+    outcome
 }
 
 async fn item(state: &AppState, link: &Link, tile: i64, action: &str, list: &str, req: &ActionRequest) -> Outcome {

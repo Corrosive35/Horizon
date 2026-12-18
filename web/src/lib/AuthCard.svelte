@@ -19,7 +19,7 @@
 
 <style>
   .page {
-    min-height: 100vh;
+    min-height: calc(100vh / var(--zoom));
     display: grid;
     place-items: center;
     padding: 24px 16px;

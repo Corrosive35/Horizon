@@ -2,13 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
   contents: read
 
-# Un run plus ancien ne doit pas republier `latest` après un plus récent.
+# Un run plus ancien ne doit pas republier `latest` (ou `dev`) après un plus récent.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -109,8 +109,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # `main` publie `latest`, `dev` publie `dev` : de quoi essayer sans toucher à l'image des utilisateurs.
           tags: |
-            ghcr.io/corrosive35/horizon:latest
+            ghcr.io/corrosive35/horizon:${{ github.ref_name == 'main' && 'latest' || 'dev' }}
             ghcr.io/corrosive35/horizon:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

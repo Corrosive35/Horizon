@@ -33,8 +33,8 @@
 
 <style>
   .dialog {
-    width: min(520px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
+    width: min(520px, calc(100vw / var(--zoom) - 32px));
+    max-height: calc(100vh / var(--zoom) - 48px);
     padding: 0;
     color: var(--text);
     display: flex;
@@ -45,7 +45,7 @@
     display: flex;
   }
   .dialog.wide {
-    width: min(720px, calc(100vw - 32px));
+    width: min(720px, calc(100vw / var(--zoom) - 32px));
   }
   .dialog::backdrop {
     background: rgba(5, 8, 18, 0.55);

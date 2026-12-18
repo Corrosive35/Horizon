@@ -167,8 +167,8 @@
 <style>
   .panel {
     margin: 0 0 0 auto;
-    width: min(480px, 100vw);
-    max-width: 100vw;
+    width: min(480px, calc(100vw / var(--zoom)));
+    max-width: calc(100vw / var(--zoom));
     height: 100%;
     max-height: 100%;
     padding: 0;
@@ -258,7 +258,7 @@
   }
   @media (max-width: 640px) {
     .panel {
-      width: 100vw;
+      width: calc(100vw / var(--zoom));
       border-left: 0;
     }
   }

@@ -24,6 +24,9 @@ pub struct Access {
     pub self_signed: bool,
     #[serde(default)]
     pub hint: Option<Localized>,
+    /// Service en ligne : adresse proposée telle quelle, au lieu d'une adresse sur votre serveur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -51,6 +54,9 @@ pub struct Api {
     pub param: Option<String>,
     #[serde(default, skip_serializing)]
     pub extra_headers: BTreeMap<String, String>,
+    /// Service en ligne qui sert son API sur un autre domaine (github.com → api.github.com).
+    #[serde(default, skip_serializing)]
+    pub public: Option<PublicApi>,
     /// En-tête anti-CSRF : l'app répond 409 en donnant sa valeur, à renvoyer ensuite (Transmission).
     #[serde(default, skip_serializing)]
     pub handshake: Option<String>,
@@ -69,6 +75,12 @@ pub struct Api {
     pub key_help: Localized,
     pub least_privilege: Localized,
     pub fields: Vec<Field>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PublicApi {
+    pub host: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -320,6 +332,10 @@ fn check(app: &App) -> Result<(), String> {
     if !api.fields.iter().all(|f| ids.insert(f.id.as_str())) {
         return Err("[api] : champs en double".to_owned());
     }
+    let https = |u: &str| reqwest::Url::parse(u).is_ok_and(|u| u.scheme() == "https" && u.has_host());
+    if !app.access.url.as_deref().is_none_or(https) || !api.public.as_ref().is_none_or(|p| https(&p.url)) {
+        return Err("adresse https:// attendue".to_owned());
+    }
     if api.auth != "none" && !api.fields.iter().any(|f| f.secret) {
         return Err("[api] : aucun champ secret".to_owned());
     }
@@ -425,8 +441,8 @@ mod tests {
     fn sites_are_valid_and_dark_logos_have_a_light_variant() {
         let catalog = Catalog::load().unwrap();
         assert!(catalog.sites().len() >= 50);
-        let github = catalog.sites().iter().find(|s| s.id == "github").unwrap();
-        let icon = github.icon.as_deref().unwrap();
+        let notion = catalog.sites().iter().find(|s| s.id == "notion").unwrap();
+        let icon = notion.icon.as_deref().unwrap();
         assert_ne!(catalog.themed_icon(icon, true), catalog.themed_icon(icon, false));
         assert_eq!(catalog.themed_icon("youtube", true), catalog.icon("youtube"));
     }

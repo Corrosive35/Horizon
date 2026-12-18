@@ -101,6 +101,7 @@
   }
 
   function appUrl(a: CatalogApp): string {
+    if (a.access.url) return a.access.url;
     const host = location.hostname.includes(':') ? `[${location.hostname}]` : location.hostname || 'localhost';
     const { scheme, port, path } = a.access;
     const defaultPort = (scheme === 'http' && port === 80) || (scheme === 'https' && port === 443);
@@ -113,8 +114,8 @@
     form.description = a.description[locale];
     form.app_id = a.id;
     form.icon = `catalog:${a.icon}`;
-    form.status = true;
-    hint = a.access.hint?.[locale] ?? t.urlPrefilled;
+    form.status = !a.access.url;
+    hint = a.access.hint?.[locale] ?? (a.access.url ? '' : t.urlPrefilled);
     widgets = a.widgets.slice(0, 2).map((w) => w.id);
     fields = emptyFields(a.id);
     selfSigned = a.access.self_signed;

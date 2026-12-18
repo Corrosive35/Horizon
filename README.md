@@ -68,6 +68,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   indique où trouver la clé et comment la limiter au strict nécessaire. Chaque donnée a son rythme : débits, lectures
   en cours et charge du processeur toutes les 10 secondes, files et alertes chaque minute, bibliothèques, stockage et
   calendriers toutes les 5 minutes.
+- **GitHub** : avec un jeton d'accès personnel, la tuile GitHub affiche vos notifications non lues, les pull requests
+  à relire et celles que vous avez ouvertes, les tickets qui vous sont assignés, et pour un dépôt suivi, le résultat
+  de la dernière exécution des Actions et ses étoiles.
 - **Actions** : désactivées par défaut, elles s'activent tuile par tuile et sont réservées aux administrateurs.
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer

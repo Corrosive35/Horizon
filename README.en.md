@@ -63,6 +63,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum. Each figure has
   its own pace: transfer speeds, now playing and CPU load every 10 seconds, queues and alerts every minute,
   libraries, storage and calendars every 5 minutes.
+- **GitHub**: with a personal access token, the GitHub tile shows your unread notifications, pull requests to review
+  and the ones you opened, issues assigned to you, and for a followed repository, the result of the latest Actions
+  run and its stars.
 - **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on
   the tile pauses blocking for 5 min, 30 min, 1 h or until resumed. Unraid: "See all" opens the panel of containers,
   VMs and disks, with start, stop and restart (stopping asks for confirmation); the star pins a container on the

@@ -975,6 +975,50 @@ async fn app_status_and_widgets_keep_keys_on_the_server() {
 }
 
 #[tokio::test]
+async fn github_widgets_send_the_token_and_api_version() {
+    use axum::http::HeaderMap;
+    use axum::routing::get;
+
+    let authorized = |h: &HeaderMap| {
+        h.get("authorization").is_some_and(|v| v == "Bearer jeton-github")
+            && h.get("x-github-api-version").is_some_and(|v| v == "2022-11-28")
+    };
+    let github = axum::Router::new()
+        .route(
+            "/notifications",
+            get(move |h: HeaderMap| async move {
+                if authorized(&h) {
+                    Ok(axum::Json(json!([{ "id": "1" }, { "id": "2" }, { "id": "3" }])))
+                } else {
+                    Err(StatusCode::UNAUTHORIZED)
+                }
+            }),
+        )
+        .route(
+            "/repos/octocat/hello-world/actions/runs",
+            get(|| async {
+                axum::Json(json!({ "workflow_runs": [
+                    { "status": "completed", "conclusion": "success", "head_branch": "main" }] }))
+            }),
+        );
+    let url = fake_app(github).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = json!({ "section_id": section, "name": "GitHub", "url": url, "app_id": "github",
+        "integration": { "fields": { "api_key": "jeton-github", "repository": "octocat/hello-world" },
+            "widgets": ["notifications", "workflow"] } });
+    let d = json_body(app.post("/api/tiles", tile, Some(&c)).await).await;
+    let id = d["boards"][0]["sections"][0]["tiles"][0]["id"].as_i64().unwrap();
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let widgets = &live["tiles"][id.to_string()]["widgets"];
+    assert_eq!(widgets[0]["stats"][0]["value"], 3.0);
+    assert_eq!(widgets[1]["stats"][0]["value"]["fr"], "réussie");
+    assert_eq!(widgets[1]["stats"][0]["tone"], "good");
+}
+
+#[tokio::test]
 async fn session_apps_log_in_once_and_status_reports_failures() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 

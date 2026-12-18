@@ -197,7 +197,8 @@ export interface CatalogApp {
   icon: string;
   keywords: string[];
   description: Localized;
-  access: { scheme: string; port: number; path: string; self_signed: boolean; hint: Localized | null };
+  /** `url` : service en ligne, proposé à son adresse publique. */
+  access: { scheme: string; port: number; path: string; self_signed: boolean; hint: Localized | null; url?: string };
   api?: CatalogApi;
   widgets: { id: string; name: Localized }[];
   actions: ActionDef[];

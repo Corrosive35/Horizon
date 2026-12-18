@@ -384,15 +384,6 @@ keywords = ["traduction", "translation", "traducteur", "translator"]
 description = { fr = "Traduction automatique", en = "Machine translation" }
 
 [[sites]]
-id = "github"
-name = "GitHub"
-category = "dev"
-url = "https://github.com"
-icon = "github"
-keywords = ["git", "code", "dépôts", "repositories"]
-description = { fr = "Hébergement de code", en = "Code hosting" }
-
-[[sites]]
 id = "gitlab"
 name = "GitLab"
 category = "dev"

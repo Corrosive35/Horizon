@@ -5,6 +5,8 @@ use super::{Ctx, Label, Parser, Plan, Request, Stat, Tone, Unit, len, num, perce
 const ENTITIES_MAX: usize = 6;
 const CERT_WARNING_DAYS: i64 = 14;
 const NAMED_MAX: usize = 3;
+/// Notifications lues en une page : au-delà, la tuile affiche « 50+ ».
+const GITHUB_PAGE: usize = 50;
 
 const UNRAID_ARRAY: &str = "query { array { state capacity { kilobytes { used total } } } }";
 const UNRAID_DISKS: &str = "query { array { disks { status temp } parities { status temp } } }";
@@ -154,6 +156,17 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
             "/repos/issues/search?type=pulls&state=open&limit=50",
             forge_pull_requests,
         ),
+        ("github", "notifications") => one(format!("/notifications?per_page={GITHUB_PAGE}"), github_notifications),
+        ("github", "pull_requests") => Some(Plan {
+            requests: vec![
+                get(github_search("is:pr is:open review-requested:@me")),
+                get(github_search("is:pr is:open author:@me")),
+            ],
+            parse: github_pull_requests,
+        }),
+        ("github", "issues") => one(github_search("is:issue is:open assignee:@me"), github_issues),
+        ("github", "workflow") => github_repo(ctx, "/actions/runs?per_page=1", github_workflow),
+        ("github", "repository") => github_repo(ctx, "", github_repository),
         ("mailcow", "containers") => one("/get/status/containers", mailcow_containers),
         ("mailcow", "queue") => one("/get/mailq/all", mailcow_queue),
         ("mailcow", "quarantine") => one("/get/quarantine/all", mailcow_quarantine),
@@ -194,6 +207,38 @@ fn entity_ids(ctx: &Ctx) -> Vec<String> {
         .take(ENTITIES_MAX)
         .map(str::to_owned)
         .collect()
+}
+
+fn github_search(query: &str) -> String {
+    format!("/search/issues?q={}&per_page=1", query.replace(' ', "+"))
+}
+
+/// Sans dépôt suivi valable, le widget le signale au lieu d'interroger GitHub.
+fn github_repo(ctx: &Ctx, path: &str, parse: Parser) -> Option<Plan> {
+    match repository(ctx) {
+        Some(repo) => one(format!("/repos/{repo}{path}"), parse),
+        None => Some(Plan {
+            requests: Vec::new(),
+            parse: github_no_repository,
+        }),
+    }
+}
+
+/// Dépôt `propriétaire/nom`, ou son adresse github.com, validé avant de composer un chemin.
+fn repository(ctx: &Ctx) -> Option<String> {
+    let raw = ctx.fields.get("repository")?.trim().trim_end_matches('/');
+    let raw = raw.strip_suffix(".git").unwrap_or(raw);
+    let raw = raw.split_once("github.com/").map_or(raw, |(_, r)| r);
+    let (owner, name) = raw.split_once('/')?;
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    (valid(owner) && valid(name)).then(|| format!("{owner}/{name}"))
 }
 
 fn state(fr: &'static str, en: &'static str, value_fr: &str, value_en: &str) -> Stat {
@@ -1047,6 +1092,65 @@ fn forge_pull_requests(r: &[Value]) -> Option<Vec<Stat>> {
     Some(vec![Stat::count("Ouvertes", "Open", len(&r[0], "")?)])
 }
 
+fn github_notifications(r: &[Value]) -> Option<Vec<Stat>> {
+    let unread = r[0].as_array()?.len();
+    Some(vec![if unread >= GITHUB_PAGE {
+        Stat::text("Non lues", "Unread", format!("{GITHUB_PAGE}+"))
+    } else {
+        Stat::count("Non lues", "Unread", unread as f64)
+    }])
+}
+
+fn github_pull_requests(r: &[Value]) -> Option<Vec<Stat>> {
+    let review = num(&r[0], "/total_count")?;
+    Some(vec![
+        Stat::count("À relire", "To review", review).tone_if(review > 0.0, Tone::Warn),
+        Stat::count("Ouvertes", "Open", num(&r[1], "/total_count")?),
+    ])
+}
+
+fn github_issues(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![Stat::count("Assignés", "Assigned", num(&r[0], "/total_count")?)])
+}
+
+fn github_workflow(r: &[Value]) -> Option<Vec<Stat>> {
+    let Some(run) = r[0].pointer("/workflow_runs/0") else {
+        return Some(vec![state("Actions", "Actions", "aucune exécution", "no run")]);
+    };
+    let (fr, en, tone) = match (text(run, "/status")?, text(run, "/conclusion")) {
+        ("completed", Some("success")) => ("réussie", "passed", Some(Tone::Good)),
+        ("completed", Some("failure" | "timed_out" | "startup_failure")) => ("échouée", "failed", Some(Tone::Bad)),
+        ("completed", Some("action_required")) => ("à valider", "awaiting approval", Some(Tone::Warn)),
+        ("completed", Some("cancelled")) => ("annulée", "cancelled", None),
+        ("completed", _) => ("terminée", "done", None),
+        _ => ("en cours", "running", None),
+    };
+    let branch = text(run, "/head_branch").unwrap_or_default();
+    Some(vec![Stat {
+        label: Label::Text(format!("CI {branch}").trim_end().to_owned()),
+        value: json!({ "fr": fr, "en": en }),
+        unit: Unit::Text,
+        tone,
+    }])
+}
+
+fn github_repository(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Étoiles", "Stars", num(&r[0], "/stargazers_count")?),
+        Stat::count(
+            "Tickets et PR ouverts",
+            "Open issues and PRs",
+            num(&r[0], "/open_issues_count")?,
+        ),
+    ])
+}
+
+fn github_no_repository(_: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        state("Dépôt", "Repository", "à indiquer", "not set").tone(Tone::Warn),
+    ])
+}
+
 fn mailcow_containers(r: &[Value]) -> Option<Vec<Stat>> {
     let all = r[0].as_object()?;
     let running = all.values().filter(|c| c["state"] == "running").count();
@@ -1179,7 +1283,13 @@ mod tests {
     use super::*;
 
     fn run(app: &str, widget: &str, responses: &[Value]) -> Vec<(String, Value)> {
-        let fields = HashMap::from([("entities".to_owned(), "sensor.salon, light.cuisine".to_owned())]);
+        let fields = HashMap::from([
+            ("entities".to_owned(), "sensor.salon, light.cuisine".to_owned()),
+            (
+                "repository".to_owned(),
+                "https://github.com/octocat/hello-world".to_owned(),
+            ),
+        ]);
         let plan = plan(
             app,
             widget,
@@ -1675,5 +1785,69 @@ mod tests {
             today: 0,
         });
         assert_eq!(ids, ["sensor.ok", "switch.prise_1"]);
+    }
+
+    #[test]
+    fn github_widgets() {
+        let page = Value::from(vec![json!({}); GITHUB_PAGE]);
+        assert_eq!(
+            value(&run("github", "notifications", &[json!([{}, {}])]), "Unread"),
+            2.0
+        );
+        assert_eq!(value(&run("github", "notifications", &[page]), "Unread"), "50+");
+        let prs = run(
+            "github",
+            "pull_requests",
+            &[json!({ "total_count": 2 }), json!({ "total_count": 5 })],
+        );
+        assert_eq!(
+            (value(&prs, "To review"), value(&prs, "Open")),
+            (json!(2.0), json!(5.0))
+        );
+        let runs = |status: &str, conclusion: Value| json!({ "workflow_runs": [{ "status": status, "conclusion": conclusion, "head_branch": "main" }] });
+        let ci = run("github", "workflow", &[runs("completed", json!("failure"))]);
+        assert_eq!(value(&ci, "CI main"), json!({ "fr": "échouée", "en": "failed" }));
+        let ci = run("github", "workflow", &[runs("in_progress", Value::Null)]);
+        assert_eq!(value(&ci, "CI main")["en"], "running");
+        let repo = run(
+            "github",
+            "repository",
+            &[json!({ "stargazers_count": 12, "open_issues_count": 3 })],
+        );
+        assert_eq!(value(&repo, "Stars"), 12.0);
+
+        let plan_with = |repo: &str| {
+            let fields = HashMap::from([("repository".to_owned(), repo.to_owned())]);
+            plan(
+                "github",
+                "workflow",
+                &Ctx {
+                    fields: &fields,
+                    today: 0,
+                },
+            )
+            .unwrap()
+            .requests
+            .into_iter()
+            .map(|r| r.path)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            plan_with(" octocat/Hello-World.git "),
+            ["/repos/octocat/Hello-World/actions/runs?per_page=1"]
+        );
+        for bad in ["", "octocat", "../x", "a/b/c", "a/b?x=1", "a/.."] {
+            assert!(plan_with(bad).is_empty(), "{bad}");
+        }
+        let missing = plan(
+            "github",
+            "repository",
+            &Ctx {
+                fields: &HashMap::new(),
+                today: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!((missing.parse)(&[]).unwrap()[0].tone, Some(Tone::Warn));
     }
 }

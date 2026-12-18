@@ -1,0 +1,63 @@
+id = "github"
+name = "GitHub"
+category = "dev"
+website = "https://github.com"
+icon = "github"
+keywords = ["git", "code", "dépôts", "repositories", "pull requests", "actions"]
+description = { fr = "Hébergement de code", en = "Code hosting" }
+studied = "2026-12-18"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+url = "https://github.com/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/"
+public = { host = "github.com", url = "https://api.github.com/" }
+docs = "https://docs.github.com/rest"
+auth = "bearer"
+extra_headers = { "X-GitHub-Api-Version" = "2022-11-28" }
+key_help = { fr = "Sur GitHub : Settings › Developer settings › Personal access tokens. Les notifications exigent un jeton classique (Tokens (classic)) avec la portée notifications. Sans elles, préférez un jeton à droits fins (Fine-grained tokens) en lecture seule : Pull requests, Issues et Actions.", en = "On GitHub: Settings › Developer settings › Personal access tokens. Notifications require a classic token (Tokens (classic)) with the notifications scope. Without them, prefer a read-only fine-grained token: Pull requests, Issues and Actions." }
+least_privilege = { fr = "Jeton à droits fins en lecture seule, ou jeton classique limité à la portée notifications ; la portée repo, nécessaire pour un dépôt privé, donne aussi l'écriture. Fixez une date d'expiration.", en = "Read-only fine-grained token, or a classic token limited to the notifications scope; the repo scope, needed for a private repository, also grants write access. Set an expiration date." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'accès personnel", en = "Personal access token" }
+secret = true
+
+[[api.fields]]
+id = "repository"
+label = { fr = "Dépôt suivi, pour les widgets Actions et Dépôt (propriétaire/nom)", en = "Followed repository, for the Actions and Repository widgets (owner/name)" }
+optional = true
+placeholder = "octocat/hello-world"
+
+[[widgets]]
+id = "notifications"
+name = { fr = "Notifications non lues", en = "Unread notifications" }
+
+[[widgets]]
+id = "pull_requests"
+name = { fr = "Pull requests à relire et ouvertes", en = "Pull requests to review and open" }
+
+[[widgets]]
+id = "issues"
+name = { fr = "Tickets qui vous sont assignés", en = "Issues assigned to you" }
+refresh = "slow"
+
+[[widgets]]
+id = "workflow"
+name = { fr = "Dernière exécution des Actions du dépôt suivi", en = "Latest Actions run of the followed repository" }
+
+[[widgets]]
+id = "repository"
+name = { fr = "Étoiles et tickets du dépôt suivi", en = "Stars and issues of the followed repository" }
+refresh = "slow"

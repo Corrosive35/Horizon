@@ -330,6 +330,18 @@ pub fn app_root(address: &str, access_path: Option<&str>) -> Option<Url> {
     Some(url)
 }
 
+/// Racine de l'API : celle de l'app, sauf pour un service en ligne qui sert son API sur un autre domaine.
+pub fn api_root(api: Option<&Api>, root: Url) -> Url {
+    let Some(public) = api.and_then(|a| a.public.as_ref()) else {
+        return root;
+    };
+    let host = root.host_str().map(|h| h.strip_prefix("www.").unwrap_or(h));
+    match Url::parse(&public.url) {
+        Ok(url) if host == Some(public.host.as_str()) => url,
+        _ => root,
+    }
+}
+
 pub fn join(root: &Url, path: &str) -> Option<Url> {
     Url::parse(&format!("{}{path}", root.as_str().trim_end_matches('/'))).ok()
 }
@@ -442,6 +454,7 @@ fn targets(conn: &Connection, audience: &Audience, catalog: &Catalog) -> Result<
         let integration = match (app, root, r.get::<_, Option<Vec<u8>>>(6)?) {
             (Some(app), Some(root), Some(secret)) => {
                 let updated_ms: i64 = r.get(10)?;
+                let root = api_root(app.api.as_ref(), root);
                 Some(Integration {
                     app_id: app.id.clone(),
                     key: integration_key(updated_ms, &root),
@@ -1414,6 +1427,21 @@ mod tests {
         assert_eq!(envelope_error(&json!({ "result": true, "error": null, "id": 1 })), None);
         let offline = json!({ "id": 1, "error": null, "result": { "connected": false, "stats": {} } });
         assert_eq!(envelope_error(&offline), Some("daemon_disconnected"));
+    }
+
+    #[test]
+    fn github_api_is_served_on_its_own_domain() {
+        let catalog = Catalog::load().unwrap();
+        let api = catalog.get("github").and_then(|a| a.api.as_ref());
+        let root = |u: &str| api_root(api, app_root(u, Some("/")).unwrap()).to_string();
+        assert_eq!(root("https://github.com/"), "https://api.github.com/");
+        assert_eq!(root("https://www.github.com/octocat"), "https://api.github.com/");
+        assert_eq!(root("http://127.0.0.1:9000/"), "http://127.0.0.1:9000/");
+        let sonarr = catalog.get("sonarr").and_then(|a| a.api.as_ref());
+        assert_eq!(
+            api_root(sonarr, app_root("https://github.com/", Some("/")).unwrap()).as_str(),
+            "https://github.com/"
+        );
     }
 
     #[test]

@@ -137,6 +137,7 @@ async fn open(state: &AppState, tile: i64) -> Result<Link, ApiError> {
         .filter(|a| a.api.is_some())
         .ok_or_else(not_connected)?;
     let root = live::app_root(&probe_url.unwrap_or(url), Some(&app.access.path)).ok_or_else(not_connected)?;
+    let root = live::api_root(app.api.as_ref(), root);
     let mut fields: HashMap<String, String> = serde_json::from_str(&clear).unwrap_or_default();
     let secrets: HashMap<String, String> = state
         .secrets

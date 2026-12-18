@@ -62,10 +62,10 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 - **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on
   the tile pauses blocking for 5 min, 30 min, 1 h or until resumed. Unraid: "See all" opens the panel of containers,
   VMs and disks, with start, stop and restart (stopping asks for confirmation); the star pins a container on the
-  tile. For Unraid, a second key reserved to actions keeps the reading key on the "guest" role. qBittorrent and
-  Transmission: a turtle mode switch; SABnzbd, Deluge and NZBGet: a pause switch. Sonarr, Radarr, Lidarr and Bazarr
-  (missing search), Jellyfin, Plex, Emby and Navidrome (library scan), Speedtest Tracker (speed test): a button on
-  the tile starts the command, at most once every 5 minutes.
+  tile. TrueNAS: the same panel for apps and VMs. For both systems, a second key reserved to actions leaves the
+  reading key read-only. qBittorrent and Transmission: a turtle mode switch; SABnzbd, Deluge and NZBGet: a pause
+  switch. Sonarr, Radarr, Lidarr and Bazarr (missing search), Jellyfin, Plex, Emby and Navidrome (library scan),
+  Speedtest Tracker (speed test): a button on the tile starts the command, at most once every 5 minutes.
   Every action is recorded in a log, shown in the tile dialog.
 - **Find**: press `/` (or Ctrl+K) to search all tiles.
 - **Customise**: account menu › Appearance (background, color, tile size, clock, weather, server resources). The
@@ -109,7 +109,7 @@ API keys are encrypted in the database with a key unique to your installation, `
 folder on first start. They are never sent back to the browser. Back up `secret.key` together with
 `horizon.sqlite`: without it, app keys will have to be entered again.
 
-TrueNAS requires an `https://` address: Horizon refuses to send its key over `http://`, because TrueNAS revokes a
+TrueNAS requires an `https://` address: Horizon refuses to send its keys over `http://`, because TrueNAS revokes a
 key received unencrypted.
 
 ## Backup

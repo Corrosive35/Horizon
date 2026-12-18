@@ -20,4 +20,4 @@ export function logLine(entry: LogEntry): string {
   return `${when} · ${entry.user ?? '?'} · ${what}`;
 }
 
-export const STATE_ORDER: ItemState[] = ['error', 'running', 'ok', 'paused', 'stopped'];
+export const STATE_ORDER: ItemState[] = ['error', 'busy', 'running', 'ok', 'paused', 'stopped'];

@@ -1135,10 +1135,23 @@ async fn truenas_reads_over_one_websocket_session() {
     let port = listener.local_addr().unwrap().port();
     let paths = Arc::new(Mutex::new(Vec::<String>::new()));
     let calls = Arc::new(Mutex::new(Vec::<String>::new()));
-    let (seen_paths, seen_calls) = (Arc::clone(&paths), Arc::clone(&calls));
+    let writes = Arc::new(Mutex::new(Vec::<(String, String, Value)>::new()));
+    let plex_running = Arc::new(Mutex::new(true));
+    let (seen_paths, seen_calls, seen_writes, plex) = (
+        Arc::clone(&paths),
+        Arc::clone(&calls),
+        Arc::clone(&writes),
+        Arc::clone(&plex_running),
+    );
     tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
-            let (acceptor, paths, calls) = (acceptor.clone(), Arc::clone(&seen_paths), Arc::clone(&seen_calls));
+            let (acceptor, paths, calls, writes, plex) = (
+                acceptor.clone(),
+                Arc::clone(&seen_paths),
+                Arc::clone(&seen_calls),
+                Arc::clone(&seen_writes),
+                Arc::clone(&plex),
+            );
             tokio::spawn(async move {
                 let Ok(tls) = acceptor.accept(tcp).await else { return };
                 let record = |request: &WsRequest, response: WsResponse| {
@@ -1148,7 +1161,9 @@ async fn truenas_reads_over_one_websocket_session() {
                 let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(tls, record).await else {
                     return;
                 };
-                let mut authenticated = false;
+                let mut user: Option<String> = None;
+                let denied = json!({ "code": -32001, "message": "Method call error",
+                    "data": { "errname": "EACCES", "reason": "Not authorized" } });
                 while let Some(Ok(Message::Text(text))) = ws.next().await {
                     let call: Value = serde_json::from_str(&text).unwrap();
                     let method = call["method"].as_str().unwrap().to_owned();
@@ -1156,18 +1171,37 @@ async fn truenas_reads_over_one_websocket_session() {
                     let outcome = match method.as_str() {
                         "auth.login_ex" => {
                             let p = &call["params"][0];
-                            authenticated = p["mechanism"] == "API_KEY_PLAIN"
-                                && p["username"] == "horizon"
-                                && p["api_key"] == "1-clé";
-                            Ok(json!({ "response_type": if authenticated { "SUCCESS" } else { "AUTH_ERR" } }))
+                            let known = [("horizon", "1-clé"), ("horizon-actions", "2-actions")];
+                            user = known
+                                .iter()
+                                .find(|(u, k)| {
+                                    p["mechanism"] == "API_KEY_PLAIN" && p["username"] == *u && p["api_key"] == *k
+                                })
+                                .map(|(u, _)| (*u).to_owned());
+                            Ok(json!({ "response_type": if user.is_some() { "SUCCESS" } else { "AUTH_ERR" } }))
                         }
-                        _ if !authenticated => Err(json!({ "code": -32001, "message": "Method call error",
-                            "data": { "errname": "EACCES", "reason": "Not authenticated" } })),
+                        _ if user.is_none() => Err(denied.clone()),
                         "pool.query" => {
                             Ok(json!([{ "name": "tank", "healthy": true, "size": 1000, "allocated": 250 }]))
                         }
                         "alert.list" => Ok(json!([{ "level": "WARNING", "dismissed": false }])),
-                        "app.query" => Ok(json!([{ "name": "plex", "state": "RUNNING", "upgrade_available": false }])),
+                        "app.query" => {
+                            let state = if *plex.lock().unwrap() { "RUNNING" } else { "STOPPED" };
+                            Ok(json!([{ "name": "plex", "state": state, "upgrade_available": false }]))
+                        }
+                        "app.stop" => {
+                            let who = user.clone().unwrap();
+                            writes
+                                .lock()
+                                .unwrap()
+                                .push((who.clone(), method.clone(), call["params"].clone()));
+                            if who == "horizon-actions" {
+                                *plex.lock().unwrap() = false;
+                                Ok(json!(42))
+                            } else {
+                                Err(denied.clone())
+                            }
+                        }
                         _ => Err(json!({ "code": -32601, "message": "Method not found" })),
                     };
                     let notification = json!({ "jsonrpc": "2.0", "method": "collection_update", "params": {} });
@@ -1227,6 +1261,47 @@ async fn truenas_reads_over_one_websocket_session() {
             "auth.login_ex",
             "auth.login_ex",
             "pool.query"
+        ]
+    );
+
+    let with_actions = |name: &str, action_key: &str| {
+        json!({ "section_id": section, "name": name, "url": format!("https://127.0.0.1:{port}/"), "app_id": "truenas",
+            "integration": { "fields": { "username": "horizon", "api_key": "1-clé",
+            "action_username": "horizon-actions", "action_api_key": action_key }, "self_signed": true,
+            "widgets": ["apps"], "actions": ["app_power"] } })
+    };
+    let mut ids = Vec::new();
+    for t in [with_actions("D", ""), with_actions("E", "2-actions")] {
+        let d = json_body(app.post("/api/tiles", t, Some(&c)).await).await;
+        let tiles = d["boards"][0]["sections"][0]["tiles"].as_array().unwrap().clone();
+        ids.push(tiles.last().unwrap()["id"].as_i64().unwrap());
+    }
+    let list = json_body(app.get(&format!("/api/tiles/{}/lists/apps", ids[1]), Some(&c)).await).await;
+    assert_eq!(list["items"][0]["ops"][0]["op"], "stop");
+    let stop = json!({ "op": "stop", "target": "plex" });
+    let refused = app
+        .post(
+            &format!("/api/tiles/{}/actions/app_power", ids[0]),
+            stop.clone(),
+            Some(&c),
+        )
+        .await;
+    assert_eq!(
+        json_body(refused).await["error"],
+        "auth_failed",
+        "la clé de lecture ne peut pas agir"
+    );
+    let stopped = json_body(
+        app.post(&format!("/api/tiles/{}/actions/app_power", ids[1]), stop, Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(stopped["list"]["items"][0]["state"], "stopped");
+    assert_eq!(
+        *writes.lock().unwrap(),
+        [
+            ("horizon".to_owned(), "app.stop".to_owned(), json!(["plex"])),
+            ("horizon-actions".to_owned(), "app.stop".to_owned(), json!(["plex"])),
         ]
     );
 }

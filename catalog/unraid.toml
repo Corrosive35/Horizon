@@ -37,7 +37,7 @@ secret = true
 
 [[api.fields]]
 id = "action_key"
-label = { fr = "Clé pour les actions (facultative)", en = "Key for actions (optional)" }
+label = { fr = "Clé pour les actions", en = "Key for actions" }
 secret = true
 optional = true
 

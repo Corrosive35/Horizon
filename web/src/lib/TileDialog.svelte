@@ -675,8 +675,7 @@
     flex: 1;
   }
   .risk {
-    display: inline-block;
-    margin-left: 4px;
+    justify-self: start;
     padding: 0 7px;
     border-radius: 999px;
     font-size: 0.72rem;

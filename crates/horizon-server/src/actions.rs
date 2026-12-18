@@ -17,6 +17,8 @@ pub enum State {
     Paused,
     Ok,
     Error,
+    /// Démarrage ou arrêt en cours : aucune opération proposée.
+    Busy,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -81,6 +83,19 @@ const POWER: &[OpSpec] = &[
     },
 ];
 
+const START_STOP: &[OpSpec] = &[
+    OpSpec {
+        op: "start",
+        from: &[State::Stopped, State::Error],
+        confirm: false,
+    },
+    OpSpec {
+        op: "stop",
+        from: &[State::Running],
+        confirm: true,
+    },
+];
+
 pub fn spec(app: &str, action: &str) -> Option<Kind> {
     match (app, action) {
         ("pihole", "pause_blocking") => Some(Kind::Toggle { timed: true }),
@@ -94,9 +109,13 @@ pub fn spec(app: &str, action: &str) -> Option<Kind> {
             list: "containers",
             ops: POWER,
         }),
-        ("unraid", "vm_power") => Some(Kind::Item {
+        ("unraid" | "truenas", "vm_power") => Some(Kind::Item {
             list: "vms",
             ops: POWER,
+        }),
+        ("truenas", "app_power") => Some(Kind::Item {
+            list: "apps",
+            ops: START_STOP,
         }),
         _ => None,
     }
@@ -195,6 +214,14 @@ pub fn list(app: &str, list: &str) -> Option<ListPlan> {
         ("unraid", "containers") => plan(UNRAID_CONTAINERS, unraid_containers),
         ("unraid", "vms") => plan(UNRAID_VMS, unraid_vms),
         ("unraid", "disks") => plan(UNRAID_DISKS, unraid_disks),
+        ("truenas", "apps") => Some(ListPlan {
+            request: post("app.query", json!([])),
+            parse: truenas_apps,
+        }),
+        ("truenas", "vms") => Some(ListPlan {
+            request: post("vm.query", json!([])),
+            parse: truenas_vms,
+        }),
         _ => None,
     }
 }
@@ -269,6 +296,9 @@ pub fn toggle_request(app: &str, action: &str, on: bool, duration_s: Option<u32>
 }
 
 pub fn item_request(app: &str, action: &str, op: &str, id: &str) -> Option<Request> {
+    if app == "truenas" {
+        return truenas_item(action, op, id);
+    }
     let query = match (app, action, op) {
         ("unraid", "container_power", "start") => "mutation ($id: PrefixedID!) { docker { start(id: $id) { id } } }",
         ("unraid", "container_power", "stop") => "mutation ($id: PrefixedID!) { docker { stop(id: $id) { id } } }",
@@ -281,6 +311,19 @@ pub fn item_request(app: &str, action: &str, op: &str, id: &str) -> Option<Reque
         _ => return None,
     };
     Some(graphql(query, Some(json!({ "id": id }))))
+}
+
+fn truenas_item(action: &str, op: &str, id: &str) -> Option<Request> {
+    let vm = || id.parse::<i64>().ok().map(Value::from);
+    let (method, target) = match (action, op) {
+        ("app_power", "start") => ("app.start", Value::from(id)),
+        ("app_power", "stop") => ("app.stop", Value::from(id)),
+        ("vm_power", "start") => ("vm.start", vm()?),
+        ("vm_power", "stop") => ("vm.stop", vm()?),
+        ("vm_power", "restart") => ("vm.restart", vm()?),
+        _ => return None,
+    };
+    Some(post(method, json!([target])))
 }
 
 /// Ajoute à chaque élément les opérations permises par les actions activées et par son état.
@@ -309,7 +352,7 @@ pub fn with_ops(app: &str, list: &str, enabled: &[String], mut items: Vec<Item>)
 
 /// L'identifiant d'action renvoyé au navigateur vient de cette liste, jamais de la requête.
 fn static_action(app: &str, action: &str) -> Option<&'static str> {
-    ["pause_blocking", "container_power", "vm_power"]
+    ["pause_blocking", "container_power", "vm_power", "app_power"]
         .into_iter()
         .find(|a| *a == action && spec(app, a).is_some())
 }
@@ -408,6 +451,50 @@ fn unraid_disks(v: &Value) -> Option<Vec<Item>> {
         }
     }
     Some(items)
+}
+
+fn truenas_apps(v: &Value) -> Option<Vec<Item>> {
+    Some(sorted(
+        v.as_array()?
+            .iter()
+            .filter_map(|a| {
+                Some(Item {
+                    id: a["name"].as_str()?.to_owned(),
+                    name: a["name"].as_str()?.to_owned(),
+                    state: match a["state"].as_str()? {
+                        "RUNNING" => State::Running,
+                        "STOPPED" => State::Stopped,
+                        "CRASHED" => State::Error,
+                        _ => State::Busy,
+                    },
+                    detail: a["human_version"].as_str().map(str::to_owned),
+                    ops: Vec::new(),
+                })
+            })
+            .collect(),
+    ))
+}
+
+fn truenas_vms(v: &Value) -> Option<Vec<Item>> {
+    Some(sorted(
+        v.as_array()?
+            .iter()
+            .filter_map(|m| {
+                Some(Item {
+                    id: m["id"].as_i64()?.to_string(),
+                    name: m["name"].as_str()?.to_owned(),
+                    state: match m["status"]["state"].as_str()? {
+                        "RUNNING" => State::Running,
+                        "STOPPED" => State::Stopped,
+                        "SUSPENDED" => State::Paused,
+                        _ => State::Error,
+                    },
+                    detail: None,
+                    ops: Vec::new(),
+                })
+            })
+            .collect(),
+    ))
 }
 
 #[cfg(test)]
@@ -553,5 +640,45 @@ mod tests {
             (disks[1].state, disks[1].detail.as_deref()),
             (State::Error, Some("dsbl"))
         );
+    }
+
+    #[test]
+    fn truenas_apps_and_vms() {
+        let apps = json!([
+            { "name": "plex", "state": "RUNNING", "human_version": "1.41.3_1.2.0" },
+            { "name": "immich", "state": "DEPLOYING" },
+            { "name": "nextcloud", "state": "CRASHED" },
+        ]);
+        let plan = list("truenas", "apps").unwrap();
+        assert_eq!(plan.request.path, "app.query");
+        let items = with_ops(
+            "truenas",
+            "apps",
+            &["app_power".to_owned()],
+            (plan.parse)(&apps).unwrap(),
+        );
+        let summary: Vec<(&str, State, Vec<&str>)> = items
+            .iter()
+            .map(|i| (i.name.as_str(), i.state, i.ops.iter().map(|o| o.op).collect()))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("immich", State::Busy, vec![]),
+                ("nextcloud", State::Error, vec!["start"]),
+                ("plex", State::Running, vec!["stop"]),
+            ]
+        );
+        assert!(!op_allowed("truenas", "app_power", "restart", State::Running));
+        let stop = item_request("truenas", "app_power", "stop", "plex").unwrap();
+        assert_eq!((stop.path.as_str(), stop.body), ("app.stop", Some(json!(["plex"]))));
+
+        let vms = json!([{ "id": 3, "name": "HomeAssistant", "status": { "state": "STOPPED" } }]);
+        let items = (list("truenas", "vms").unwrap().parse)(&vms).unwrap();
+        assert_eq!((items[0].id.as_str(), items[0].state), ("3", State::Stopped));
+        let restart = item_request("truenas", "vm_power", "restart", "3").unwrap();
+        assert_eq!((restart.path.as_str(), restart.body), ("vm.restart", Some(json!([3]))));
+        assert!(item_request("truenas", "vm_power", "start", "abc").is_none());
+        assert!(item_request("truenas", "app_power", "restart", "plex").is_none());
     }
 }

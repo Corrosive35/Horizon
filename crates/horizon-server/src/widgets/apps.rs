@@ -86,6 +86,9 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("truenas", "pools") => rpc("pool.query", json!([]), truenas_pools),
         ("truenas", "alerts") => rpc("alert.list", json!([]), truenas_alerts),
         ("truenas", "apps") => rpc("app.query", json!([]), truenas_apps),
+        ("frigate", "cameras") => one("/stats", frigate_cameras),
+        ("frigate", "detectors") => one("/stats", frigate_detectors),
+        ("frigate", "reviews") => one("/review/summary", frigate_reviews),
         ("speedtest-tracker", "latest") => one("/results/latest", speedtest_latest),
         ("traefik", "overview") => one("/overview", traefik_overview),
         ("proxmox-backup-server", "datastores") => one("/status/datastore-usage", pbs_datastores),
@@ -349,7 +352,6 @@ fn glances_disks(r: &[Value]) -> Option<Vec<Stat>> {
     (!stats.is_empty()).then_some(stats)
 }
 
-/// `device_status` est un champ de bits : 1 échec SMART, 2 échec selon les seuils de Scrutiny.
 fn truenas_pools(r: &[Value]) -> Option<Vec<Stat>> {
     let pools = r[0].as_array()?;
     let unhealthy = pools.iter().filter(|p| p["healthy"] != true).count();
@@ -398,6 +400,49 @@ fn truenas_apps(r: &[Value]) -> Option<Vec<Stat>> {
         stats.push(Stat::count("Mises à jour", "Updates", updates as f64).tone(Tone::Warn));
     }
     Some(stats)
+}
+
+/// `device_status` est un champ de bits : 1 échec SMART, 2 échec selon les seuils de Scrutiny.
+/// Frigate n'a pas d'indicateur « hors ligne » : une caméra dont le flux ne donne plus d'images est à 0 image/s.
+fn frigate_cameras(r: &[Value]) -> Option<Vec<Stat>> {
+    let cameras = r[0]["cameras"].as_object()?;
+    let online = cameras
+        .values()
+        .filter(|c| num(c, "/camera_fps").is_some_and(|fps| fps >= 0.1))
+        .count();
+    let detection_off = cameras.values().filter(|c| c["detection_enabled"] == false).count();
+    let mut stats = vec![ratio("En ligne", "Online", online, cameras.len())];
+    if detection_off > 0 {
+        stats.push(Stat::count("Détection coupée", "Detection off", detection_off as f64).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn frigate_detectors(r: &[Value]) -> Option<Vec<Stat>> {
+    let stats: Vec<Stat> = r[0]["detectors"]
+        .as_object()?
+        .iter()
+        .filter_map(|(name, d)| {
+            let speed = num(d, "/inference_speed")?;
+            Some(Stat {
+                label: Label::Text(name.clone()),
+                ..Stat::text("", "", format!("{speed:.0} ms"))
+            })
+        })
+        .take(NAMED_MAX)
+        .collect();
+    (!stats.is_empty()).then_some(stats)
+}
+
+/// Les éléments « vus » sont propres à chaque utilisateur depuis Frigate 0.16 : le compte d'Horizon ne voit jamais
+/// rien, seuls les totaux ont un sens.
+fn frigate_reviews(r: &[Value]) -> Option<Vec<Stat>> {
+    let day = r[0].get("last24Hours")?;
+    let total = |field: &str| num(day, &format!("/{field}")).unwrap_or_default();
+    Some(vec![
+        Stat::count("Alertes (24 h)", "Alerts (24 h)", total("total_alert")),
+        Stat::count("Détections (24 h)", "Detections (24 h)", total("total_detection")),
+    ])
 }
 
 fn scrutiny_disks(r: &[Value]) -> Option<Vec<Stat>> {
@@ -1589,6 +1634,34 @@ mod tests {
             (2.0.into(), 1.0.into())
         );
         assert_eq!(value(&stats, "Updates"), 1.0);
+    }
+
+    #[test]
+    fn frigate_cameras_detectors_and_reviews() {
+        let stats = json!({
+            "cameras": {
+                "entree": { "camera_fps": 5.1, "detection_enabled": true },
+                "jardin": { "camera_fps": 0.0, "detection_enabled": true, "pid": null },
+                "garage": { "camera_fps": 4.9, "detection_enabled": false },
+            },
+            "detectors": { "coral": { "inference_speed": 8.62, "pid": 120 } },
+        });
+        let cameras = run("frigate", "cameras", std::slice::from_ref(&stats));
+        assert_eq!(value(&cameras, "Online"), "2/3");
+        assert_eq!(value(&cameras, "Detection off"), 1.0);
+        let all_on = json!({ "cameras": { "entree": { "camera_fps": 5.0, "detection_enabled": true } } });
+        assert_eq!(run("frigate", "cameras", &[all_on]).len(), 1);
+        assert_eq!(
+            run("frigate", "detectors", &[stats]),
+            vec![("coral".to_owned(), json!("9 ms"))]
+        );
+        let summary = json!({ "last24Hours": { "reviewed_alert": 3, "total_alert": 4, "reviewed_detection": null,
+            "total_detection": null }, "2026-12-17": { "total_alert": 1 } });
+        let reviews = run("frigate", "reviews", &[summary]);
+        assert_eq!(
+            (value(&reviews, "Alerts (24 h)"), value(&reviews, "Detections (24 h)")),
+            (4.0.into(), 0.0.into())
+        );
     }
 
     #[test]

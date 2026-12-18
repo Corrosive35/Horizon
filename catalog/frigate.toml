@@ -6,7 +6,7 @@ icon = "frigate"
 keywords = ["caméras", "cameras", "vidéosurveillance", "nvr", "surveillance", "détection", "detection"]
 description = { fr = "Enregistreur vidéo pour caméras de surveillance", en = "Network video recorder for security cameras" }
 studied = "2026-12-17"
-level = 2
+level = 3
 
 [access]
 scheme = "https"
@@ -19,3 +19,40 @@ hint = { fr = "Port 8971 : interface avec connexion. Évitez le port 5000, ouver
 kind = "http"
 path = "/api/"
 expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.frigate.video/integrations/api/frigate-http-api"
+auth = "session"
+key_help = { fr = "Dans Frigate : Settings › Users › Add User, par exemple « horizon ». Avec Frigate 0.16 et plus, choisissez le rôle viewer. L'adresse de la tuile doit viser le port 8971.", en = "In Frigate: Settings › Users › Add User, for example \"horizon\". With Frigate 0.16 and later, pick the viewer role. The tile address must use port 8971." }
+least_privilege = { fr = "Rôle viewer : lecture seule. Avant Frigate 0.16, tout utilisateur est administrateur : Horizon chiffre le mot de passe et ne s'en sert que pour lire.", en = "Viewer role: read-only. Before Frigate 0.16, every user is an administrator: Horizon encrypts the password and only uses it to read." }
+
+[api.session]
+login = "POST /api/login"
+body = '{"user": "{username}", "password": "{password}"}'
+cookie = "frigate_token"
+header = "Cookie"
+prefix = "frigate_token="
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+placeholder = "horizon"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+
+[[widgets]]
+id = "cameras"
+name = { fr = "Caméras", en = "Cameras" }
+
+[[widgets]]
+id = "detectors"
+name = { fr = "Détecteurs", en = "Detectors" }
+
+[[widgets]]
+id = "reviews"
+name = { fr = "Alertes et détections", en = "Alerts and detections" }

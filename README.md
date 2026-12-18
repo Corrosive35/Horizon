@@ -67,11 +67,12 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Actions** : désactivées par défaut, elles s'activent tuile par tuile et sont réservées aux administrateurs.
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer
-  (confirmation pour arrêter) ; l'étoile épingle un conteneur sur la tuile. Pour Unraid, une seconde clé réservée
-  aux actions garde la clé de lecture en rôle « guest ». qBittorrent et Transmission : interrupteur de vitesse
-  réduite ; SABnzbd, Deluge et NZBGet : interrupteur de pause. Sonarr, Radarr, Lidarr et Bazarr (recherche des
-  manquants), Jellyfin, Plex, Emby et Navidrome (analyse de la bibliothèque), Speedtest Tracker (test de débit) : un
-  bouton sur la tuile lance la commande, au plus une fois toutes les 5 minutes.
+  (confirmation pour arrêter) ; l'étoile épingle un conteneur sur la tuile. TrueNAS : le même panneau pour les
+  applications et les VM. Pour ces deux systèmes, une seconde clé réservée aux actions laisse la clé de lecture en
+  lecture seule. qBittorrent et Transmission : interrupteur de vitesse réduite ; SABnzbd, Deluge et NZBGet :
+  interrupteur de pause. Sonarr, Radarr, Lidarr et Bazarr (recherche des manquants), Jellyfin, Plex, Emby et
+  Navidrome (analyse de la bibliothèque), Speedtest Tracker (test de débit) : un bouton sur la tuile lance la
+  commande, au plus une fois toutes les 5 minutes.
   Chaque action est notée dans un journal, visible dans la fenêtre de la tuile.
 - **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
 - **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, météo, ressources du
@@ -115,7 +116,7 @@ Les clés d'API sont chiffrées dans la base avec une clé propre à votre insta
 dossier de données au premier lancement. Elles ne sont jamais renvoyées au navigateur. Sauvegardez `secret.key`
 avec `horizon.sqlite` : sans lui, les clés des applications seront à saisir de nouveau.
 
-TrueNAS exige une adresse en `https://` : Horizon refuse d'envoyer sa clé en `http://`, car TrueNAS révoque une
+TrueNAS exige une adresse en `https://` : Horizon refuse d'envoyer ses clés en `http://`, car TrueNAS révoque une
 clé reçue sans chiffrement.
 
 ## Sauvegarde

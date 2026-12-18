@@ -107,7 +107,8 @@
     background: var(--ok);
     opacity: 1;
   }
-  .dot.paused {
+  .dot.paused,
+  .dot.busy {
     background: var(--warn);
     opacity: 1;
   }

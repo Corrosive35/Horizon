@@ -26,7 +26,8 @@ docs = "https://api.truenas.com/"
 auth = "login"
 login = '''auth.login_ex [{"mechanism": "API_KEY_PLAIN", "username": "{username}", "api_key": "{api_key}"}]'''
 key_help = { fr = "TrueNAS 25.04 et plus. Dans TrueNAS : Identifiants › Utilisateurs › ajoutez un utilisateur « horizon » avec l'accès administrateur en lecture seule (Read-Only Admin). Puis menu Paramètres (en haut) › My API Keys › Add API Key, en choisissant cet utilisateur. L'adresse de la tuile doit être en https://.", en = "TrueNAS 25.04 and later. In TrueNAS: Credentials › Users › add a \"horizon\" user with read-only administrator access (Read-Only Admin). Then the Settings menu (top) › My API Keys › Add API Key, picking that user. The tile address must use https://." }
-least_privilege = { fr = "Utilisateur au rôle Read-Only Admin : il lit tout sans rien pouvoir modifier. Horizon refuse d'envoyer la clé sur une adresse en http:// : TrueNAS la révoquerait.", en = "A user with the Read-Only Admin role: it reads everything and cannot change anything. Horizon refuses to send the key to an http:// address: TrueNAS would revoke it." }
+least_privilege = { fr = "Utilisateur au rôle Read-Only Admin : il lit tout sans rien pouvoir modifier. Pour les actions, un second utilisateur et sa clé : placez-le dans un groupe, puis Identifiants › Groupes › Privilèges › Add, avec ce groupe et les rôles APPS_WRITE et VM_WRITE. Horizon refuse d'envoyer une clé sur une adresse en http:// : TrueNAS la révoquerait.", en = "A user with the Read-Only Admin role: it reads everything and cannot change anything. For actions, a second user and its key: put it in a group, then Credentials › Groups › Privileges › Add, with that group and the APPS_WRITE and VM_WRITE roles. Horizon refuses to send a key to an http:// address: TrueNAS would revoke it." }
+action_key = "action_api_key"
 
 [[api.fields]]
 id = "username"
@@ -37,6 +38,18 @@ placeholder = "horizon"
 id = "api_key"
 label = { fr = "Clé d'API", en = "API key" }
 secret = true
+
+[[api.fields]]
+id = "action_username"
+label = { fr = "Utilisateur de la clé d'actions", en = "Action key user" }
+placeholder = "horizon-actions"
+optional = true
+
+[[api.fields]]
+id = "action_api_key"
+label = { fr = "Clé pour les actions", en = "Key for actions" }
+secret = true
+optional = true
 
 [[widgets]]
 id = "pools"
@@ -49,3 +62,21 @@ name = { fr = "Alertes", en = "Alerts" }
 [[widgets]]
 id = "apps"
 name = { fr = "Applications", en = "Apps" }
+
+[[lists]]
+id = "apps"
+name = { fr = "Applications", en = "Apps" }
+
+[[lists]]
+id = "vms"
+name = { fr = "Machines virtuelles", en = "Virtual machines" }
+
+[[actions]]
+id = "app_power"
+name = { fr = "Démarrer et arrêter les applications", en = "Start and stop apps" }
+risk = "medium"
+
+[[actions]]
+id = "vm_power"
+name = { fr = "Démarrer, arrêter et redémarrer les machines virtuelles", en = "Start, stop and restart virtual machines" }
+risk = "medium"

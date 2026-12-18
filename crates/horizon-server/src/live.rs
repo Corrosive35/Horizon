@@ -2,6 +2,7 @@
 //! interrogé en tâche de fond : le serveur rafraîchit ce qui a vieilli quand un navigateur le demande, et une seule
 //! fois pour tous les navigateurs ouverts.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -1033,13 +1034,31 @@ impl Caller<'_> {
             .as_deref()
             .and_then(|l| l.split_once(' '))
             .ok_or_else(|| Problem::new("bad_response"))?;
-        let params =
-            serde_json::from_str(&template(params, self.fields, true)).map_err(|_| Problem::new("bad_response"))?;
+        let params = serde_json::from_str(&template(params, &self.login_fields(), true))
+            .map_err(|_| Problem::new("bad_response"))?;
         let reply = rpc.call(method, params).await?;
         if reply["response_type"] != "SUCCESS" {
             return Err(Problem::new("auth_failed"));
         }
         Ok(rpc)
+    }
+
+    /// Pour une action, quand la clé d'actions est renseignée, chaque champ `action_<id>` rempli remplace `<id>` :
+    /// chez TrueNAS, la clé d'actions appartient à un autre utilisateur que la clé de lecture.
+    fn login_fields(&self) -> Cow<'_, HashMap<String, String>> {
+        let filled = |id: &str| self.fields.get(id).is_some_and(|v| !v.is_empty());
+        if !self.action || !self.api.action_key.as_deref().is_some_and(filled) {
+            return Cow::Borrowed(self.fields);
+        }
+        let mut fields = self.fields.clone();
+        for (id, value) in self.fields {
+            if let Some(read) = id.strip_prefix("action_")
+                && !value.is_empty()
+            {
+                fields.insert(read.to_owned(), value.clone());
+            }
+        }
+        Cow::Owned(fields)
     }
 
     fn network(&self, e: &reqwest::Error) -> Problem {

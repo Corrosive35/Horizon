@@ -210,7 +210,7 @@ export interface ActionDef {
   list?: string;
 }
 
-export type ItemState = 'running' | 'stopped' | 'paused' | 'ok' | 'error';
+export type ItemState = 'running' | 'stopped' | 'paused' | 'ok' | 'error' | 'busy';
 
 export interface ItemOp {
   action: string;

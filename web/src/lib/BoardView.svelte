@@ -90,16 +90,19 @@
   const grid = $derived(GRIDS[tileSize]);
   let gridWidth = $state(0);
   const COLUMNS_MAX = 24;
-  const screenCols = $derived(
-    Math.min(COLUMNS_MAX, Math.max(1, Math.floor((gridWidth + grid.gap) / (grid.min + grid.gap)))),
-  );
+  const fit = (min: number) =>
+    Math.min(COLUMNS_MAX, Math.max(1, Math.floor((gridWidth + grid.gap) / (min + grid.gap))));
+  const screenCols = $derived(fit(grid.min));
   // Colonnes de la disposition : enregistrées avec le tableau, sinon celles qu'occupent déjà les tuiles placées. Sur un
-  // écran plus large, elles s'élargissent pour remplir la page ; sur un écran plus étroit, celles de l'écran.
+  // écran plus large, elles s'élargissent pour remplir la page. Sur un écran un peu plus étroit (portable), les tuiles
+  // rétrécissent jusqu'aux trois quarts de leur largeur minimale pour garder la disposition ; plus étroit encore, celles
+  // de l'écran. Jamais en mode Modifier : on y modifie la vraie disposition, pas celle d'un écran de passage.
   let columns = $derived(board.columns ?? null);
   const used = $derived(
     Math.max(0, ...layout.flatMap((s) => s.tiles).map((t) => (t.x === null ? 0 : t.x + t.width))),
   );
-  const cols = $derived(Math.min(columns ?? (used || screenCols), screenCols));
+  const wanted = $derived(columns ?? (used || screenCols));
+  const cols = $derived(editing || wanted <= fit(grid.min * 0.75) ? wanted : screenCols);
 
   type Pin = { id: number; x: number; y: number };
 
@@ -170,7 +173,8 @@
         id: s.id,
         tiles: s.tiles.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
       }));
-      onchange(await api.setLayout(board.id, payload, cols));
+      // Le réglage du tableau, pas les colonnes de cet écran : un portable ne doit pas changer l'affichage du PC fixe.
+      onchange(await api.setLayout(board.id, payload, columns ?? cols));
     } catch (e) {
       layout = board.sections;
       columns = board.columns ?? null;

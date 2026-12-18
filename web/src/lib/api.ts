@@ -46,6 +46,8 @@ export interface Tile {
   /** Case dans la grille de la section, `null` : placée à la suite. */
   x: number | null;
   y: number | null;
+  /** Tuile réduite à son icône : quart de sa case (0 à 3) ; `null` : tuile normale. */
+  icon_slot: number | null;
   probe_url?: string | null;
   access?: Access;
   integration?: IntegrationView;
@@ -53,7 +55,7 @@ export interface Tile {
 
 export interface LayoutSection {
   id: number;
-  tiles: Pick<Tile, 'id' | 'x' | 'y' | 'width' | 'height'>[];
+  tiles: Pick<Tile, 'id' | 'x' | 'y' | 'width' | 'height' | 'icon_slot'>[];
 }
 
 export interface IntegrationView {

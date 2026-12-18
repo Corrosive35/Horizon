@@ -416,6 +416,39 @@ async fn boards_sections_and_tiles() {
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
+    let icon = json!({ "sections": [
+        { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
+        { "id": s1, "tiles": [{ "id": t1, "x": 2, "y": 0, "width": 1, "height": null, "icon_slot": 3 }] },
+    ] });
+    let d = json_body(
+        app.json("PUT", &format!("/api/boards/{board}/layout"), icon, Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(d["boards"][0]["sections"][1]["tiles"][0]["icon_slot"], 3);
+    assert_eq!(d["boards"][0]["sections"][0]["tiles"][0]["icon_slot"], Value::Null);
+    for (width, height, slot) in [(2, Value::Null, 0), (1, json!(1), 0), (1, Value::Null, 4)] {
+        let bad = json!({ "sections": [
+            { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
+            { "id": s1, "tiles": [{ "id": t1, "x": 0, "y": 0, "width": width, "height": height, "icon_slot": slot }] },
+        ] });
+        let status = app
+            .json("PUT", &format!("/api/boards/{board}/layout"), bad, Some(&c))
+            .await
+            .status();
+        assert_eq!(status, StatusCode::BAD_REQUEST, "icône {width} × {height} en {slot}");
+    }
+    let back = json!({ "sections": [
+        { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
+        { "id": s1, "tiles": [placed(t1, json!(3), json!(1), json!(2), json!(3))] },
+    ] });
+    let d = json_body(
+        app.json("PUT", &format!("/api/boards/{board}/layout"), back, Some(&c))
+            .await,
+    )
+    .await;
+    assert_eq!(d["boards"][0]["sections"][1]["tiles"][0]["icon_slot"], Value::Null);
+
     for (x, y, width, height) in [
         (json!(0), Value::Null, json!(1), Value::Null),
         (json!(100), json!(0), json!(1), Value::Null),
@@ -2066,7 +2099,7 @@ async fn configuration_round_trips_through_yaml_without_keys() {
     .await;
     let layout = json!({ "columns": 4, "sections": [{ "id": section, "tiles": [
         { "id": t1, "x": 0, "y": 0, "width": 2, "height": 2 },
-        { "id": t2, "x": 2, "y": 0, "width": 1, "height": null }] }] });
+        { "id": t2, "x": 2, "y": 0, "width": 1, "height": null, "icon_slot": 1 }] }] });
     a.json("PUT", &format!("/api/boards/{board}/layout"), layout, Some(&c))
         .await;
     let look = json!({ "background": "ocean", "accent": "#60a5fa", "tile_size": "large", "show_clock": false,
@@ -2118,6 +2151,7 @@ async fn configuration_round_trips_through_yaml_without_keys() {
     assert_eq!(d["boards"][0]["columns"], 4);
     let tile = &d["boards"][0]["sections"][0]["tiles"][1];
     assert_eq!(tile["integration"]["missing_secret"], true);
+    assert_eq!(tile["icon_slot"], 1);
     assert_eq!(tile["integration"]["favorites"], json!(["containers:plex"]));
     assert_eq!(tile["access"]["visibility"], "groups");
     let again = String::from_utf8(body_bytes(b.get("/api/config", Some(&cb)).await).await).unwrap();

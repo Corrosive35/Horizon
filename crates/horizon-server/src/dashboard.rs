@@ -103,6 +103,7 @@ pub struct Tile {
     pub height: Option<u8>,
     pub x: Option<u16>,
     pub y: Option<u16>,
+    pub icon_slot: Option<u8>,
     /// Administrateurs seulement, comme `access` et `integration`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub probe_url: Option<String>,
@@ -719,22 +720,26 @@ struct LayoutTile {
     y: Option<u16>,
     width: u8,
     height: Option<u8>,
+    #[serde(default)]
+    icon_slot: Option<u8>,
 }
 
 impl LayoutTile {
     fn is_valid(&self) -> bool {
-        valid_cell(self.x, self.y, self.width, self.height)
+        valid_cell(self.x, self.y, self.width, self.height, self.icon_slot)
     }
 }
 
-pub(crate) fn valid_cell(x: Option<u16>, y: Option<u16>, width: u8, height: Option<u8>) -> bool {
+/// Une icône garde la taille 1 × auto : c'est celle qu'elle retrouve quand on l'agrandit.
+pub(crate) fn valid_cell(x: Option<u16>, y: Option<u16>, width: u8, height: Option<u8>, icon_slot: Option<u8>) -> bool {
     let span = 1..=TILE_SPAN_MAX;
     let placed = match (x, y) {
         (Some(x), Some(y)) => x <= GRID_X_MAX && y <= GRID_Y_MAX,
         (None, None) => true,
         _ => false,
     };
-    placed && span.contains(&width) && height.is_none_or(|h| span.contains(&h))
+    let icon = icon_slot.is_none_or(|s| s < 4 && width == 1 && height.is_none());
+    placed && icon && span.contains(&width) && height.is_none_or(|h| span.contains(&h))
 }
 
 pub(crate) fn valid_columns(columns: Option<u8>) -> bool {
@@ -784,8 +789,9 @@ async fn set_layout(
             )?;
             for (tile_pos, tile) in (0i64..).zip(&section.tiles) {
                 tx.execute(
-                    "UPDATE tiles SET section_id = ?1, position = ?2, x = ?3, y = ?4, width = ?5, height = ?6 WHERE id = ?7",
-                    params![section.id, tile_pos, tile.x, tile.y, tile.width, tile.height, tile.id],
+                    "UPDATE tiles SET section_id = ?1, position = ?2, x = ?3, y = ?4, width = ?5, height = ?6, icon_slot = ?7
+                     WHERE id = ?8",
+                    params![section.id, tile_pos, tile.x, tile.y, tile.width, tile.height, tile.icon_slot, tile.id],
                 )?;
             }
         }
@@ -964,7 +970,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
     let mut tiles: Vec<(i64, Tile)> = conn
         .prepare(
             "SELECT section_id, id, name, url, description, app_id, icon, new_tab, visibility, status_check, probe_url,
-                    width, height, x, y
+                    width, height, x, y, icon_slot
              FROM tiles ORDER BY position, id",
         )?
         .query_map([], |r| {
@@ -985,6 +991,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
                     height: r.get(12)?,
                     x: r.get(13)?,
                     y: r.get(14)?,
+                    icon_slot: r.get(15)?,
                     access: access(r.get(8)?, &tile_groups, id),
                     integration: None,
                 },

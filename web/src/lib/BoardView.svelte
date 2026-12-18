@@ -13,7 +13,7 @@
     type TileSize,
   } from './api';
   import AccessBadge from './AccessBadge.svelte';
-  import { arrange, firstFree, type Arrangement, type Cell } from './grid';
+  import { arrange, firstFree, type Arrangement, type Cell, type GridItem } from './grid';
   import { statusText } from './format';
   import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
@@ -81,17 +81,20 @@
   const iconSize = $derived(tileSize === 'small' ? 28 : tileSize === 'large' ? 52 : 40);
 
   // Une rangée a la hauteur d'une tuile simple : une grande tuile occupe plusieurs rangées sans étirer ses voisines.
-  const GRIDS: Record<TileSize, { min: number; row: number; gap: number }> = {
-    small: { min: 160, row: 46, gap: 8 },
-    medium: { min: 210, row: 66, gap: 12 },
-    large: { min: 260, row: 90, gap: 12 },
+  // Au-delà de `max`, une tuile cesse de s'élargir : sur un grand écran, le tableau se centre au lieu de l'étirer.
+  const GRIDS: Record<TileSize, { min: number; max: number; row: number; gap: number }> = {
+    small: { min: 160, max: 280, row: 46, gap: 8 },
+    medium: { min: 210, max: 365, row: 66, gap: 12 },
+    large: { min: 260, max: 455, row: 90, gap: 12 },
   };
   const SPAN_MAX = 6;
+  // Une case accueille quatre icônes : la grille affichée compte quatre colonnes par colonne du tableau.
+  const SUB = 4;
   const grid = $derived(GRIDS[tileSize]);
-  let gridWidth = $state(0);
+  let areaWidth = $state(0);
   const COLUMNS_MAX = 24;
   const fit = (min: number) =>
-    Math.min(COLUMNS_MAX, Math.max(1, Math.floor((gridWidth + grid.gap) / (min + grid.gap))));
+    Math.min(COLUMNS_MAX, Math.max(1, Math.floor((areaWidth + grid.gap) / (min + grid.gap))));
   const screenCols = $derived(fit(grid.min));
   // Colonnes de la disposition : enregistrées avec le tableau, sinon celles qu'occupent déjà les tuiles placées. Sur un
   // écran plus large, elles s'élargissent pour remplir la page. Sur un écran un peu plus étroit (portable), les tuiles
@@ -103,12 +106,17 @@
   );
   const wanted = $derived(columns ?? (used || screenCols));
   const cols = $derived(editing || wanted <= fit(grid.min * 0.75) ? wanted : screenCols);
+  const boardWidth = $derived(cols * grid.max + (cols - 1) * grid.gap);
+  const gridWidth = $derived(Math.min(areaWidth, boardWidth));
+  const iconBox = $derived(Math.min(grid.row, (gridWidth + grid.gap) / (cols * SUB) - grid.gap));
+  const iconOnlySize = $derived(Math.max(16, Math.min(iconSize, Math.round(iconBox * 0.62))));
 
+  // Positions en quarts de colonne.
   type Pin = { id: number; x: number; y: number };
 
   // Hauteur mesurée des tuiles en taille automatique, gardée en mode Modifier où leur contenu est réduit.
   let autoRows = $state<Record<number, number>>({});
-  let preview = $state<(Pin & { width: number; height: number | null }) | null>(null);
+  let preview = $state<(Pin & { width: number; height: number | null; icon: boolean }) | null>(null);
   let drag = $state<(Pin & { section: number }) | null>(null);
   let frozen = $state<Record<number, number>>({});
   let resizing: { x: number; y: number; width: number; height: number; auto: boolean; colStep: number } | null = null;
@@ -119,6 +127,17 @@
   function size(tile: Tile) {
     const s = preview?.id === tile.id ? preview : tile;
     return { width: Math.min(s.width, cols), height: s.height ?? autoRows[tile.id] ?? 1 };
+  }
+
+  const isIcon = (tile: Tile) => (preview?.id === tile.id ? preview.icon : tile.icon_slot !== null);
+
+  // Une tuile s'aligne sur les colonnes du tableau, une icône sur leurs quarts.
+  function itemOf(tile: Tile): GridItem {
+    const icon = isIcon(tile);
+    const x = tile.x === null ? null : tile.x * SUB + (icon ? (tile.icon_slot ?? 0) : 0);
+    if (icon) return { id: tile.id, x, y: tile.y, w: 1, h: 1, step: 1 };
+    const s = size(tile);
+    return { id: tile.id, x, y: tile.y, w: s.width * SUB, h: s.height, step: SUB };
   }
 
   // Pendant un glisser, la tuile passe dans la section survolée.
@@ -134,11 +153,7 @@
   });
 
   function arrangeSection(section: Section, pin?: Pin): Arrangement {
-    const items = section.tiles.map((tile) => {
-      const s = size(tile);
-      return { id: tile.id, x: tile.x, y: tile.y, w: s.width, h: s.height };
-    });
-    return arrange(items, cols, pin);
+    return arrange(section.tiles.map(itemOf), cols * SUB, pin);
   }
 
   function pinFor(section: Section): Pin | undefined {
@@ -149,7 +164,7 @@
   const arranged = $derived(new Map(view.map((s) => [s.id, arrangeSection(s, pinFor(s))])));
 
   function cellOf(section: Section, tile: Tile): Cell {
-    return arranged.get(section.id)?.cells.get(tile.id) ?? { x: 0, y: 0, w: 1, h: 1 };
+    return arranged.get(section.id)?.cells.get(tile.id) ?? { x: 0, y: 0, w: SUB, h: 1 };
   }
 
   // Écrit dans les tuiles des sections touchées les cases calculées, dans l'ordre de lecture.
@@ -160,9 +175,17 @@
       const tiles = s.tiles.map((tile) => {
         const c = cells.get(tile.id) ?? { x: 0, y: 0 };
         const sz = preview?.id === tile.id ? preview : tile;
-        return { ...tile, x: c.x, y: c.y, width: sz.width, height: sz.height };
+        const icon = isIcon(tile);
+        return {
+          ...tile,
+          x: Math.floor(c.x / SUB),
+          y: c.y,
+          width: icon ? 1 : sz.width,
+          height: icon ? null : sz.height,
+          icon_slot: icon ? c.x % SUB : null,
+        };
       });
-      return { ...s, tiles: tiles.sort((a, b) => a.y - b.y || a.x - b.x) };
+      return { ...s, tiles: tiles.sort((a, b) => a.y - b.y || a.x - b.x || (a.icon_slot ?? 0) - (b.icon_slot ?? 0)) };
     });
   }
 
@@ -171,7 +194,7 @@
     try {
       const payload = sections.map((s) => ({
         id: s.id,
-        tiles: s.tiles.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
+        tiles: s.tiles.map(({ id, x, y, width, height, icon_slot }) => ({ id, x, y, width, height, icon_slot })),
       }));
       // Le réglage du tableau, pas les colonnes de cet écran : un portable ne doit pas changer l'affichage du PC fixe.
       onchange(await api.setLayout(board.id, payload, columns ?? cols));
@@ -202,31 +225,41 @@
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     const current = size(tile);
     const cell = cellOf(section, tile);
+    const icon = tile.icon_slot !== null;
+    // Une icône compte pour une largeur 0 : l'agrandir d'une colonne la ramène à 1 × 1.
     resizing = {
       x: event.clientX,
       y: event.clientY,
-      width: current.width,
-      height: current.height,
+      width: icon ? 0 : current.width,
+      height: icon ? 1 : current.height,
       auto: tile.height === null,
       colStep: (gridWidth - grid.gap * (cols - 1)) / cols + grid.gap,
     };
-    preview = { id: tile.id, x: cell.x, y: cell.y, width: tile.width, height: tile.height };
+    preview = { id: tile.id, x: cell.x, y: cell.y, width: tile.width, height: tile.height, icon };
   }
 
   function resizeMove(event: PointerEvent) {
     const r = resizing;
     if (!r || !preview) return;
-    const width = clampSpan(r.width + Math.round((event.clientX - r.x) / r.colStep), Math.min(cols, SPAN_MAX));
+    const width = Math.min(cols, SPAN_MAX, Math.max(0, r.width + Math.round((event.clientX - r.x) / r.colStep)));
+    if (width === 0) {
+      if (!preview.icon) preview = { ...preview, width: 1, height: null, icon: true };
+      return;
+    }
     const rows = clampSpan(r.height + Math.round((event.clientY - r.y) / (grid.row + grid.gap)), SPAN_MAX);
     const height = r.auto && rows === r.height ? null : rows;
-    if (preview.width !== width || preview.height !== height) preview = { ...preview, width, height };
+    if (preview.icon || preview.width !== width || preview.height !== height)
+      preview = { ...preview, width, height, icon: false };
   }
+
+  const resized = (tile: Tile, p: NonNullable<typeof preview>) =>
+    p.width !== tile.width || p.height !== tile.height || p.icon !== (tile.icon_slot !== null);
 
   function resizeEnd(tile: Tile, section: Section, keep: boolean) {
     if (!resizing) return;
     resizing = null;
     const p = preview;
-    if (keep && p && (p.width !== tile.width || p.height !== tile.height)) commitSize(section, p);
+    if (keep && p && resized(tile, p)) commitSize(section, p);
     else preview = null;
   }
 
@@ -239,12 +272,14 @@
 
   function resetSize(tile: Tile, section: Section) {
     const cell = cellOf(section, tile);
-    if (tile.width !== 1 || tile.height !== null) commitSize(section, { id: tile.id, x: cell.x, y: cell.y, width: 1, height: null });
+    const p = { id: tile.id, x: cell.x, y: cell.y, width: 1, height: null, icon: false };
+    if (resized(tile, p)) commitSize(section, p);
   }
 
   function resizeKey(event: KeyboardEvent, tile: Tile, section: Section) {
     const current = size(tile);
-    let width = current.width;
+    const icon = tile.icon_slot !== null;
+    let width = icon ? 0 : current.width;
     let height = tile.height;
     if (event.key === 'ArrowRight') width += 1;
     else if (event.key === 'ArrowLeft') width -= 1;
@@ -253,10 +288,13 @@
     else if (event.key === 'Home') [width, height] = [1, null];
     else return;
     event.preventDefault();
-    width = clampSpan(width, Math.min(cols, SPAN_MAX));
-    if (height !== null) height = clampSpan(height, SPAN_MAX);
+    width = Math.min(cols, SPAN_MAX, Math.max(0, width));
+    const toIcon = width === 0;
+    if (toIcon) [width, height] = [1, null];
+    else if (height !== null) height = clampSpan(height, SPAN_MAX);
     const cell = cellOf(section, tile);
-    if (width !== tile.width || height !== tile.height) commitSize(section, { id: tile.id, x: cell.x, y: cell.y, width, height });
+    const p = { id: tile.id, x: cell.x, y: cell.y, width, height, icon: toIcon };
+    if (resized(tile, p)) commitSize(section, p);
   }
 
   // Souris : toute la tuile se déplace. Au doigt, seule la poignée : le reste de la tuile laisse défiler la page.
@@ -287,9 +325,11 @@
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-section]');
     if (!target) return;
     const rect = target.getBoundingClientRect();
-    const w = Math.min(p.tile.width, cols);
-    const colStep = (rect.width + grid.gap) / cols;
-    const x = Math.min(cols - w, Math.max(0, Math.round((event.clientX - p.dx - rect.left) / colStep)));
+    const icon = p.tile.icon_slot !== null;
+    const step = icon ? 1 : SUB;
+    const w = icon ? 1 : Math.min(p.tile.width, cols) * SUB;
+    const colStep = ((rect.width + grid.gap) / (cols * SUB)) * step;
+    const x = Math.min(cols * SUB - w, Math.max(0, Math.round((event.clientX - p.dx - rect.left) / colStep) * step));
     const y = Math.max(0, Math.round((event.clientY - p.dy - rect.top) / (grid.row + grid.gap)));
     const section = Number(target.dataset.section);
     if (drag.section !== section || drag.x !== x || drag.y !== y) drag = { id: drag.id, section, x, y };
@@ -342,13 +382,15 @@
   }
 
   // Flèches : échange avec la tuile collée de ce côté, sinon une case plus loin ; depuis le haut ou le bas de la
-  // section, passage à la section voisine.
+  // section, passage à la section voisine. Une icône n'échange sa place de côté qu'avec une autre icône : elle avance
+  // d'un quart de case.
   async function keyMove(event: KeyboardEvent, tile: Tile, section: Section) {
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const step = steps[event.key];
     if (!step) return;
     event.preventDefault();
     const [dx, dy] = step;
+    const icon = tile.icon_slot !== null;
     const me = cellOf(section, tile);
     const pos = new Map(section.tiles.map((x) => [x.id, { ...cellOf(section, x) }]));
     const rows = (c: Cell) => c.y < me.y + me.h && me.y < c.y + c.h;
@@ -362,7 +404,12 @@
             ? c.y + c.h === me.y && columns(c)
             : c.y === me.y + me.h && columns(c);
     const neighbour = [...pos]
-      .filter(([id, c]) => id !== tile.id && touching(c))
+      .filter(
+        ([id, c]) =>
+          id !== tile.id &&
+          touching(c) &&
+          (dx === 0 || (section.tiles.find((x) => x.id === id)?.icon_slot !== null) === icon),
+      )
       .sort(([, a], [, b]) => a.y - b.y || a.x - b.x)[0]?.[1];
     const mine = pos.get(tile.id)!;
     let next: Section[] | null = null;
@@ -372,14 +419,22 @@
       else if (dy < 0) [mine.y, neighbour.y] = [neighbour.y, neighbour.y + me.h];
       else [neighbour.y, mine.y] = [me.y, me.y + neighbour.h];
     } else if (dx !== 0) {
-      mine.x = Math.min(cols - me.w, Math.max(0, me.x + dx));
+      mine.x = Math.min(cols * SUB - me.w, Math.max(0, me.x + dx * (icon ? 1 : SUB)));
       if (mine.x === me.x) return;
     }
     if (neighbour || dx !== 0) {
       const moved = view.map((s) =>
-        s.id === section.id ? { ...s, tiles: s.tiles.map((x) => ({ ...x, x: pos.get(x.id)!.x, y: pos.get(x.id)!.y })) } : s,
+        s.id === section.id
+          ? {
+              ...s,
+              tiles: s.tiles.map((x) => {
+                const c = pos.get(x.id)!;
+                return { ...x, x: Math.floor(c.x / SUB), y: c.y, icon_slot: x.icon_slot === null ? null : c.x % SUB };
+              }),
+            }
+          : s,
       );
-      next = settle(moved, [section.id]);
+      next = settle(moved, [section.id], neighbour ? {} : { [section.id]: { id: tile.id, x: mine.x, y: mine.y } });
     } else {
       const si = view.findIndex((s) => s.id === section.id);
       const target = view[si + dy];
@@ -430,281 +485,314 @@
   }
 </script>
 
-{#if editing}
-  <div class="layout-bar">
-    <p class="hint">{t.dragHint}</p>
-    <div class="columns" role="group" aria-label={t.columns}>
-      <span>{t.columns}</span>
-      <button
-        class="btn btn-ghost"
-        type="button"
-        aria-label={t.fewerColumns}
-        title={t.fewerColumns}
-        disabled={cols <= 1}
-        onclick={() => setColumns(cols - 1)}>−</button
-      >
-      <output aria-live="polite">{cols}</output>
-      <button
-        class="btn btn-ghost"
-        type="button"
-        aria-label={t.moreColumns}
-        title={t.moreColumns}
-        disabled={cols >= screenCols}
-        onclick={() => setColumns(cols + 1)}>+</button
-      >
-    </div>
-  </div>
-{/if}
-
-{#each view as section, si (section.id)}
-  {@const placement = arranged.get(section.id)}
-  <section class="section" aria-label={section.name || undefined}>
+<div class="board-area" bind:clientWidth={areaWidth}>
+  <div class="board" style:max-width="{boardWidth}px">
     {#if editing}
-      <div class="section-head">
-        <input
-          class="input section-name"
-          value={section.name}
-          placeholder={t.untitledSection}
-          aria-label={t.sectionName}
-          maxlength="60"
-          onchange={(e) => renameSection(section, e.currentTarget.value)}
-        />
-        <button class="icon-btn" type="button" aria-label={t.moveUp} disabled={si === 0} onclick={() => moveSection(si, -1)}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-            ><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+      <div class="layout-bar">
+        <p class="hint">{t.dragHint}</p>
+        <div class="columns" role="group" aria-label={t.columns}>
+          <span>{t.columns}</span>
+          <button
+            class="btn btn-ghost"
+            type="button"
+            aria-label={t.fewerColumns}
+            title={t.fewerColumns}
+            disabled={cols <= 1}
+            onclick={() => setColumns(cols - 1)}>−</button
           >
-        </button>
-        <button
-          class="icon-btn"
-          type="button"
-          aria-label={t.moveDown}
-          disabled={si === layout.length - 1}
-          onclick={() => moveSection(si, 1)}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-            ><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+          <output aria-live="polite">{cols}</output>
+          <button
+            class="btn btn-ghost"
+            type="button"
+            aria-label={t.moreColumns}
+            title={t.moreColumns}
+            disabled={cols >= screenCols}
+            onclick={() => setColumns(cols + 1)}>+</button
           >
-        </button>
-        <AccessBadge access={section.access} />
-        <button
-          class="icon-btn"
-          type="button"
-          aria-label={t.sectionVisibility}
-          title={t.sectionVisibility}
-          onclick={() => (visibilityFor = section)}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-            ><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle
-              cx="12"
-              cy="12"
-              r="3"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            /></svg
-          >
-        </button>
-        <button class="icon-btn danger" type="button" aria-label={t.deleteSection} onclick={() => deleteSection(section)}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-            ><path
-              d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            /></svg
-          >
-        </button>
+        </div>
       </div>
-      {#if placement?.reflowed}
-        <p class="hint">{t.layoutReflowed}</p>
-      {/if}
-    {:else if section.name}
-      <h2 class="section-title">{section.name}</h2>
     {/if}
 
-    <!-- Glisser au pointeur ; l'équivalent clavier est sur la poignée de chaque tuile. -->
-    <div
-      class="tiles {tileSize}"
-      data-section={section.id}
-      bind:clientWidth={gridWidth}
-      style:--cols={cols}
-      style:--row="{grid.row}px"
-      style:--gap="{grid.gap}px"
-      style:min-height={frozen[section.id] ? `${frozen[section.id]}px` : null}
-    >
-      {#each section.tiles as tile (tile.id)}
-        {@const c = placement?.cells.get(tile.id) ?? { x: 0, y: 0, w: 1, h: 1 }}
+    {#each view as section, si (section.id)}
+      {@const placement = arranged.get(section.id)}
+      <section class="section" aria-label={section.name || undefined}>
         {#if editing}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            class="tile editing"
-            class:dragging={drag?.id === tile.id}
-            class:resizing={preview?.id === tile.id}
-            style:grid-column="{c.x + 1} / span {c.w}"
-            style:grid-row="{c.y + 1} / span {c.h}"
-            onpointerdown={(e) => pressStart(e, tile, section)}
-            ondragstart={(e) => e.preventDefault()}
-          >
-            <button class="tile-main" type="button" aria-label={t.editTile(tile.name)} onclick={() => onedittile(tile, section.id)}>
-              {@render statusDot(tile)}
-              <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
-              <span class="text"><span class="name">{tile.name}</span></span>
-              <AccessBadge access={tile.access} />
+          <div class="section-head">
+            <input
+              class="input section-name"
+              value={section.name}
+              placeholder={t.untitledSection}
+              aria-label={t.sectionName}
+              maxlength="60"
+              onchange={(e) => renameSection(section, e.currentTarget.value)}
+            />
+            <button class="icon-btn" type="button" aria-label={t.moveUp} disabled={si === 0} onclick={() => moveSection(si, -1)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                ><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+              >
             </button>
             <button
-              class="handle"
+              class="icon-btn"
               type="button"
-              data-handle={tile.id}
-              aria-label={t.moveTile(tile.name)}
-              onkeydown={(e) => keyMove(e, tile, section)}
+              aria-label={t.moveDown}
+              disabled={si === layout.length - 1}
+              onclick={() => moveSection(si, 1)}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-                ><path
-                  d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                ><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+              >
+            </button>
+            <AccessBadge access={section.access} />
+            <button
+              class="icon-btn"
+              type="button"
+              aria-label={t.sectionVisibility}
+              title={t.sectionVisibility}
+              onclick={() => (visibilityFor = section)}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                ><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle
+                  cx="12"
+                  cy="12"
+                  r="3"
+                  fill="none"
                   stroke="currentColor"
-                  stroke-width="3"
-                  stroke-linecap="round"
+                  stroke-width="2"
                 /></svg
               >
             </button>
-            <button
-              class="resize"
-              type="button"
-              aria-label={t.resizeTile(tile.name)}
-              title={t.resizeHint}
-              onpointerdown={(e) => resizeStart(e, tile, section)}
-              onpointermove={resizeMove}
-              onpointerup={() => resizeEnd(tile, section, true)}
-              onpointercancel={() => resizeEnd(tile, section, false)}
-              ondblclick={() => resetSize(tile, section)}
-              onkeydown={(e) => resizeKey(e, tile, section)}
-            >
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
-                ><path d="M14 5 5 14M14 10l-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+            <button class="icon-btn danger" type="button" aria-label={t.deleteSection} onclick={() => deleteSection(section)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                ><path
+                  d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
               >
             </button>
-            {#if preview?.id === tile.id}
-              <span class="size-label">{c.w} × {preview.height ?? t.auto}</span>
-            {/if}
           </div>
-        {:else if hasControls(tile)}
-          {@const lt = live?.tiles[tile.id]}
-          <div
-            class="tile with-controls"
-            class:fixed={tile.height !== null}
-            style:grid-column="{c.x + 1} / span {c.w}"
-            style:grid-row="{c.y + 1} / span {c.h}"
-          >
-            {@render statusDot(tile)}
-            <div class="body" {@attach tile.height === null && fitRows(tile.id)}>
+          {#if placement?.reflowed}
+            <p class="hint">{t.layoutReflowed}</p>
+          {/if}
+        {:else if section.name}
+          <h2 class="section-title">{section.name}</h2>
+        {/if}
+
+        <!-- Glisser au pointeur ; l'équivalent clavier est sur la poignée de chaque tuile. -->
+        <div
+          class="tiles {tileSize}"
+          data-section={section.id}
+          style:--cols={cols * SUB}
+          style:--row="{grid.row}px"
+          style:--gap="{grid.gap}px"
+          style:min-height={frozen[section.id] ? `${frozen[section.id]}px` : null}
+        >
+          {#each section.tiles as tile (tile.id)}
+            {@const c = placement?.cells.get(tile.id) ?? { x: 0, y: 0, w: 1, h: 1 }}
+            {#if editing}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                class="tile editing"
+                class:icon={isIcon(tile)}
+                class:dragging={drag?.id === tile.id}
+                class:resizing={preview?.id === tile.id}
+                style:grid-column="{c.x + 1} / span {c.w}"
+                style:grid-row="{c.y + 1} / span {c.h}"
+                onpointerdown={(e) => pressStart(e, tile, section)}
+                ondragstart={(e) => e.preventDefault()}
+              >
+                <button
+                  class="tile-main"
+                  type="button"
+                  aria-label={t.editTile(tile.name)}
+                  title={isIcon(tile) ? tile.name : undefined}
+                  onclick={() => onedittile(tile, section.id)}
+                >
+                  {@render statusDot(tile)}
+                  {#if isIcon(tile)}
+                    <TileIcon icon={tile.icon} name={tile.name} size={iconOnlySize} />
+                  {:else}
+                    <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
+                    <span class="text"><span class="name">{tile.name}</span></span>
+                    <AccessBadge access={tile.access} />
+                  {/if}
+                </button>
+                <button
+                  class="handle"
+                  type="button"
+                  data-handle={tile.id}
+                  aria-label={t.moveTile(tile.name)}
+                  onkeydown={(e) => keyMove(e, tile, section)}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
+                    ><path
+                      d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"
+                      stroke="currentColor"
+                      stroke-width="3"
+                      stroke-linecap="round"
+                    /></svg
+                  >
+                </button>
+                <button
+                  class="resize"
+                  type="button"
+                  aria-label={t.resizeTile(tile.name)}
+                  title={t.resizeHint}
+                  onpointerdown={(e) => resizeStart(e, tile, section)}
+                  onpointermove={resizeMove}
+                  onpointerup={() => resizeEnd(tile, section, true)}
+                  onpointercancel={() => resizeEnd(tile, section, false)}
+                  ondblclick={() => resetSize(tile, section)}
+                  onkeydown={(e) => resizeKey(e, tile, section)}
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
+                    ><path d="M14 5 5 14M14 10l-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+                  >
+                </button>
+                {#if preview?.id === tile.id}
+                  <span class="size-label">{preview.icon ? t.iconOnly : `${c.w / SUB} × ${preview.height ?? t.auto}`}</span>
+                {/if}
+              </div>
+            {:else if isIcon(tile)}
               <a
-                class="tile-link"
+                class="tile icon"
+                style:grid-column="{c.x + 1} / span {c.w}"
+                style:grid-row="{c.y + 1} / span {c.h}"
+                href={tile.url}
+                target={tile.new_tab ? '_blank' : undefined}
+                rel="noopener noreferrer"
+                title={tile.name}
+                aria-label={tile.name}
+              >
+                {@render statusDot(tile)}
+                <TileIcon icon={tile.icon} name={tile.name} size={iconOnlySize} />
+              </a>
+            {:else if hasControls(tile)}
+              {@const lt = live?.tiles[tile.id]}
+              <div
+                class="tile with-controls"
+                class:fixed={tile.height !== null}
+                style:grid-column="{c.x + 1} / span {c.w}"
+                style:grid-row="{c.y + 1} / span {c.h}"
+              >
+                {@render statusDot(tile)}
+                <div class="body" {@attach tile.height === null && fitRows(tile.id)}>
+                  <a
+                    class="tile-link"
+                    href={tile.url}
+                    target={tile.new_tab ? '_blank' : undefined}
+                    rel="noopener noreferrer"
+                    title={tile.description || tile.url}
+                  >
+                    {@render tileBody(tile, false)}
+                  </a>
+                  <div class="controls">
+                    {#each lt?.toggles ?? [] as toggle (toggle.action)}
+                      <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
+                    {/each}
+                    {#if commandsOf(tile).length}
+                      <div class="commands">
+                        {#each commandsOf(tile) as command (command.id)}
+                          <TileCommand tile={tile.id} {command} ondone={onlive} {onnotice} />
+                        {/each}
+                      </div>
+                    {/if}
+                    {#if lt?.favorites?.length}
+                      <div class="favorites">
+                        {#each lt.favorites as favorite (favorite.list + favorite.item.id)}
+                          <ItemRow tile={tile.id} item={favorite.item} compact ondone={onlive} {onnotice} />
+                        {/each}
+                      </div>
+                    {/if}
+                    {#if hasPanel(tile)}
+                      <button class="see-all" type="button" onclick={() => onpanel(tile)}>{t.seeAll}</button>
+                    {/if}
+                  </div>
+                </div>
+              </div>
+            {:else}
+              {@const tall = c.h > 1 && !live?.tiles[tile.id]?.widgets?.length}
+              <a
+                class="tile"
+                class:fixed={tile.height !== null}
+                class:tall
+                style:grid-column="{c.x + 1} / span {c.w}"
+                style:grid-row="{c.y + 1} / span {c.h}"
                 href={tile.url}
                 target={tile.new_tab ? '_blank' : undefined}
                 rel="noopener noreferrer"
                 title={tile.description || tile.url}
               >
-                {@render tileBody(tile, false)}
+                {@render statusDot(tile)}
+                <span class="body" {@attach tile.height === null && fitRows(tile.id)}>{@render tileBody(tile, tall)}</span>
               </a>
-              <div class="controls">
-                {#each lt?.toggles ?? [] as toggle (toggle.action)}
-                  <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
-                {/each}
-                {#if commandsOf(tile).length}
-                  <div class="commands">
-                    {#each commandsOf(tile) as command (command.id)}
-                      <TileCommand tile={tile.id} {command} ondone={onlive} {onnotice} />
-                    {/each}
-                  </div>
-                {/if}
-                {#if lt?.favorites?.length}
-                  <div class="favorites">
-                    {#each lt.favorites as favorite (favorite.list + favorite.item.id)}
-                      <ItemRow tile={tile.id} item={favorite.item} compact ondone={onlive} {onnotice} />
-                    {/each}
-                  </div>
-                {/if}
-                {#if hasPanel(tile)}
-                  <button class="see-all" type="button" onclick={() => onpanel(tile)}>{t.seeAll}</button>
-                {/if}
-              </div>
-            </div>
-          </div>
-        {:else}
-          {@const tall = c.h > 1 && !live?.tiles[tile.id]?.widgets?.length}
-          <a
-            class="tile"
-            class:fixed={tile.height !== null}
-            class:tall
-            style:grid-column="{c.x + 1} / span {c.w}"
-            style:grid-row="{c.y + 1} / span {c.h}"
-            href={tile.url}
-            target={tile.new_tab ? '_blank' : undefined}
-            rel="noopener noreferrer"
-            title={tile.description || tile.url}
-          >
-            {@render statusDot(tile)}
-            <span class="body" {@attach tile.height === null && fitRows(tile.id)}>{@render tileBody(tile, tall)}</span>
-          </a>
-        {/if}
-      {/each}
-      {#if editing}
-        {@const slot = firstFree(placement?.cells.values() ?? [], cols, 1, 1)}
-        <button
-          class="tile add"
-          type="button"
-          style:grid-column="{slot.x + 1} / span 1"
-          style:grid-row="{slot.y + 1} / span 1"
-          onclick={() => onaddtile(section.id)}
-        >
-          <span class="plus" aria-hidden="true">+</span>
-          <span class="name">{t.addTile}</span>
-        </button>
+            {/if}
+          {/each}
+          {#if editing}
+            {@const slot = firstFree(placement?.cells.values() ?? [], cols * SUB, SUB, 1, SUB)}
+            <button
+              class="tile add"
+              type="button"
+              style:grid-column="{slot.x + 1} / span {SUB}"
+              style:grid-row="{slot.y + 1} / span 1"
+              onclick={() => onaddtile(section.id)}
+            >
+              <span class="plus" aria-hidden="true">+</span>
+              <span class="name">{t.addTile}</span>
+            </button>
+          {/if}
+        </div>
+      </section>
+    {/each}
+
+    {#snippet tileBody(tile: Tile, tall: boolean)}
+      <TileIcon icon={tile.icon} name={tile.name} size={tall ? Math.round(iconSize * 1.5) : iconSize} />
+      <span class="text">
+        <span class="name">{tile.name}</span>
+        {#if live?.tiles[tile.id]?.widgets?.length}
+          <TileStats live={live.tiles[tile.id]} {admin} />
+        {:else if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
+      </span>
+    {/snippet}
+
+    {#snippet statusDot(tile: Tile)}
+      {@const status = live?.tiles[tile.id]?.status}
+      {#if status}
+        <span class="dot {status.state}" title={statusText(status)}><span class="sr-only">{statusText(status)}</span></span>
       {/if}
-    </div>
-  </section>
-{/each}
+    {/snippet}
 
-{#snippet tileBody(tile: Tile, tall: boolean)}
-  <TileIcon icon={tile.icon} name={tile.name} size={tall ? Math.round(iconSize * 1.5) : iconSize} />
-  <span class="text">
-    <span class="name">{tile.name}</span>
-    {#if live?.tiles[tile.id]?.widgets?.length}
-      <TileStats live={live.tiles[tile.id]} {admin} />
-    {:else if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
-  </span>
-{/snippet}
+    {#if visibilityFor}
+      {@const target = visibilityFor}
+      <VisibilityDialog
+        title={t.sectionVisibility}
+        access={target.access}
+        {groups}
+        onsave={async (access) => {
+          onchange(await api.setVisibility('section', target.id, access));
+          visibilityFor = null;
+        }}
+        onclose={() => (visibilityFor = null)}
+      />
+    {/if}
 
-{#snippet statusDot(tile: Tile)}
-  {@const status = live?.tiles[tile.id]?.status}
-  {#if status}
-    <span class="dot {status.state}" title={statusText(status)}><span class="sr-only">{statusText(status)}</span></span>
-  {/if}
-{/snippet}
-
-{#if visibilityFor}
-  {@const target = visibilityFor}
-  <VisibilityDialog
-    title={t.sectionVisibility}
-    access={target.access}
-    {groups}
-    onsave={async (access) => {
-      onchange(await api.setVisibility('section', target.id, access));
-      visibilityFor = null;
-    }}
-    onclose={() => (visibilityFor = null)}
-  />
-{/if}
-
-{#if editing}
-  <button class="btn btn-ghost add-section" type="button" onclick={() => run(() => api.createSection(board.id, ''))}>
-    + {t.addSection}
-  </button>
-{/if}
+    {#if editing}
+      <button class="btn btn-ghost add-section" type="button" onclick={() => run(() => api.createSection(board.id, ''))}>
+        + {t.addSection}
+      </button>
+    {/if}
+  </div>
+</div>
 
 <style>
+  .board {
+    display: grid;
+    gap: 28px;
+    margin-inline: auto;
+  }
   .hint {
     color: var(--muted);
     font-size: 0.85rem;
@@ -978,6 +1066,36 @@
     background: none;
     text-align: left;
     cursor: pointer;
+  }
+  .tile.icon {
+    justify-self: center;
+    align-self: center;
+    align-items: center;
+    width: min(100%, var(--row));
+    aspect-ratio: 1;
+    padding: 0;
+  }
+  .tile.icon .dot {
+    top: 4px;
+    right: 4px;
+  }
+  .tile.editing.icon .tile-main {
+    justify-content: center;
+    padding: 0;
+  }
+  .tile.editing.icon .handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 18px;
+    height: 18px;
+    border: 0;
+  }
+  .tile.editing.icon .size-label {
+    left: 50%;
+    bottom: -10px;
+    transform: translateX(-50%);
+    white-space: nowrap;
   }
   .tile-main :global(.badge) {
     margin: 0 8px 0 auto;

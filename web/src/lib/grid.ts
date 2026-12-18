@@ -11,6 +11,8 @@ export interface GridItem {
   y: number | null;
   w: number;
   h: number;
+  /** Pas des positions horizontales, 1 par défaut. */
+  step?: number;
 }
 
 export interface Arrangement {
@@ -21,11 +23,11 @@ export interface Arrangement {
 
 const overlaps = (a: Cell, b: Cell) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-export function firstFree(cells: Iterable<Cell>, cols: number, w: number, h: number): Cell {
+export function firstFree(cells: Iterable<Cell>, cols: number, w: number, h: number, step = 1): Cell {
   const taken = [...cells];
   w = Math.min(w, cols);
   for (let y = 0; ; y++) {
-    for (let x = 0; x + w <= cols; x++) {
+    for (let x = 0; x + w <= cols; x += step) {
       const cell = { x, y, w, h };
       if (!taken.some((c) => overlaps(c, cell))) return cell;
     }
@@ -49,7 +51,9 @@ export function arrange(items: GridItem[], cols: number, pin?: { id: number; x: 
   let pinned: Cell | null = null;
   const pinItem = pin && sized.find((i) => i.id === pin.id);
   if (pin && pinItem) {
-    pinned = { x: Math.min(Math.max(0, pin.x), cols - pinItem.w), y: Math.max(0, pin.y), w: pinItem.w, h: pinItem.h };
+    const step = pinItem.step ?? 1;
+    const x = Math.floor(Math.max(0, pin.x) / step) * step;
+    pinned = { x: Math.min(x, cols - pinItem.w), y: Math.max(0, pin.y), w: pinItem.w, h: pinItem.h };
     placed.push({ id: pin.id, ...pinned });
   }
   const rest = sized.filter((i) => i.id !== pinItem?.id).sort(reading);
@@ -65,7 +69,7 @@ export function arrange(items: GridItem[], cols: number, pin?: { id: number; x: 
   }
   for (const item of rest) {
     if (!reflowed && isPlaced(item)) continue;
-    placed.push({ id: item.id, ...firstFree(placed, cols, item.w, item.h) });
+    placed.push({ id: item.id, ...firstFree(placed, cols, item.w, item.h, item.step) });
   }
 
   const cells = new Map<number, Cell>();

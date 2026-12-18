@@ -102,6 +102,8 @@ struct TileFile {
     x: Option<u16>,
     #[serde(default, rename = "row", skip_serializing_if = "Option::is_none")]
     y: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon_slot: Option<u8>,
     #[serde(default = "everyone", skip_serializing_if = "is_everyone")]
     visibility: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -206,6 +208,7 @@ fn build_export(conn: &mut Connection) -> Result<ConfigFile, DbError> {
                     height: t.height,
                     x: t.x,
                     y: t.y,
+                    icon_slot: t.icon_slot,
                     visibility,
                     groups,
                     integration: t.integration.map(|i| IntegrationFile {
@@ -531,7 +534,7 @@ fn import_tile(
     groups: Vec<i64>,
     uploads: &HashMap<String, String>,
 ) -> Result<bool, Failure> {
-    if !dashboard::valid_cell(tile.x, tile.y, tile.width, tile.height) {
+    if !dashboard::valid_cell(tile.x, tile.y, tile.width, tile.height, tile.icon_slot) {
         return Err(ApiError::invalid("layout_invalid", "Disposition invalide.").into());
     }
     let icon = match tile.icon.as_deref().and_then(|i| i.strip_prefix("upload:")) {
@@ -566,8 +569,8 @@ fn import_tile(
     let valid = dashboard::validate_tile(request, catalog)?;
     let id = dashboard::insert_tile(tx, secrets, valid, true)??;
     tx.execute(
-        "UPDATE tiles SET width = ?1, height = ?2, x = ?3, y = ?4 WHERE id = ?5",
-        params![tile.width, tile.height, tile.x, tile.y, id],
+        "UPDATE tiles SET width = ?1, height = ?2, x = ?3, y = ?4, icon_slot = ?5 WHERE id = ?6",
+        params![tile.width, tile.height, tile.x, tile.y, tile.icon_slot, id],
     )?;
     if let Some(app) = app
         && !favorites.is_empty()

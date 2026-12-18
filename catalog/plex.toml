@@ -36,6 +36,7 @@ secret = true
 [[widgets]]
 id = "now_playing"
 name = { fr = "Lectures en cours", en = "Now playing" }
+refresh = "fast"
 
 
 [[actions]]

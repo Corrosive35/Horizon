@@ -35,7 +35,9 @@ secret = true
 [[widgets]]
 id = "statistics"
 name = { fr = "Médiathèque", en = "Library" }
+refresh = "slow"
 
 [[widgets]]
 id = "storage"
 name = { fr = "Stockage", en = "Storage" }
+refresh = "slow"

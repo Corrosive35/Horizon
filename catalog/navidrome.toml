@@ -44,10 +44,12 @@ placeholder = "nds_…"
 [[widgets]]
 id = "now_playing"
 name = { fr = "Écoutes en cours", en = "Now playing" }
+refresh = "fast"
 
 [[widgets]]
 id = "library"
 name = { fr = "Bibliothèque", en = "Library" }
+refresh = "slow"
 
 [[actions]]
 id = "library_scan"

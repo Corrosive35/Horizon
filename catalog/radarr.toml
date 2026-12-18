@@ -39,10 +39,12 @@ name = { fr = "File de téléchargement", en = "Download queue" }
 [[widgets]]
 id = "calendar"
 name = { fr = "Sorties à venir", en = "Upcoming releases" }
+refresh = "slow"
 
 [[widgets]]
 id = "missing"
 name = { fr = "Films manquants", en = "Missing movies" }
+refresh = "slow"
 
 [[widgets]]
 id = "health"

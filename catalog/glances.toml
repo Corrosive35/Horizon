@@ -43,7 +43,9 @@ basic = "password"
 [[widgets]]
 id = "system"
 name = { fr = "Processeur et mémoire", en = "CPU and memory" }
+refresh = "fast"
 
 [[widgets]]
 id = "disks"
 name = { fr = "Disques", en = "Disks" }
+refresh = "slow"

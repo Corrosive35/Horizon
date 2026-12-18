@@ -34,7 +34,9 @@ secret = true
 [[widgets]]
 id = "version"
 name = { fr = "Version et mises à jour", en = "Version and updates" }
+refresh = "slow"
 
 [[widgets]]
 id = "users"
 name = { fr = "Comptes actifs", en = "Active accounts" }
+refresh = "slow"

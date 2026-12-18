@@ -30,3 +30,4 @@ fields = []
 [[widgets]]
 id = "disks"
 name = { fr = "Disques", en = "Disks" }
+refresh = "slow"

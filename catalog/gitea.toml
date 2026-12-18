@@ -39,4 +39,5 @@ name = { fr = "Notifications non lues", en = "Unread notifications" }
 [[widgets]]
 id = "pull_requests"
 name = { fr = "Pull requests ouvertes", en = "Open pull requests" }
+refresh = "slow"
 

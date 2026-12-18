@@ -106,8 +106,11 @@
     clearTimeout(liveTimer);
     liveTimer = setTimeout(refreshLive, 30_000);
     if (document.hidden) return;
+    const started = Date.now();
     try {
       live = await api.live();
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(refreshLive, Math.max(1000, live.next_ms - (Date.now() - started)));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onLogout();
     }

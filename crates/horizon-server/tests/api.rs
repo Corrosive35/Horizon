@@ -1109,6 +1109,7 @@ async fn rpc_download_clients_handshake_and_cookie_session() {
     assert_eq!(widgets(1)[1]["stats"][1]["value"], 2.0);
     assert_eq!(widgets(2)[0]["error"]["error"], "auth_failed");
     assert_eq!(logins.load(Ordering::SeqCst), 2);
+    assert_eq!(live["next_ms"], 10_000, "débits affichés : la page revient vite");
 }
 
 #[tokio::test]
@@ -1244,6 +1245,7 @@ async fn truenas_reads_over_one_websocket_session() {
     assert_eq!(widgets(0)[0]["stats"][2]["value"], 25.0);
     assert_eq!(widgets(0)[1]["stats"][0]["value"], 1.0);
     assert_eq!(widgets(0)[2]["stats"][0]["value"], 1.0);
+    assert_eq!(live["next_ms"], 30_000, "aucun widget rapide");
     assert_eq!(widgets(1)[0]["error"]["error"], "auth_failed");
     assert_eq!(widgets(2)[0]["error"]["error"], "https_required");
     assert_eq!(

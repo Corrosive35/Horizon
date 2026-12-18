@@ -35,6 +35,7 @@ secret = true
 [[widgets]]
 id = "activity"
 name = { fr = "Lectures en cours", en = "Current activity" }
+refresh = "fast"
 
 [[actions]]
 id = "terminate_session"

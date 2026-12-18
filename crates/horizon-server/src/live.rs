@@ -21,7 +21,7 @@ use tokio::task::JoinSet;
 use crate::actions::{self, Item, Kind, Toggle};
 use crate::api::{ApiError, Viewer};
 use crate::app::AppState;
-use crate::catalog::{Api, Catalog};
+use crate::catalog::{Api, Catalog, Refresh};
 use crate::dashboard::{self, Appearance, Audience};
 use crate::db::DbError;
 use crate::net::{self, Pin, Trust};
@@ -31,7 +31,11 @@ use crate::weather::{self, Place, Weather};
 use crate::widgets::{self, Ctx, Request, Stat};
 
 const STATUS_TTL: Duration = Duration::from_secs(25);
-const WIDGET_TTL: Duration = Duration::from_secs(55);
+/// Rythme des appels de la page sans widget rapide affiché.
+const POLL: Duration = Duration::from_secs(30);
+/// Marge sous le rythme d'un widget : la page revient à intervalle fixe, et la lecture précédente a pu finir un peu
+/// après le début de son passage.
+const EARLY: Duration = Duration::from_secs(3);
 const WEATHER_TTL: Duration = Duration::from_secs(15 * 60);
 const WEATHER_RETRY: Duration = Duration::from_secs(120);
 const FORGET_AFTER: Duration = Duration::from_secs(3600);
@@ -52,7 +56,7 @@ pub struct Live {
     status_client: Option<Client>,
     api_client: Option<Client>,
     statuses: Mutex<HashMap<i64, Cached<Status>>>,
-    widgets: Mutex<HashMap<i64, Cached<TileData>>>,
+    widgets: Mutex<HashMap<i64, TileCache>>,
     /// Jetons de session (Pi-hole, Nginx Proxy Manager, Deluge) et anti-CSRF (Transmission) réutilisés : certaines
     /// apps limitent le nombre de sessions.
     sessions: Mutex<HashMap<i64, (String, String)>>,
@@ -69,9 +73,68 @@ struct Cached<T> {
     key: String,
     at: Instant,
     value: T,
+}
+
+/// Données d'une tuile : chaque widget a sa propre heure de lecture et son rythme.
+struct TileCache {
+    key: String,
     /// Faux après un refus d'identifiants : l'app n'est plus interrogée avant la prochaine modification de la tuile,
     /// pour ne pas déclencher ses bannissements (qBittorrent, Home Assistant…).
     retry: bool,
+    seen: Instant,
+    widgets: HashMap<String, (Instant, WidgetLive)>,
+    /// Interrupteurs et éléments épinglés, lus au rythme normal.
+    actions: Option<(Instant, ActionState)>,
+}
+
+fn expired(at: Instant, every: Duration, now: Instant) -> bool {
+    now.saturating_duration_since(at) + EARLY >= every
+}
+
+impl TileCache {
+    fn new(key: String, now: Instant) -> Self {
+        Self {
+            key,
+            retry: true,
+            seen: now,
+            widgets: HashMap::new(),
+            actions: None,
+        }
+    }
+
+    /// Widgets à relire : jamais lus, ou plus vieux que leur rythme. Un widget en erreur est retenté au rythme normal :
+    /// ni plus vite (app injoignable), ni plus lentement (un widget lent revient avec l'app).
+    fn due(&self, widgets: &[String], pace: impl Fn(&str) -> Refresh, now: Instant) -> Vec<String> {
+        widgets
+            .iter()
+            .filter(|w| match self.widgets.get(*w) {
+                None => true,
+                Some((at, live)) => {
+                    let pace = if live.error.is_some() { Refresh::Normal } else { pace(w) };
+                    expired(*at, pace.every(), now)
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn actions_due(&self, now: Instant) -> bool {
+        self.actions
+            .as_ref()
+            .is_none_or(|(at, _)| expired(*at, Refresh::Normal.every(), now))
+    }
+}
+
+fn cached<'a>(cache: &'a HashMap<i64, TileCache>, t: &'a Target) -> Option<(&'a Integration, Option<&'a TileCache>)> {
+    let i = t.integration.as_ref()?;
+    Some((i, cache.get(&t.id).filter(|c| c.key == i.key)))
+}
+
+fn pace(catalog: &Catalog, app: &str, widget: &str) -> Refresh {
+    catalog
+        .get(app)
+        .and_then(|a| a.widgets.iter().find(|w| w.id == widget))
+        .map_or(Refresh::Normal, |w| w.refresh)
 }
 
 struct WeatherCache {
@@ -197,8 +260,7 @@ pub struct Favorite {
 }
 
 #[derive(Debug, Clone, Default)]
-struct TileData {
-    widgets: Vec<WidgetLive>,
+struct ActionState {
     toggles: Vec<Toggle>,
     favorites: Vec<Favorite>,
 }
@@ -223,6 +285,8 @@ struct LiveView {
     resources: Option<Resources>,
     #[serde(skip_serializing_if = "Option::is_none")]
     weather: Option<Weather>,
+    /// Délai avant le prochain appel utile de la page.
+    next_ms: u64,
 }
 
 struct Target {
@@ -291,7 +355,15 @@ async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<Live
     };
 
     let statuses = lock(&live.statuses);
-    let widgets = lock(&live.widgets);
+    let cache = lock(&live.widgets);
+    let tile_cache = |t| cached(&cache, t);
+    let fast = targets.iter().filter_map(tile_cache).any(|(i, c)| {
+        c.is_none_or(|c| c.retry)
+            && i.widgets.iter().any(|w| {
+                pace(&state.catalog, &i.app_id, w) == Refresh::Fast
+                    && c.and_then(|c| c.widgets.get(w)).is_none_or(|(_, l)| l.error.is_none())
+            })
+    });
     let tiles = targets
         .iter()
         .filter_map(|t| {
@@ -301,17 +373,19 @@ async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<Live
                     .filter(|c| c.key == url.as_str())
                     .map(|c| c.value.clone())
             });
-            let data = t
-                .integration
-                .as_ref()
-                .and_then(|i| widgets.get(&t.id).filter(|c| c.key == i.key).map(|c| c.value.clone()));
-            let (widgets, toggles, favorites) = match data {
-                Some(d) => {
-                    let toggles = (admin && !d.toggles.is_empty()).then_some(d.toggles);
-                    let favorites = (admin && !d.favorites.is_empty()).then_some(d.favorites);
-                    (Some(d.widgets), toggles, favorites)
+            let (widgets, toggles, favorites) = match tile_cache(t) {
+                Some((i, Some(c))) => {
+                    let widgets = i
+                        .widgets
+                        .iter()
+                        .filter_map(|w| c.widgets.get(w).map(|(_, l)| l.clone()))
+                        .collect();
+                    let actions = c.actions.as_ref().map(|(_, a)| a).filter(|_| admin);
+                    let toggles = actions.filter(|a| !a.toggles.is_empty()).map(|a| a.toggles.clone());
+                    let favorites = actions.filter(|a| !a.favorites.is_empty()).map(|a| a.favorites.clone());
+                    (Some(widgets), toggles, favorites)
                 }
-                None => (None, None, None),
+                _ => (None, None, None),
             };
             (status.is_some() || widgets.is_some()).then_some((
                 t.id,
@@ -324,10 +398,12 @@ async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<Live
             ))
         })
         .collect();
+    let next = if fast { Refresh::Fast.every() } else { POLL };
     Ok(Json(LiveView {
         tiles,
         resources,
         weather,
+        next_ms: u64::try_from(next.as_millis()).unwrap_or(30_000),
     }))
 }
 
@@ -392,7 +468,8 @@ enum Done {
     Widgets {
         id: i64,
         key: String,
-        value: TileData,
+        fresh: Vec<WidgetLive>,
+        actions: Option<ActionState>,
         retry: bool,
         pin: Option<(i64, String)>,
     },
@@ -400,6 +477,7 @@ enum Done {
 
 async fn refresh(state: &AppState, targets: &[Target]) {
     let live = &state.live;
+    let started = Instant::now();
     let limit = Arc::new(Semaphore::new(PARALLEL));
     let mut jobs: JoinSet<Done> = JoinSet::new();
     let mut ready = Vec::new();
@@ -425,13 +503,22 @@ async fn refresh(state: &AppState, targets: &[Target]) {
         }
     }
     {
-        let widgets = lock(&live.widgets);
+        let cache = lock(&live.widgets);
         for t in targets {
             let Some(i) = &t.integration else { continue };
-            if widgets
-                .get(&t.id)
-                .is_some_and(|c| c.key == i.key && (!c.retry || c.at.elapsed() < WIDGET_TTL))
-            {
+            let cached = cache.get(&t.id).filter(|c| c.key == i.key);
+            if cached.is_some_and(|c| !c.retry) {
+                continue;
+            }
+            let has_actions = !i.actions.is_empty() || !i.favorites.is_empty();
+            let (due, read_actions) = match cached {
+                Some(c) => (
+                    c.due(&i.widgets, |w| pace(&state.catalog, &i.app_id, w), started),
+                    has_actions && c.actions_due(started),
+                ),
+                None => (i.widgets.clone(), has_actions),
+            };
+            if due.is_empty() && !read_actions {
                 continue;
             }
             let secrets: Option<HashMap<String, String>> = state
@@ -447,14 +534,12 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                 ready.push(Done::Widgets {
                     id: t.id,
                     key: i.key.clone(),
-                    value: TileData {
-                        widgets: i
-                            .widgets
-                            .iter()
-                            .map(|w| WidgetLive::failed(w, problem.clone()))
-                            .collect(),
-                        ..TileData::default()
-                    },
+                    fresh: i
+                        .widgets
+                        .iter()
+                        .map(|w| WidgetLive::failed(w, problem.clone()))
+                        .collect(),
+                    actions: None,
                     retry: false,
                     pin: None,
                 });
@@ -468,6 +553,8 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                 root: i.root.clone(),
                 fields,
                 widgets: i.widgets.clone(),
+                due,
+                actions_due: read_actions,
                 actions: i.actions.clone(),
                 favorites: i.favorites.clone(),
                 self_signed: i.self_signed,
@@ -491,8 +578,7 @@ async fn refresh(state: &AppState, targets: &[Target]) {
 
     let mut pins = Vec::new();
     {
-        let (mut statuses, mut widgets) = (lock(&live.statuses), lock(&live.widgets));
-        let now = Instant::now();
+        let (mut statuses, mut cache) = (lock(&live.statuses), lock(&live.widgets));
         for done in ready {
             match done {
                 Done::Status(id, key, value) => {
@@ -500,34 +586,41 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                         id,
                         Cached {
                             key,
-                            at: now,
+                            at: started,
                             value,
-                            retry: true,
                         },
                     );
                 }
                 Done::Widgets {
                     id,
                     key,
-                    value,
+                    fresh,
+                    actions,
                     retry,
                     pin,
                 } => {
                     pins.extend(pin.map(|(updated_ms, pin)| (id, updated_ms, pin)));
-                    widgets.insert(
-                        id,
-                        Cached {
-                            key,
-                            at: now,
-                            value,
-                            retry,
-                        },
-                    );
+                    let tile = cache
+                        .entry(id)
+                        .and_modify(|c| {
+                            if c.key != key {
+                                *c = TileCache::new(key.clone(), started);
+                            }
+                        })
+                        .or_insert_with(|| TileCache::new(key, started));
+                    tile.retry = retry;
+                    tile.seen = started;
+                    for widget in fresh {
+                        tile.widgets.insert(widget.id.clone(), (started, widget));
+                    }
+                    if let Some(actions) = actions {
+                        tile.actions = Some((started, actions));
+                    }
                 }
             }
         }
         statuses.retain(|_, c| c.at.elapsed() < FORGET_AFTER);
-        widgets.retain(|_, c| c.at.elapsed() < FORGET_AFTER);
+        cache.retain(|_, c| c.seen.elapsed() < FORGET_AFTER);
     }
     save_pins(state, pins).await;
 }
@@ -698,6 +791,9 @@ struct Job {
     root: Url,
     fields: HashMap<String, String>,
     widgets: Vec<String>,
+    /// Widgets arrivés à échéance ; les autres ne sont relus que si leurs requêtes viennent d'être faites.
+    due: Vec<String>,
+    actions_due: bool,
     actions: Vec<String>,
     favorites: Vec<String>,
     self_signed: bool,
@@ -706,13 +802,17 @@ struct Job {
     key: String,
 }
 
+fn memo_key(request: &Request) -> String {
+    let body = request.body.as_ref().map(Value::to_string).unwrap_or_default();
+    format!("{}#{}#{body}", request.path, request.graphql.unwrap_or_default())
+}
+
 async fn fetch_once(
     caller: &Caller<'_>,
     memo: &mut HashMap<String, Result<Value, Problem>>,
     request: &Request,
 ) -> Result<Value, Problem> {
-    let body = request.body.as_ref().map(Value::to_string).unwrap_or_default();
-    let key = format!("{}#{}#{body}", request.path, request.graphql.unwrap_or_default());
+    let key = memo_key(request);
     if let Some(result) = memo.get(&key) {
         return result.clone();
     }
@@ -721,25 +821,35 @@ async fn fetch_once(
     result
 }
 
+fn parsed(widget: &str, plan: &widgets::Plan, bodies: &[Value]) -> WidgetLive {
+    match (plan.parse)(bodies) {
+        Some(stats) => WidgetLive {
+            id: widget.to_owned(),
+            stats,
+            error: None,
+        },
+        None => WidgetLive::failed(widget, Problem::new("bad_response")),
+    }
+}
+
 impl Job {
     async fn run(self, live: &Live, catalog: &Catalog) -> Done {
-        let done = |value, retry, pin| Done::Widgets {
+        let done = |fresh, actions, retry, pin| Done::Widgets {
             id: self.id,
             key: self.key.clone(),
-            value,
+            fresh,
+            actions,
             retry,
             pin,
         };
-        let failed = |problem: Problem| TileData {
-            widgets: self
-                .widgets
+        let failed = |problem: Problem| -> Vec<WidgetLive> {
+            self.widgets
                 .iter()
                 .map(|w| WidgetLive::failed(w, problem.clone()))
-                .collect(),
-            ..TileData::default()
+                .collect()
         };
         let Some(api) = catalog.get(&self.app_id).and_then(|a| a.api.as_ref()) else {
-            return done(TileData::default(), false, None);
+            return done(Vec::new(), None, false, None);
         };
         let pin = self.self_signed.then(|| Arc::new(Pin::new(self.pin.as_deref())));
         let client = match &pin {
@@ -747,7 +857,7 @@ impl Job {
             None => live.api_client.clone(),
         };
         let Some(client) = client else {
-            return done(failed(Problem::new("unreachable")), true, None);
+            return done(failed(Problem::new("unreachable")), None, true, None);
         };
         let caller = Caller {
             live,
@@ -767,18 +877,14 @@ impl Job {
         };
 
         let mut memo: HashMap<String, Result<Value, Problem>> = HashMap::new();
-        let mut results = Vec::new();
+        let mut fresh = Vec::new();
         let mut stop: Option<Problem> = None;
-        for widget in &self.widgets {
-            if let Some(problem) = &stop {
-                results.push(WidgetLive::failed(widget, problem.clone()));
-                continue;
-            }
+        for widget in &self.due {
             let Some(plan) = widgets::plan(&self.app_id, widget, &ctx) else {
                 continue;
             };
             if plan.requests.is_empty() {
-                results.push(WidgetLive::failed(widget, Problem::new("no_entities")));
+                fresh.push(WidgetLive::failed(widget, Problem::new("no_entities")));
                 continue;
             }
             let mut bodies = Vec::new();
@@ -792,36 +898,50 @@ impl Job {
                     }
                 }
             }
-            results.push(match problem {
-                Some(p) => {
-                    if p.stops_all() {
-                        stop = Some(p.clone());
-                    }
-                    WidgetLive::failed(widget, p)
+            match problem {
+                Some(p) if p.stops_all() => {
+                    stop = Some(p);
+                    break;
                 }
-                None => match (plan.parse)(&bodies) {
-                    Some(stats) => WidgetLive {
-                        id: widget.clone(),
-                        stats,
-                        error: None,
-                    },
-                    None => WidgetLive::failed(widget, Problem::new("bad_response")),
-                },
-            });
+                Some(p) => fresh.push(WidgetLive::failed(widget, p)),
+                None => fresh.push(parsed(widget, &plan, &bodies)),
+            }
         }
-        let mut data = TileData {
-            widgets: results,
-            ..TileData::default()
+        if let Some(problem) = &stop {
+            // L'app ne répond plus ou refuse la clé : tous les widgets non relus le montrent, même ceux pas encore échus.
+            let read: HashSet<String> = fresh.iter().map(|w| w.id.clone()).collect();
+            fresh.extend(
+                self.widgets
+                    .iter()
+                    .filter(|w| !read.contains(*w))
+                    .map(|w| WidgetLive::failed(w, problem.clone())),
+            );
+        } else {
+            for widget in self.widgets.iter().filter(|w| !self.due.contains(w)) {
+                let Some(plan) = widgets::plan(&self.app_id, widget, &ctx) else {
+                    continue;
+                };
+                let bodies: Option<Vec<Value>> = plan
+                    .requests
+                    .iter()
+                    .map(|r| memo.get(&memo_key(r))?.as_ref().ok().cloned())
+                    .collect();
+                if let Some(bodies) = bodies.filter(|b| !b.is_empty()) {
+                    fresh.push(parsed(widget, &plan, &bodies));
+                }
+            }
+        }
+        let actions = if stop.is_none() && self.actions_due {
+            Some(self.read_actions(&caller, &mut memo).await)
+        } else {
+            None
         };
-        if stop.is_none() {
-            self.read_actions(&caller, &mut memo, &mut data).await;
-        }
         let retry = stop.as_ref().is_none_or(|p| p.error != "auth_failed");
         let new_pin = pin
             .filter(|p| p.is_new())
             .and_then(|p| p.seen())
             .map(|p| (self.updated_ms, p));
-        done(data, retry, new_pin)
+        done(fresh, actions, retry, new_pin)
     }
 
     /// État des interrupteurs et éléments épinglés : affichés sur la tuile pour les administrateurs.
@@ -829,8 +949,8 @@ impl Job {
         &self,
         caller: &Caller<'_>,
         memo: &mut HashMap<String, Result<Value, Problem>>,
-        data: &mut TileData,
-    ) {
+    ) -> ActionState {
+        let mut data = ActionState::default();
         let now = crate::db::now_ms();
         for action in &self.actions {
             let Some((request, parse)) = actions::toggle_state(&self.app_id, action) else {
@@ -882,6 +1002,7 @@ impl Job {
             }
         }
         data.favorites = self.favorites.iter().filter_map(|f| found.remove(f.as_str())).collect();
+        data
     }
 }
 
@@ -1227,6 +1348,54 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_widget_is_read_at_its_own_pace() {
+        let now = Instant::now() + Duration::from_secs(1000);
+        let ago = |s| now - Duration::from_secs(s);
+        let ok = |id: &str| WidgetLive {
+            id: id.to_owned(),
+            stats: Vec::new(),
+            error: None,
+        };
+        let down = |id: &str| WidgetLive::failed(id, Problem::new("unreachable"));
+        let mut cache = TileCache::new("k".to_owned(), ago(400));
+        for (id, age, live) in [
+            ("transfer", 8, ok("transfer")),
+            ("torrents", 30, ok("torrents")),
+            ("library", 100, ok("library")),
+            ("calendar", 298, ok("calendar")),
+            ("speed", 30, down("speed")),
+            ("disks", 61, down("disks")),
+        ] {
+            cache.widgets.insert(id.to_owned(), (ago(age), live));
+        }
+        let pace = |w: &str| match w {
+            "transfer" | "speed" => Refresh::Fast,
+            "library" | "calendar" | "disks" => Refresh::Slow,
+            _ => Refresh::Normal,
+        };
+        let all: Vec<String> = ["transfer", "torrents", "library", "calendar", "speed", "disks", "new"]
+            .map(String::from)
+            .into();
+        assert_eq!(
+            cache.due(&all, pace, now),
+            ["transfer", "calendar", "disks", "new"],
+            "rapide à 10 s, lent à 5 min, erreur retentée à 1 min, ni avant ni après"
+        );
+        assert!(cache.actions_due(now));
+        cache.actions = Some((ago(20), ActionState::default()));
+        assert!(!cache.actions_due(now));
+    }
+
+    #[test]
+    fn catalog_widgets_carry_their_pace() {
+        let catalog = Catalog::load().unwrap();
+        assert_eq!(pace(&catalog, "transmission", "transfer"), Refresh::Fast);
+        assert_eq!(pace(&catalog, "transmission", "torrents"), Refresh::Normal);
+        assert_eq!(pace(&catalog, "jellyfin", "library"), Refresh::Slow);
+        assert_eq!(pace(&catalog, "inconnue", "x"), Refresh::Normal);
+    }
 
     #[test]
     fn errors_inside_a_200_response_are_recognized() {

@@ -34,6 +34,7 @@ secret = true
 [[widgets]]
 id = "latest"
 name = { fr = "Dernier test", en = "Latest test" }
+refresh = "slow"
 
 [[actions]]
 id = "run_test"

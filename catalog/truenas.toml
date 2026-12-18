@@ -54,6 +54,7 @@ optional = true
 [[widgets]]
 id = "pools"
 name = { fr = "Pools", en = "Pools" }
+refresh = "slow"
 
 [[widgets]]
 id = "alerts"

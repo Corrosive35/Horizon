@@ -40,10 +40,12 @@ basic = "password"
 [[widgets]]
 id = "queue"
 name = { fr = "File de téléchargement", en = "Download queue" }
+refresh = "fast"
 
 [[widgets]]
 id = "disk"
 name = { fr = "Espace libre", en = "Free space" }
+refresh = "slow"
 
 [[actions]]
 id = "pause_resume"

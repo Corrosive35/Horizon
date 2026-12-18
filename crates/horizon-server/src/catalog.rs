@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
+use std::time::Duration;
 
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
@@ -104,6 +105,30 @@ pub struct Field {
 pub struct WidgetDef {
     pub id: String,
     pub name: Localized,
+    #[serde(default, skip_serializing)]
+    pub refresh: Refresh,
+}
+
+/// Rythme de lecture d'un widget, selon la vitesse à laquelle ses données changent.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Refresh {
+    /// Débits, lectures en cours, charge du processeur.
+    Fast,
+    #[default]
+    Normal,
+    /// Bibliothèques, stockage, calendriers, certificats.
+    Slow,
+}
+
+impl Refresh {
+    pub fn every(self) -> Duration {
+        Duration::from_secs(match self {
+            Self::Fast => 10,
+            Self::Normal => 60,
+            Self::Slow => 300,
+        })
+    }
 }
 
 /// Les fiches décrivent toutes les actions étudiées ; seules celles implémentées (`actions::spec`) sont gardées.

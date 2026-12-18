@@ -47,3 +47,4 @@ name = { fr = "Quarantaine", en = "Quarantine" }
 [[widgets]]
 id = "mailboxes"
 name = { fr = "Boîtes et quotas", en = "Mailboxes and quotas" }
+refresh = "slow"

@@ -41,6 +41,7 @@ secret = true
 [[widgets]]
 id = "transfer"
 name = { fr = "Débits", en = "Transfer speeds" }
+refresh = "fast"
 
 [[widgets]]
 id = "torrents"

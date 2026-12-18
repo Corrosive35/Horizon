@@ -42,6 +42,7 @@ name = { fr = "Utilisateurs actifs", en = "Active users" }
 [[widgets]]
 id = "storage"
 name = { fr = "Stockage", en = "Storage" }
+refresh = "slow"
 
 [[widgets]]
 id = "system"

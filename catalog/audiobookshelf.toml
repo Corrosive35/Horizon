@@ -34,6 +34,7 @@ secret = true
 [[widgets]]
 id = "libraries"
 name = { fr = "Bibliothèques", en = "Libraries" }
+refresh = "slow"
 
 [[widgets]]
 id = "in_progress"

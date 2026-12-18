@@ -63,7 +63,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Données des applications** : pour une application du catalogue, cochez « Afficher des informations sur la
   tuile » et collez sa clé d'API (rien à saisir pour Scrutiny, ni pour Glances, Traefik ou Transmission sans mot de passe) ; la tuile affiche alors ses chiffres utiles (file de téléchargement, requêtes
   bloquées, lectures en cours…). Horizon interroge l'application depuis le serveur, en lecture seule ; la fenêtre
-  indique où trouver la clé et comment la limiter au strict nécessaire.
+  indique où trouver la clé et comment la limiter au strict nécessaire. Chaque donnée a son rythme : débits, lectures
+  en cours et charge du processeur toutes les 10 secondes, files et alertes chaque minute, bibliothèques, stockage et
+  calendriers toutes les 5 minutes.
 - **Actions** : désactivées par défaut, elles s'activent tuile par tuile et sont réservées aux administrateurs.
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer

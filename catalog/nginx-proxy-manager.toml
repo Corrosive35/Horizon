@@ -47,7 +47,9 @@ secret = true
 [[widgets]]
 id = "proxy_hosts"
 name = { fr = "Hôtes proxy", en = "Proxy hosts" }
+refresh = "slow"
 
 [[widgets]]
 id = "certificates"
 name = { fr = "Certificats à renouveler", en = "Certificates to renew" }
+refresh = "slow"

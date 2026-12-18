@@ -342,6 +342,8 @@ export interface LiveData {
   tiles: Record<string, TileLive>;
   resources?: { cpu?: number; memory?: Usage; disk?: Usage; uptime_s?: number };
   weather?: { place: string; temperature: number; code: number; is_day: boolean; min: number; max: number };
+  /** Délai avant le prochain appel utile : plus court quand un widget rapide (débits…) est affiché. */
+  next_ms: number;
 }
 
 export class ApiError extends Error {

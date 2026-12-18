@@ -35,7 +35,9 @@ secret = true
 [[widgets]]
 id = "today"
 name = { fr = "Au menu aujourd'hui", en = "Today's meals" }
+refresh = "slow"
 
 [[widgets]]
 id = "recipes"
 name = { fr = "Recettes", en = "Recipes" }
+refresh = "slow"

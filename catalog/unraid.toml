@@ -48,6 +48,7 @@ name = { fr = "État de l'array", en = "Array status" }
 [[widgets]]
 id = "disks"
 name = { fr = "Disques", en = "Disks" }
+refresh = "slow"
 
 [[widgets]]
 id = "containers"
@@ -56,6 +57,7 @@ name = { fr = "Conteneurs", en = "Containers" }
 [[widgets]]
 id = "system"
 name = { fr = "Système", en = "System" }
+refresh = "fast"
 
 [[lists]]
 id = "containers"

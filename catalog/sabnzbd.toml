@@ -35,6 +35,7 @@ secret = true
 [[widgets]]
 id = "queue"
 name = { fr = "File de téléchargement", en = "Download queue" }
+refresh = "fast"
 
 [[widgets]]
 id = "volume"

@@ -35,6 +35,7 @@ secret = true
 [[widgets]]
 id = "missing"
 name = { fr = "Sous-titres manquants", en = "Missing subtitles" }
+refresh = "slow"
 
 [[widgets]]
 id = "health"

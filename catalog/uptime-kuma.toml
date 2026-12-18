@@ -39,3 +39,4 @@ name = { fr = "Résumé des sondes", en = "Monitors summary" }
 [[widgets]]
 id = "certificates"
 name = { fr = "Certificats bientôt expirés", en = "Expiring certificates" }
+refresh = "slow"

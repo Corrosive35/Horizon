@@ -45,10 +45,12 @@ name = { fr = "Vue d'ensemble (nœuds, VM, conteneurs)", en = "Overview (nodes, 
 [[widgets]]
 id = "node"
 name = { fr = "Ressources d'un nœud", en = "Node resources" }
+refresh = "fast"
 
 [[widgets]]
 id = "storage"
 name = { fr = "Stockage", en = "Storage" }
+refresh = "slow"
 
 [[actions]]
 id = "guest_power"

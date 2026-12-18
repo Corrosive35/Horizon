@@ -61,8 +61,9 @@ impl Link {
             fields: &self.fields,
             tile,
             key: &self.key,
-            pin: self.pin.as_deref(),
+            pin: self.pin.as_ref(),
             action,
+            rpc: tokio::sync::Mutex::default(),
         }
     }
 

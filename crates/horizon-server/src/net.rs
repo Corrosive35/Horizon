@@ -58,11 +58,18 @@ fn provider() -> Arc<CryptoProvider> {
 }
 
 pub fn builder(trust: Trust) -> Result<ClientBuilder, String> {
+    Ok(Client::builder()
+        .tls_backend_preconfigured(tls(trust)?)
+        .connect_timeout(Duration::from_secs(4))
+        .user_agent(concat!("Horizon/", env!("CARGO_PKG_VERSION"))))
+}
+
+pub fn tls(trust: Trust) -> Result<rustls::ClientConfig, String> {
     let provider = provider();
     let config = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?;
-    let tls = match trust {
+    Ok(match trust {
         Trust::Public => {
             let mut roots = rustls::RootCertStore::empty();
             roots.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
@@ -79,11 +86,7 @@ pub fn builder(trust: Trust) -> Result<ClientBuilder, String> {
                 pin: Some(pin),
             }))
             .with_no_client_auth(),
-    };
-    Ok(Client::builder()
-        .tls_backend_preconfigured(tls)
-        .connect_timeout(Duration::from_secs(4))
-        .user_agent(concat!("Horizon/", env!("CARGO_PKG_VERSION"))))
+    })
 }
 
 /// Les apps ne suivent aucune redirection : les en-têtes de clé (`X-Api-Key`…) seraient renvoyés à l'hôte cible.

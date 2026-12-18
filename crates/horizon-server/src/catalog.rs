@@ -58,6 +58,9 @@ pub struct Api {
     /// Champ facultatif d'une clé plus large, utilisée seulement pour les actions (la clé de lecture reste restreinte).
     #[serde(default, skip_serializing)]
     pub action_key: Option<String>,
+    /// `websocket` : méthode JSON-RPC d'authentification suivie de ses paramètres, gabarit JSON.
+    #[serde(default, skip_serializing)]
+    pub login: Option<String>,
     #[serde(default)]
     pub generated_token: bool,
     #[serde(default)]
@@ -282,7 +285,10 @@ fn check(app: &App) -> Result<(), String> {
             Err("widgets sans [api]".to_owned())
         };
     };
-    if !api.base.starts_with('/') || !matches!(api.kind.as_str(), "rest" | "graphql" | "prometheus") {
+    if !api.base.starts_with('/')
+        || !matches!(api.kind.as_str(), "rest" | "graphql" | "prometheus" | "websocket")
+        || (api.kind == "websocket") != (api.auth == "login")
+    {
         return Err("[api] : kind ou base invalide".to_owned());
     }
     let mut ids = HashSet::new();
@@ -299,6 +305,7 @@ fn check(app: &App) -> Result<(), String> {
         "authorization" => api.format.is_some(),
         "basic" => api.fields.iter().any(|f| f.basic.as_deref() == Some("password")),
         "query" => api.param.is_some(),
+        "login" => api.login.as_ref().is_some_and(|l| l.split_once(' ').is_some()),
         "session" => api
             .session
             .as_ref()

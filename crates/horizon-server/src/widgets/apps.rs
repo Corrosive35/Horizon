@@ -83,6 +83,9 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("glances", "system") => glances("/5/quicklook", "/4/quicklook", glances_system),
         ("glances", "disks") => glances("/5/fs", "/4/fs", glances_disks),
         ("scrutiny", "disks") => one("/summary", scrutiny_disks),
+        ("truenas", "pools") => rpc("pool.query", json!([]), truenas_pools),
+        ("truenas", "alerts") => rpc("alert.list", json!([]), truenas_alerts),
+        ("truenas", "apps") => rpc("app.query", json!([]), truenas_apps),
         ("speedtest-tracker", "latest") => one("/results/latest", speedtest_latest),
         ("traefik", "overview") => one("/overview", traefik_overview),
         ("proxmox-backup-server", "datastores") => one("/status/datastore-usage", pbs_datastores),
@@ -347,6 +350,56 @@ fn glances_disks(r: &[Value]) -> Option<Vec<Stat>> {
 }
 
 /// `device_status` est un champ de bits : 1 échec SMART, 2 échec selon les seuils de Scrutiny.
+fn truenas_pools(r: &[Value]) -> Option<Vec<Stat>> {
+    let pools = r[0].as_array()?;
+    let unhealthy = pools.iter().filter(|p| p["healthy"] != true).count();
+    let (size, allocated) = pools.iter().fold((0.0, 0.0), |(size, allocated), p| {
+        (
+            size + num(p, "/size").unwrap_or_default(),
+            allocated + num(p, "/allocated").unwrap_or_default(),
+        )
+    });
+    let mut stats = vec![
+        Stat::count("Pools", "Pools", pools.len() as f64),
+        Stat::count("En défaut", "Unhealthy", unhealthy as f64).tone_if(unhealthy > 0, Tone::Bad),
+    ];
+    if let Some(used) = percent(allocated, size) {
+        stats.push(Stat::new("Utilisé", "Used", used, Unit::Percent).tone_if(used >= 90.0, Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn truenas_alerts(r: &[Value]) -> Option<Vec<Stat>> {
+    let active: Vec<&Value> = r[0].as_array()?.iter().filter(|a| a["dismissed"] != true).collect();
+    let critical = active
+        .iter()
+        .filter(|a| matches!(a["level"].as_str(), Some("ERROR" | "CRITICAL" | "ALERT" | "EMERGENCY")))
+        .count();
+    Some(vec![
+        Stat::count("Alertes", "Alerts", active.len() as f64).tone_if(!active.is_empty(), Tone::Warn),
+        Stat::count("Critiques", "Critical", critical as f64).tone_if(critical > 0, Tone::Bad),
+    ])
+}
+
+fn truenas_apps(r: &[Value]) -> Option<Vec<Stat>> {
+    let apps = r[0].as_array()?;
+    let count = |states: &[&str]| {
+        apps.iter()
+            .filter(|a| a["state"].as_str().is_some_and(|s| states.contains(&s)))
+            .count() as f64
+    };
+    let crashed = count(&["CRASHED"]);
+    let updates = apps.iter().filter(|a| a["upgrade_available"] == true).count();
+    let mut stats = vec![
+        Stat::count("En marche", "Running", count(&["RUNNING"])),
+        Stat::count("Arrêtées", "Stopped", count(&["STOPPED", "CRASHED"])).tone_if(crashed > 0.0, Tone::Bad),
+    ];
+    if updates > 0 {
+        stats.push(Stat::count("Mises à jour", "Updates", updates as f64).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
 fn scrutiny_disks(r: &[Value]) -> Option<Vec<Stat>> {
     let disks: Vec<&Value> = r[0]["data"]["summary"]
         .as_object()?
@@ -1502,6 +1555,40 @@ mod tests {
         let old = json!({ "version": "1.1", "result": { "DownloadRate": 1000, "RemainingSizeLo": 5,
             "RemainingSizeHi": 0, "DownloadPaused": false } });
         assert_eq!(value(&run("nzbget", "queue", &[old]), "Speed"), 1000.0);
+    }
+
+    #[test]
+    fn truenas_pools_alerts_and_apps() {
+        let pools = json!([
+            { "name": "tank", "status": "ONLINE", "healthy": true, "size": 8_000, "allocated": 6_000 },
+            { "name": "fast", "status": "DEGRADED", "healthy": false, "size": 2_000, "allocated": 1_200 },
+        ]);
+        let stats = run("truenas", "pools", &[pools]);
+        assert_eq!(value(&stats, "Pools"), 2.0);
+        assert_eq!(value(&stats, "Unhealthy"), 1.0);
+        assert_eq!(value(&stats, "Used"), 72.0);
+        let alerts = json!([
+            { "level": "WARNING", "dismissed": false, "formatted": "Mise à jour disponible" },
+            { "level": "CRITICAL", "dismissed": false, "formatted": "Pool fast dégradé" },
+            { "level": "CRITICAL", "dismissed": true, "formatted": "Ancienne alerte" },
+        ]);
+        let stats = run("truenas", "alerts", &[alerts]);
+        assert_eq!(
+            (value(&stats, "Alerts"), value(&stats, "Critical")),
+            (2.0.into(), 1.0.into())
+        );
+        let apps = json!([
+            { "name": "plex", "state": "RUNNING", "upgrade_available": true },
+            { "name": "immich", "state": "RUNNING", "upgrade_available": false },
+            { "name": "old", "state": "STOPPED", "upgrade_available": false },
+        ]);
+        let stats = run("truenas", "apps", &[apps]);
+        assert_eq!(stats.len(), 3);
+        assert_eq!(
+            (value(&stats, "Running"), value(&stats, "Stopped")),
+            (2.0.into(), 1.0.into())
+        );
+        assert_eq!(value(&stats, "Updates"), 1.0);
     }
 
     #[test]

@@ -106,7 +106,7 @@ Les passkeys sont liées au nom de domaine par lequel vous ouvrez Horizon : une 
 
 Si une application est protégée par un proxy d'authentification (Authelia, authentik…), indiquez dans la tuile,
 sous « Options avancées », une adresse interne par laquelle le serveur Horizon la joint directement (par exemple
-`http://192.168.1.10:8989`). Les certificats auto-signés (Proxmox, Portainer…) s'acceptent tuile par tuile : leur
+`http://192.168.1.10:8989`). Les certificats auto-signés (Proxmox, Portainer, TrueNAS…) s'acceptent tuile par tuile : leur
 empreinte est mémorisée au premier contact, et Horizon s'arrête si elle change.
 
 ## Clés des applications
@@ -114,6 +114,9 @@ empreinte est mémorisée au premier contact, et Horizon s'arrête si elle chang
 Les clés d'API sont chiffrées dans la base avec une clé propre à votre installation, `secret.key`, créée dans le
 dossier de données au premier lancement. Elles ne sont jamais renvoyées au navigateur. Sauvegardez `secret.key`
 avec `horizon.sqlite` : sans lui, les clés des applications seront à saisir de nouveau.
+
+TrueNAS exige une adresse en `https://` : Horizon refuse d'envoyer sa clé en `http://`, car TrueNAS révoque une
+clé reçue sans chiffrement.
 
 ## Sauvegarde
 

@@ -1,0 +1,51 @@
+id = "truenas"
+name = "TrueNAS"
+category = "server"
+website = "https://www.truenas.com"
+icon = "truenas"
+keywords = ["nas", "zfs", "stockage", "storage", "scale", "community edition", "pool"]
+description = { fr = "Stockage en réseau sur ZFS (Community Edition)", en = "ZFS network storage (Community Edition)" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "websocket"
+base = "/api/current"
+docs = "https://api.truenas.com/"
+auth = "login"
+login = '''auth.login_ex [{"mechanism": "API_KEY_PLAIN", "username": "{username}", "api_key": "{api_key}"}]'''
+key_help = { fr = "TrueNAS 25.04 et plus. Dans TrueNAS : Identifiants › Utilisateurs › ajoutez un utilisateur « horizon » avec l'accès administrateur en lecture seule (Read-Only Admin). Puis menu Paramètres (en haut) › My API Keys › Add API Key, en choisissant cet utilisateur. L'adresse de la tuile doit être en https://.", en = "TrueNAS 25.04 and later. In TrueNAS: Credentials › Users › add a \"horizon\" user with read-only administrator access (Read-Only Admin). Then the Settings menu (top) › My API Keys › Add API Key, picking that user. The tile address must use https://." }
+least_privilege = { fr = "Utilisateur au rôle Read-Only Admin : il lit tout sans rien pouvoir modifier. Horizon refuse d'envoyer la clé sur une adresse en http:// : TrueNAS la révoquerait.", en = "A user with the Read-Only Admin role: it reads everything and cannot change anything. Horizon refuses to send the key to an http:// address: TrueNAS would revoke it." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur de la clé", en = "Key user" }
+placeholder = "horizon"
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "pools"
+name = { fr = "Pools", en = "Pools" }
+
+[[widgets]]
+id = "alerts"
+name = { fr = "Alertes", en = "Alerts" }
+
+[[widgets]]
+id = "apps"
+name = { fr = "Applications", en = "Apps" }

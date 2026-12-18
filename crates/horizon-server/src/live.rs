@@ -24,6 +24,7 @@ use crate::catalog::{Api, Catalog};
 use crate::dashboard::{self, Appearance, Audience};
 use crate::db::DbError;
 use crate::net::{self, Pin, Trust};
+use crate::rpc::Rpc;
 use crate::system::{Resources, Sampler};
 use crate::weather::{self, Place, Weather};
 use crate::widgets::{self, Ctx, Request, Stat};
@@ -755,8 +756,9 @@ impl Job {
             fields: &self.fields,
             tile: self.id,
             key: &self.key,
-            pin: pin.as_deref(),
+            pin: pin.as_ref(),
             action: false,
+            rpc: tokio::sync::Mutex::default(),
         };
         let ctx = Ctx {
             fields: &self.fields,
@@ -890,13 +892,19 @@ pub(crate) struct Caller<'a> {
     pub(crate) fields: &'a HashMap<String, String>,
     pub(crate) tile: i64,
     pub(crate) key: &'a str,
-    pub(crate) pin: Option<&'a Pin>,
+    pub(crate) pin: Option<&'a Arc<Pin>>,
     /// Requête d'action : la clé d'actions de la fiche remplace la clé de lecture quand elle est renseignée.
     pub(crate) action: bool,
+    /// Connexion WebSocket ouverte au premier appel, partagée par les widgets de la tuile : une seule
+    /// authentification par rafraîchissement.
+    pub(crate) rpc: tokio::sync::Mutex<Option<Rpc>>,
 }
 
 impl Caller<'_> {
     pub(crate) async fn fetch(&self, request: &Request) -> Result<Value, Problem> {
+        if self.api.kind == "websocket" {
+            return self.call(request).await;
+        }
         match (self.fetch_at(&request.path, request).await, request.fallback) {
             (Err(p), Some(older)) if p.error == "not_found" => self.fetch_at(older, request).await,
             (result, _) => result,
@@ -987,8 +995,55 @@ impl Caller<'_> {
         Ok(value)
     }
 
+    async fn call(&self, request: &Request) -> Result<Value, Problem> {
+        let mut slot = self.rpc.lock().await;
+        let params = request.body.clone().unwrap_or_else(|| json!([]));
+        let attempt = async {
+            if slot.is_none() {
+                *slot = Some(self.open_rpc().await?);
+            }
+            let rpc = slot.as_mut().ok_or_else(|| Problem::new("unreachable"))?;
+            rpc.call(&request.path, params).await
+        };
+        let result = tokio::time::timeout(API_TIMEOUT, attempt)
+            .await
+            .unwrap_or_else(|_| Err(Problem::new("timeout")));
+        if result
+            .as_ref()
+            .is_err_and(|p| matches!(p.error, "unreachable" | "timeout" | "too_large"))
+        {
+            *slot = None;
+        }
+        result.map_err(|p| {
+            if self.pin.is_some_and(|pin| pin.changed()) {
+                Problem::new("certificate_changed")
+            } else {
+                p
+            }
+        })
+    }
+
+    async fn open_rpc(&self) -> Result<Rpc, Problem> {
+        let url = join(self.root, &self.api.base).ok_or_else(|| Problem::new("unreachable"))?;
+        let trust = self.pin.map_or(Trust::Public, |pin| Trust::Pinned(Arc::clone(pin)));
+        let mut rpc = Rpc::connect(&url, trust, MAX_BODY).await?;
+        let (method, params) = self
+            .api
+            .login
+            .as_deref()
+            .and_then(|l| l.split_once(' '))
+            .ok_or_else(|| Problem::new("bad_response"))?;
+        let params =
+            serde_json::from_str(&template(params, self.fields, true)).map_err(|_| Problem::new("bad_response"))?;
+        let reply = rpc.call(method, params).await?;
+        if reply["response_type"] != "SUCCESS" {
+            return Err(Problem::new("auth_failed"));
+        }
+        Ok(rpc)
+    }
+
     fn network(&self, e: &reqwest::Error) -> Problem {
-        if self.pin.is_some_and(Pin::changed) {
+        if self.pin.is_some_and(|pin| pin.changed()) {
             return Problem::new("certificate_changed");
         }
         Problem::new(net::failure(e))

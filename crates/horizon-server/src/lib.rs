@@ -13,6 +13,7 @@ pub mod icons;
 pub mod live;
 pub mod net;
 pub mod passkey;
+pub mod rpc;
 pub mod secrets;
 pub mod security;
 pub mod storage;

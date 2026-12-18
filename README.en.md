@@ -100,7 +100,7 @@ there.
 
 If an app is protected by an authentication proxy (Authelia, authentik…), set an internal address in the tile,
 under "Advanced options", through which the Horizon server reaches it directly (for example
-`http://192.168.1.10:8989`). Self-signed certificates (Proxmox, Portainer…) are accepted tile by tile: their
+`http://192.168.1.10:8989`). Self-signed certificates (Proxmox, Portainer, TrueNAS…) are accepted tile by tile: their
 fingerprint is remembered on first contact, and Horizon stops if it changes.
 
 ## App keys
@@ -108,6 +108,9 @@ fingerprint is remembered on first contact, and Horizon stops if it changes.
 API keys are encrypted in the database with a key unique to your installation, `secret.key`, created in the data
 folder on first start. They are never sent back to the browser. Back up `secret.key` together with
 `horizon.sqlite`: without it, app keys will have to be entered again.
+
+TrueNAS requires an `https://` address: Horizon refuses to send its key over `http://`, because TrueNAS revokes a
+key received unencrypted.
 
 ## Backup
 

@@ -1112,6 +1112,126 @@ async fn rpc_download_clients_handshake_and_cookie_session() {
 }
 
 #[tokio::test]
+async fn truenas_reads_over_one_websocket_session() {
+    use std::sync::Mutex;
+
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::handshake::server::{Request as WsRequest, Response as WsResponse};
+
+    let rcgen::CertifiedKey { cert, signing_key } =
+        rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).unwrap();
+    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(signing_key.serialize_der().into());
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert.der().clone()], key)
+        .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let paths = Arc::new(Mutex::new(Vec::<String>::new()));
+    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (seen_paths, seen_calls) = (Arc::clone(&paths), Arc::clone(&calls));
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let (acceptor, paths, calls) = (acceptor.clone(), Arc::clone(&seen_paths), Arc::clone(&seen_calls));
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(tcp).await else { return };
+                let record = |request: &WsRequest, response: WsResponse| {
+                    paths.lock().unwrap().push(request.uri().path().to_owned());
+                    Ok(response)
+                };
+                let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(tls, record).await else {
+                    return;
+                };
+                let mut authenticated = false;
+                while let Some(Ok(Message::Text(text))) = ws.next().await {
+                    let call: Value = serde_json::from_str(&text).unwrap();
+                    let method = call["method"].as_str().unwrap().to_owned();
+                    calls.lock().unwrap().push(method.clone());
+                    let outcome = match method.as_str() {
+                        "auth.login_ex" => {
+                            let p = &call["params"][0];
+                            authenticated = p["mechanism"] == "API_KEY_PLAIN"
+                                && p["username"] == "horizon"
+                                && p["api_key"] == "1-clé";
+                            Ok(json!({ "response_type": if authenticated { "SUCCESS" } else { "AUTH_ERR" } }))
+                        }
+                        _ if !authenticated => Err(json!({ "code": -32001, "message": "Method call error",
+                            "data": { "errname": "EACCES", "reason": "Not authenticated" } })),
+                        "pool.query" => {
+                            Ok(json!([{ "name": "tank", "healthy": true, "size": 1000, "allocated": 250 }]))
+                        }
+                        "alert.list" => Ok(json!([{ "level": "WARNING", "dismissed": false }])),
+                        "app.query" => Ok(json!([{ "name": "plex", "state": "RUNNING", "upgrade_available": false }])),
+                        _ => Err(json!({ "code": -32601, "message": "Method not found" })),
+                    };
+                    let notification = json!({ "jsonrpc": "2.0", "method": "collection_update", "params": {} });
+                    ws.send(Message::text(notification.to_string())).await.unwrap();
+                    let reply = match outcome {
+                        Ok(result) => json!({ "jsonrpc": "2.0", "id": call["id"], "result": result }),
+                        Err(error) => json!({ "jsonrpc": "2.0", "id": call["id"], "error": error }),
+                    };
+                    ws.send(Message::text(reply.to_string())).await.unwrap();
+                }
+            });
+        }
+    });
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = |name: &str, scheme: &str, key: &str| {
+        json!({ "section_id": section, "name": name, "url": format!("{scheme}://127.0.0.1:{port}/"), "app_id": "truenas",
+            "integration": { "fields": { "username": "horizon", "api_key": key }, "self_signed": true,
+            "widgets": ["pools", "alerts", "apps"] } })
+    };
+    for t in [
+        tile("A", "https", "1-clé"),
+        tile("B", "https", "faux"),
+        tile("C", "http", "1-clé"),
+    ] {
+        assert_eq!(app.post("/api/tiles", t, Some(&c)).await.status(), StatusCode::OK);
+    }
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let ids: Vec<String> = d["boards"][0]["sections"][0]["tiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].to_string())
+        .collect();
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let widgets = |i: usize| live["tiles"][&ids[i]]["widgets"].clone();
+    assert_eq!(widgets(0)[0]["stats"][2]["value"], 25.0);
+    assert_eq!(widgets(0)[1]["stats"][0]["value"], 1.0);
+    assert_eq!(widgets(0)[2]["stats"][0]["value"], 1.0);
+    assert_eq!(widgets(1)[0]["error"]["error"], "auth_failed");
+    assert_eq!(widgets(2)[0]["error"]["error"], "https_required");
+    assert_eq!(
+        *paths.lock().unwrap(),
+        ["/api/current", "/api/current"],
+        "une connexion par tuile en https, aucune en http"
+    );
+    let mut seen = calls.lock().unwrap().clone();
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            "alert.list",
+            "app.query",
+            "auth.login_ex",
+            "auth.login_ex",
+            "pool.query"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn commands_and_simple_toggles_run_from_the_tile() {
     use std::sync::Mutex;
 

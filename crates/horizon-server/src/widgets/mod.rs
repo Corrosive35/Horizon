@@ -25,6 +25,8 @@ pub struct Request {
     pub body: Option<Value>,
     /// Chemin de la version précédente de l'API, essayé quand le premier répond 404.
     pub fallback: Option<&'static str>,
+    /// Corps `application/x-www-form-urlencoded` d'un `POST` : qBittorrent refuse tout corps JSON.
+    pub form: Option<String>,
 }
 
 /// Les réponses arrivent dans l'ordre des requêtes ; une réponse texte (Prometheus) est une chaîne JSON.

@@ -37,3 +37,8 @@ secret = true
 id = "now_playing"
 name = { fr = "Lectures en cours", en = "Now playing" }
 
+
+[[actions]]
+id = "library_scan"
+name = { fr = "Analyser les bibliothèques", en = "Scan libraries" }
+risk = "low"

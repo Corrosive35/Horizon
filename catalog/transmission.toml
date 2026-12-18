@@ -25,7 +25,7 @@ docs = "https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md"
 auth = "basic"
 handshake = "X-Transmission-Session-Id"
 key_help = { fr = "Rien à saisir si l'accès à distance n'a pas de mot de passe. Sinon : l'identifiant et le mot de passe de l'interface web. Indiquez l'adresse IP du serveur dans l'adresse de la tuile : avec un nom d'hôte, Transmission refuse la connexion s'il n'est pas dans rpc-host-whitelist.", en = "Nothing to enter if remote access has no password. Otherwise: the web interface username and password. Use the server's IP address in the tile address: with a host name, Transmission refuses the connection unless it is listed in rpc-host-whitelist." }
-least_privilege = { fr = "Transmission n'a pas de compte en lecture seule : Horizon chiffre le mot de passe et ne l'utilise qu'en lecture.", en = "Transmission has no read-only account: Horizon encrypts the password and only uses it to read." }
+least_privilege = { fr = "Transmission n'a pas de compte en lecture seule : Horizon chiffre le mot de passe et ne l'utilise qu'en lecture et pour les actions que vous activez.", en = "Transmission has no read-only account: Horizon encrypts the password and only uses it to read and for the actions you enable." }
 
 [[api.fields]]
 id = "username"

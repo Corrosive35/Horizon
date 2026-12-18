@@ -84,9 +84,11 @@ const POWER: &[OpSpec] = &[
 pub fn spec(app: &str, action: &str) -> Option<Kind> {
     match (app, action) {
         ("pihole", "pause_blocking") => Some(Kind::Toggle { timed: true }),
-        ("transmission", "alt_speed") | ("deluge" | "nzbget", "pause_resume") => Some(Kind::Toggle { timed: false }),
-        ("lidarr" | "bazarr", "search_missing")
-        | ("emby" | "navidrome", "library_scan")
+        ("transmission" | "qbittorrent", "alt_speed") | ("deluge" | "nzbget" | "sabnzbd", "pause_resume") => {
+            Some(Kind::Toggle { timed: false })
+        }
+        ("sonarr" | "radarr" | "lidarr" | "bazarr", "search_missing")
+        | ("jellyfin" | "plex" | "emby" | "navidrome", "library_scan")
         | ("speedtest-tracker", "run_test") => Some(Kind::Command),
         ("unraid", "container_power") => Some(Kind::Item {
             list: "containers",
@@ -138,12 +140,20 @@ pub struct CommandPlan {
 pub fn command(app: &str, action: &str) -> Option<CommandPlan> {
     let fixed = |build: fn(Option<&Value>) -> Vec<Request>| Some(CommandPlan { read: None, build });
     match (app, action) {
+        ("sonarr", "search_missing") => fixed(|_| {
+            vec![post(
+                "/command",
+                json!({ "name": "MissingEpisodeSearch", "monitored": true }),
+            )]
+        }),
+        ("radarr", "search_missing") => fixed(|_| vec![post("/command", json!({ "name": "MissingMoviesSearch" }))]),
         ("lidarr", "search_missing") => fixed(|_| vec![post("/command", json!({ "name": "MissingAlbumSearch" }))]),
         ("bazarr", "search_missing") => Some(CommandPlan {
             read: Some(get("/system/tasks")),
             build: bazarr_searches,
         }),
-        ("emby", "library_scan") => fixed(|_| vec![post("/Library/Refresh", json!({}))]),
+        ("jellyfin" | "emby", "library_scan") => fixed(|_| vec![post("/Library/Refresh", json!({}))]),
+        ("plex", "library_scan") => fixed(|_| vec![get("/library/sections/all/refresh")]),
         ("navidrome", "library_scan") => fixed(|_| vec![get("/startScan?v=1.16.1&c=horizon&f=json")]),
         ("speedtest-tracker", "run_test") => fixed(|_| vec![post("/speedtests/run", json!({}))]),
         _ => None,
@@ -199,6 +209,10 @@ pub fn toggle_state(app: &str, action: &str) -> Option<(Request, ToggleParser)> 
             post("/rpc", json!({ "method": "session-get" })),
             transmission_normal_speed,
         )),
+        ("qbittorrent", "alt_speed") => Some((get("/transfer/speedLimitsMode"), |v, _| Some((v.as_u64()? == 0, None)))),
+        ("sabnzbd", "pause_resume") => Some((get("?mode=queue&output=json"), |v, _| {
+            Some((!v["queue"]["paused"].as_bool()?, None))
+        })),
         ("deluge", "pause_resume") => Some((deluge("core.is_session_paused"), |v, _| {
             Some((!v["result"].as_bool()?, None))
         })),
@@ -231,6 +245,16 @@ pub fn toggle_request(app: &str, action: &str, on: bool, duration_s: Option<u32>
             "/rpc",
             json!({ "method": "session-set", "arguments": { "alt-speed-enabled": !on } }),
         )),
+        ("qbittorrent", "alt_speed") => Some(Request {
+            path: "/transfer/setSpeedLimitsMode".to_owned(),
+            form: Some(format!("mode={}", u8::from(!on))),
+            ..Request::default()
+        }),
+        ("sabnzbd", "pause_resume") => Some(get(if on {
+            "?mode=resume&output=json"
+        } else {
+            "?mode=pause&output=json"
+        })),
         ("deluge", "pause_resume") => Some(deluge(if on {
             "core.resume_session"
         } else {
@@ -436,6 +460,38 @@ mod tests {
             Some(Kind::Toggle { timed: false })
         ));
         assert_eq!(toggle_ops("alt_speed"), ("normal_speed", "slow_speed"));
+
+        let (read, parse) = toggle_state("qbittorrent", "alt_speed").unwrap();
+        assert_eq!(read.path, "/transfer/speedLimitsMode");
+        assert_eq!(parse(&json!(1), 0), Some((false, None)));
+        let slow = toggle_request("qbittorrent", "alt_speed", false, None).unwrap();
+        assert_eq!(
+            (slow.path.as_str(), slow.form.as_deref(), slow.body),
+            ("/transfer/setSpeedLimitsMode", Some("mode=1"), None)
+        );
+        let (_, parse) = toggle_state("sabnzbd", "pause_resume").unwrap();
+        assert_eq!(parse(&json!({ "queue": { "paused": true } }), 0), Some((false, None)));
+        assert_eq!(
+            toggle_request("sabnzbd", "pause_resume", true, None).unwrap().path,
+            "?mode=resume&output=json"
+        );
+
+        let sonarr = (command("sonarr", "search_missing").unwrap().build)(None);
+        assert_eq!(
+            sonarr[0].body,
+            Some(json!({ "name": "MissingEpisodeSearch", "monitored": true }))
+        );
+        let radarr = (command("radarr", "search_missing").unwrap().build)(None);
+        assert_eq!(radarr[0].body, Some(json!({ "name": "MissingMoviesSearch" })));
+        let plex = (command("plex", "library_scan").unwrap().build)(None);
+        assert_eq!(
+            (plex[0].path.as_str(), &plex[0].body),
+            ("/library/sections/all/refresh", &None)
+        );
+        assert_eq!(
+            (command("jellyfin", "library_scan").unwrap().build)(None)[0].path,
+            "/Library/Refresh"
+        );
 
         let lidarr = command("lidarr", "search_missing").unwrap();
         let requests = (lidarr.build)(None);

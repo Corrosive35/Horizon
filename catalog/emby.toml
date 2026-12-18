@@ -25,7 +25,7 @@ docs = "https://dev.emby.media/reference/RestAPI.html"
 auth = "header"
 header = "X-Emby-Token"
 key_help = { fr = "Dans Emby : Tableau de bord › Avancé › Sécurité › Clés d'API › Nouvelle clé (nom : Horizon).", en = "In Emby: Dashboard › Advanced › Security › API Keys › New API Key (name: Horizon)." }
-least_privilege = { fr = "Les clés d'API Emby ont des droits d'administration : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Emby API keys have administrator rights: Horizon encrypts it and only uses it to read." }
+least_privilege = { fr = "Les clés d'API Emby ont des droits d'administration : Horizon la chiffre et ne l'utilise qu'en lecture et pour les actions que vous activez.", en = "Emby API keys have administrator rights: Horizon encrypts it and only uses it to read and for the actions you enable." }
 
 [[api.fields]]
 id = "api_key"

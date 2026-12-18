@@ -1120,6 +1120,8 @@ async fn commands_and_simple_toggles_run_from_the_tile() {
     let calls = Arc::new(Mutex::new(Vec::<Value>::new()));
     let paused = Arc::new(Mutex::new(false));
     let (record, state, read) = (Arc::clone(&calls), Arc::clone(&paused), Arc::clone(&paused));
+    let slow = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (set_slow, read_slow) = (Arc::clone(&slow), Arc::clone(&slow));
     let fake = axum::Router::new()
         .route(
             "/api/v1/command",
@@ -1144,6 +1146,28 @@ async fn commands_and_simple_toggles_run_from_the_tile() {
                 *state.lock().unwrap() = body["method"] == "pausedownload";
                 axum::Json(json!({ "version": "1.1", "result": true }))
             }),
+        )
+        .route(
+            "/api/v2/transfer/info",
+            get(|| async { axum::Json(json!({ "dl_info_speed": 0, "up_info_speed": 0 })) }),
+        )
+        .route(
+            "/api/v2/transfer/speedLimitsMode",
+            get(move || async move { if read_slow.lock().unwrap().is_empty() { "0" } else { "1" } }),
+        )
+        .route(
+            "/api/v2/transfer/setSpeedLimitsMode",
+            post(move |headers: axum::http::HeaderMap, body: String| async move {
+                let kind = headers
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default();
+                let auth = headers
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default();
+                set_slow.lock().unwrap().push(format!("{kind} {auth} {body}"));
+            }),
         );
     let url = fake_app(fake).await;
 
@@ -1155,6 +1179,8 @@ async fn commands_and_simple_toggles_run_from_the_tile() {
             "integration": { "fields": { "api_key": "k" }, "widgets": ["health"], "actions": ["search_missing"] } }),
         json!({ "section_id": section, "name": "NZBGet", "url": url, "app_id": "nzbget",
             "integration": { "fields": { "username": "u", "password": "p" }, "widgets": ["queue"], "actions": ["pause_resume"] } }),
+        json!({ "section_id": section, "name": "qBittorrent", "url": url, "app_id": "qbittorrent",
+            "integration": { "fields": { "api_key": "k" }, "widgets": ["transfer"], "actions": ["alt_speed"] } }),
     ];
     for tile in tiles {
         assert_eq!(app.post("/api/tiles", tile, Some(&c)).await.status(), StatusCode::OK);
@@ -1166,7 +1192,7 @@ async fn commands_and_simple_toggles_run_from_the_tile() {
         .iter()
         .map(|t| t["id"].as_i64().unwrap())
         .collect();
-    let (lidarr, nzbget) = (ids[0], ids[1]);
+    let (lidarr, nzbget, qbittorrent) = (ids[0], ids[1], ids[2]);
 
     let search = format!("/api/tiles/{lidarr}/actions/search_missing");
     assert_eq!(app.post(&search, json!({}), Some(&c)).await.status(), StatusCode::OK);
@@ -1186,6 +1212,15 @@ async fn commands_and_simple_toggles_run_from_the_tile() {
     .await;
     assert_eq!(paused_now["toggle"]["on"], false);
     assert!(*paused.lock().unwrap());
+
+    let turtle = format!("/api/tiles/{qbittorrent}/actions/alt_speed");
+    let turtle_on = json_body(app.post(&turtle, json!({ "on": false }), Some(&c)).await).await;
+    assert_eq!(turtle_on["toggle"]["on"], false);
+    assert_eq!(
+        *slow.lock().unwrap(),
+        ["application/x-www-form-urlencoded Bearer k mode=1"],
+        "qBittorrent refuse un corps JSON"
+    );
 
     let log = json_body(app.get(&format!("/api/tiles/{lidarr}/actions"), Some(&c)).await).await;
     let ops: Vec<(&str, &Value)> = log

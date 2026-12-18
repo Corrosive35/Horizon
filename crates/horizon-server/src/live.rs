@@ -596,6 +596,17 @@ fn envelope_error(value: &Value) -> Option<&'static str> {
     if value.get("id").is_some() && value["result"]["connected"] == false {
         return Some("daemon_disconnected");
     }
+    // SABnzbd répond 200 même à une clé refusée.
+    if value["status"] == false
+        && let Some(error) = value["error"].as_str()
+    {
+        let error = error.to_lowercase();
+        return Some(if error.contains("api key") {
+            "auth_failed"
+        } else {
+            "bad_response"
+        });
+    }
     // Ancien protocole de Transmission : `result` vaut « success » ou le texte de l'erreur.
     if value.get("arguments").is_some() && value["result"].as_str().is_some_and(|r| r != "success") {
         return Some("bad_response");
@@ -909,7 +920,14 @@ impl Caller<'_> {
                     .post(url.clone())
                     .json(&json!({ "query": query, "variables": variables })),
                 (None, Some(body)) => self.client.post(url.clone()).json(body),
-                (None, None) => self.client.get(url.clone()),
+                (None, None) => match &request.form {
+                    Some(form) => self
+                        .client
+                        .post(url.clone())
+                        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                        .body(form.clone()),
+                    None => self.client.get(url.clone()),
+                },
             };
             let mut builder = self.authorize(builder, token.as_deref());
             if let Some(name) = handshake

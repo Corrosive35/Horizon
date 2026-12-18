@@ -23,6 +23,7 @@ const URL_MAX: usize = 2048;
 const FIELD_MAX: usize = 2000;
 const TILE_SPAN_MAX: u8 = 6;
 const GRID_X_MAX: u16 = 99;
+const BOARD_COLUMNS_MAX: u8 = 24;
 const GRID_Y_MAX: u16 = 9999;
 
 pub fn router() -> Router<AppState> {
@@ -72,6 +73,8 @@ pub struct Dashboard {
 pub struct Board {
     pub id: i64,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u8>,
     pub sections: Vec<Section>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Access>,
@@ -699,6 +702,8 @@ async fn delete_tile(
 #[derive(Debug, Deserialize)]
 struct LayoutRequest {
     sections: Vec<LayoutSection>,
+    #[serde(default)]
+    columns: Option<u8>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -732,6 +737,10 @@ pub(crate) fn valid_cell(x: Option<u16>, y: Option<u16>, width: u8, height: Opti
     placed && span.contains(&width) && height.is_none_or(|h| span.contains(&h))
 }
 
+pub(crate) fn valid_columns(columns: Option<u8>) -> bool {
+    columns.is_none_or(|c| (1..=BOARD_COLUMNS_MAX).contains(&c))
+}
+
 /// Disposition complète d'un tableau : ordre des sections, case et taille des tuiles. Le client envoie tout ce qu'il
 /// affiche : si cela ne correspond plus à la base (autre onglet, autre administrateur), rien n'est appliqué.
 async fn set_layout(
@@ -740,12 +749,15 @@ async fn set_layout(
     Path(board_id): Path<i64>,
     JsonBody(req): JsonBody<LayoutRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    if !req.sections.iter().flat_map(|s| &s.tiles).all(LayoutTile::is_valid) {
+    if !valid_columns(req.columns) || !req.sections.iter().flat_map(|s| &s.tiles).all(LayoutTile::is_valid) {
         return Err(ApiError::invalid("layout_invalid", "Disposition invalide."));
     }
     mutate(&state, move |tx| {
         if !exists(tx, "SELECT 1 FROM boards WHERE id = ?1", board_id)? {
             return Ok(Err(not_found("board")));
+        }
+        if let Some(columns) = req.columns {
+            tx.execute("UPDATE boards SET columns = ?1 WHERE id = ?2", params![columns, board_id])?;
         }
         let sections: HashSet<i64> = ids(tx, "SELECT id FROM sections WHERE board_id = ?1", board_id)?;
         let tiles: HashSet<i64> = ids(
@@ -922,12 +934,13 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
     };
 
     let mut boards: Vec<Board> = conn
-        .prepare("SELECT id, name, visibility FROM boards ORDER BY position, id")?
+        .prepare("SELECT id, name, visibility, columns FROM boards ORDER BY position, id")?
         .query_map([], |r| {
             let id = r.get(0)?;
             Ok(Board {
                 id,
                 name: r.get(1)?,
+                columns: r.get(3)?,
                 sections: Vec::new(),
                 access: access(r.get(2)?, &board_groups, id),
             })

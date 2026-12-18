@@ -54,7 +54,10 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   tactile, glissez sa poignée ; au clavier, utilisez les flèches sur la poignée.
 - **Taille des tuiles** : tirez le coin d'une tuile pour l'élargir ou l'allonger (jusqu'à 6 colonnes et 6 rangées) ;
   ses voisines se décalent sans changer de taille. Par défaut, la hauteur suit le contenu ; un double-clic sur le coin
-  y revient. Sur un écran plus étroit que la disposition, les tuiles se suivent dans l'ordre de lecture.
+  y revient.
+- **Colonnes** : en mode « Modifier », « Colonnes − + » règle le nombre de colonnes du tableau. Sur un écran plus
+  large, elles s'élargissent pour occuper toute la page ; sur un écran plus étroit que la disposition, les tuiles se
+  suivent dans l'ordre de lecture.
 - **Statut** : une pastille verte, rouge ou orange indique si l'application répond (activée d'office pour les
   applications du catalogue et les adresses du réseau local).
 - **Données des applications** : pour une application du catalogue, cochez « Afficher des informations sur la

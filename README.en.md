@@ -51,8 +51,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   below another one: the tiles in its way shift to make room. On a touch screen, drag its handle; with the keyboard,
   use the arrow keys on the handle.
 - **Tile size**: pull a tile's corner to make it wider or taller (up to 6 columns and 6 rows); its neighbours shift
-  without changing size. By default, the height follows the content; double-clicking the corner returns to it. On a
-  screen narrower than the layout, tiles follow reading order.
+  without changing size. By default, the height follows the content; double-clicking the corner returns to it.
+- **Columns**: in "Edit" mode, "Columns − +" sets the board's number of columns. On a wider screen they widen to fill
+  the whole page; on a screen narrower than the layout, tiles follow reading order.
 - **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
   network addresses).
 - **App data**: for a catalog app, tick "Show information on the tile" and paste its API key (nothing to enter for Scrutiny, nor for Glances, Traefik or Transmission without a password); the tile then shows

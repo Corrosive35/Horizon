@@ -389,7 +389,7 @@ async fn boards_sections_and_tiles() {
     }
 
     let placed = |id: i64, x: Value, y: Value, width: Value, height: Value| json!({ "id": id, "x": x, "y": y, "width": width, "height": height });
-    let layout = json!({ "sections": [
+    let layout = json!({ "columns": 5, "sections": [
         { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
         { "id": s1, "tiles": [placed(t1, json!(3), json!(1), json!(2), json!(3))] },
     ] });
@@ -403,6 +403,18 @@ async fn boards_sections_and_tiles() {
     let jelly = &d["boards"][0]["sections"][1]["tiles"][0];
     assert_eq!((&jelly["x"], &jelly["y"]), (&json!(3), &json!(1)));
     assert_eq!((&jelly["width"], &jelly["height"]), (&json!(2), &json!(3)));
+    assert_eq!(d["boards"][0]["columns"], 5);
+    for columns in [json!(0), json!(25)] {
+        let bad = json!({ "columns": columns, "sections": [
+            { "id": s2, "tiles": [placed(t2, json!(0), json!(0), json!(1), Value::Null)] },
+            { "id": s1, "tiles": [placed(t1, json!(3), json!(1), json!(2), json!(3))] },
+        ] });
+        let status = app
+            .json("PUT", &format!("/api/boards/{board}/layout"), bad, Some(&c))
+            .await
+            .status();
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
 
     for (x, y, width, height) in [
         (json!(0), Value::Null, json!(1), Value::Null),
@@ -1726,7 +1738,7 @@ async fn configuration_round_trips_through_yaml_without_keys() {
         Some(&c),
     )
     .await;
-    let layout = json!({ "sections": [{ "id": section, "tiles": [
+    let layout = json!({ "columns": 4, "sections": [{ "id": section, "tiles": [
         { "id": t1, "x": 0, "y": 0, "width": 2, "height": 2 },
         { "id": t2, "x": 2, "y": 0, "width": 1, "height": null }] }] });
     a.json("PUT", &format!("/api/boards/{board}/layout"), layout, Some(&c))
@@ -1777,6 +1789,7 @@ async fn configuration_round_trips_through_yaml_without_keys() {
     assert_eq!(applied["summary"]["tiles"], 2);
     let d = &applied["dashboard"];
     assert_eq!(d["appearance"]["background"], "ocean");
+    assert_eq!(d["boards"][0]["columns"], 4);
     let tile = &d["boards"][0]["sections"][0]["tiles"][1];
     assert_eq!(tile["integration"]["missing_secret"], true);
     assert_eq!(tile["integration"]["favorites"], json!(["containers:plex"]));

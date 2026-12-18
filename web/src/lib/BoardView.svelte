@@ -78,7 +78,17 @@
   const SPAN_MAX = 6;
   const grid = $derived(GRIDS[tileSize]);
   let gridWidth = $state(0);
-  const cols = $derived(Math.max(1, Math.floor((gridWidth + grid.gap) / (grid.min + grid.gap))));
+  const COLUMNS_MAX = 24;
+  const screenCols = $derived(
+    Math.min(COLUMNS_MAX, Math.max(1, Math.floor((gridWidth + grid.gap) / (grid.min + grid.gap)))),
+  );
+  // Colonnes de la disposition : enregistrées avec le tableau, sinon celles qu'occupent déjà les tuiles placées. Sur un
+  // écran plus large, elles s'élargissent pour remplir la page ; sur un écran plus étroit, celles de l'écran.
+  let columns = $derived(board.columns ?? null);
+  const used = $derived(
+    Math.max(0, ...layout.flatMap((s) => s.tiles).map((t) => (t.x === null ? 0 : t.x + t.width))),
+  );
+  const cols = $derived(Math.min(columns ?? (used || screenCols), screenCols));
 
   type Pin = { id: number; x: number; y: number };
 
@@ -149,9 +159,10 @@
         id: s.id,
         tiles: s.tiles.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
       }));
-      onchange(await api.setLayout(board.id, payload));
+      onchange(await api.setLayout(board.id, payload, cols));
     } catch (e) {
       layout = board.sections;
+      columns = board.columns ?? null;
       onerror(e);
     }
   }
@@ -393,6 +404,11 @@
     if (name.trim() !== section.name) void run(() => api.renameSection(section.id, name));
   }
 
+  function setColumns(count: number) {
+    columns = count;
+    void save(settle(layout, layout.map((s) => s.id)));
+  }
+
   function deleteSection(section: Section) {
     if (confirm(t.confirmDeleteSection(section.name || t.untitledSection, section.tiles.length)))
       void run(() => api.deleteSection(section.id));
@@ -400,7 +416,29 @@
 </script>
 
 {#if editing}
-  <p class="hint">{t.dragHint}</p>
+  <div class="layout-bar">
+    <p class="hint">{t.dragHint}</p>
+    <div class="columns" role="group" aria-label={t.columns}>
+      <span>{t.columns}</span>
+      <button
+        class="btn btn-ghost"
+        type="button"
+        aria-label={t.fewerColumns}
+        title={t.fewerColumns}
+        disabled={cols <= 1}
+        onclick={() => setColumns(cols - 1)}>−</button
+      >
+      <output aria-live="polite">{cols}</output>
+      <button
+        class="btn btn-ghost"
+        type="button"
+        aria-label={t.moreColumns}
+        title={t.moreColumns}
+        disabled={cols >= screenCols}
+        onclick={() => setColumns(cols + 1)}>+</button
+      >
+    </div>
+  </div>
 {/if}
 
 {#each view as section, si (section.id)}
@@ -648,6 +686,34 @@
   .hint {
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .layout-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+  }
+  .layout-bar .hint {
+    flex: 1 1 320px;
+    margin: 0;
+  }
+  .columns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .columns output {
+    min-width: 2ch;
+    text-align: center;
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .columns .btn {
+    padding: 2px 10px;
   }
   .section {
     display: grid;

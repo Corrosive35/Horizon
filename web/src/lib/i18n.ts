@@ -65,6 +65,9 @@ const fr = {
     'Glissez une tuile où vous voulez, les autres se décalent pour lui faire de la place ; sur écran tactile, glissez sa poignée. Tirez son coin pour l’agrandir, double-cliquez dessus pour revenir à la taille automatique.',
   layoutReflowed:
     'Cette section a été disposée sur un écran plus large : ici, ses tuiles se suivent dans l’ordre de lecture. Déplacer une tuile adapte la disposition à cet écran.',
+  columns: 'Colonnes',
+  fewerColumns: 'Une colonne de moins',
+  moreColumns: 'Une colonne de plus',
   resizeTile: (name: string) =>
     `Redimensionner ${name} : flèches pour la largeur et la hauteur, touche Début pour la taille automatique`,
   resizeHint: 'Faites glisser pour redimensionner, double-cliquez pour la taille automatique',
@@ -497,6 +500,9 @@ const en: Messages = {
     'Drag a tile wherever you want, the others shift to make room; on a touch screen, drag its handle. Pull its corner to enlarge it, double-click the corner to return to automatic size.',
   layoutReflowed:
     'This section was arranged on a wider screen: here its tiles follow reading order. Moving a tile adapts the layout to this screen.',
+  columns: 'Columns',
+  fewerColumns: 'One column fewer',
+  moreColumns: 'One column more',
   resizeTile: (name: string) => `Resize ${name}: arrow keys for width and height, Home for automatic size`,
   resizeHint: 'Drag to resize, double-click for automatic size',
   auto: 'auto',

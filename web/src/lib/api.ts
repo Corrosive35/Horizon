@@ -77,6 +77,7 @@ export interface Section {
 export interface Board {
   id: number;
   name: string;
+  columns?: number;
   sections: Section[];
   access?: Access;
 }
@@ -431,8 +432,8 @@ export const api = {
   createBoard: (name: string) => request<DashboardData>('POST', 'api/boards', { name }),
   renameBoard: (id: number, name: string) => request<DashboardData>('PATCH', `api/boards/${id}`, { name }),
   deleteBoard: (id: number) => request<DashboardData>('DELETE', `api/boards/${id}`),
-  setLayout: (boardId: number, sections: LayoutSection[]) =>
-    request<DashboardData>('PUT', `api/boards/${boardId}/layout`, { sections }),
+  setLayout: (boardId: number, sections: LayoutSection[], columns: number) =>
+    request<DashboardData>('PUT', `api/boards/${boardId}/layout`, { sections, columns }),
   createSection: (boardId: number, name: string) =>
     request<DashboardData>('POST', 'api/sections', { board_id: boardId, name }),
   renameSection: (id: number, name: string) => request<DashboardData>('PATCH', `api/sections/${id}`, { name }),

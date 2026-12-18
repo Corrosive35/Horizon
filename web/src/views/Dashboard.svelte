@@ -520,9 +520,7 @@
     min-height: 100vh;
     display: grid;
     grid-template-rows: auto 1fr auto;
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 0 16px;
+    padding: 0 clamp(16px, 3vw, 48px);
   }
   .topbar {
     display: flex;

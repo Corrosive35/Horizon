@@ -54,6 +54,8 @@ struct ConfigFile {
 #[derive(Debug, Serialize, Deserialize)]
 struct BoardFile {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    columns: Option<u8>,
     #[serde(default = "everyone", skip_serializing_if = "is_everyone")]
     visibility: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -226,6 +228,7 @@ fn build_export(conn: &mut Connection) -> Result<ConfigFile, DbError> {
         let (visibility, groups) = access(b.access);
         boards.push(BoardFile {
             name: b.name,
+            columns: b.columns,
             visibility,
             groups,
             sections,
@@ -459,9 +462,14 @@ fn apply(
     for (board_position, board) in (first_position..).zip(file.boards) {
         let path = board.name.trim().to_owned();
         let name = dashboard::board_name(&board.name).map_err(|e| e.at(&path))?;
+        if !dashboard::valid_columns(board.columns) {
+            return Err(ApiError::invalid("layout_invalid", "Disposition invalide.")
+                .at(&path)
+                .into());
+        }
         tx.execute(
-            "INSERT INTO boards (name, position) VALUES (?1, ?2)",
-            params![name, board_position],
+            "INSERT INTO boards (name, position, columns) VALUES (?1, ?2, ?3)",
+            params![name, board_position, board.columns],
         )?;
         let board_id = tx.last_insert_rowid();
         set_access(tx, "board", board_id, &board.visibility, group_ids(&board.groups)).map_err(|e| e.at(&path))?;

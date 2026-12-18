@@ -1,5 +1,4 @@
 :root {
-  --zoom: 1;
   --bg: #f5f6fa;
   --bg-glow: rgba(255, 150, 95, 0.16);
   --bg-glow-2: rgba(120, 140, 255, 0.1);
@@ -97,7 +96,7 @@ body {
 }
 
 body {
-  min-height: calc(100vh / var(--zoom));
+  min-height: 100vh;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 15px;
   line-height: 1.5;

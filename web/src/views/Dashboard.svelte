@@ -520,10 +520,10 @@
 
 <style>
   .shell {
-    min-height: calc(100vh / var(--zoom));
+    min-height: 100vh;
     display: grid;
     grid-template-rows: auto 1fr auto;
-    padding: 0 clamp(16px, calc(3vw / var(--zoom)), 48px);
+    padding: 0 clamp(16px, 3vw, 48px);
   }
   .topbar {
     display: flex;
@@ -646,7 +646,7 @@
     padding: 12px 0 4px;
   }
   .time {
-    font-size: clamp(3rem, calc(10vw / var(--zoom)), 4.6rem);
+    font-size: clamp(3rem, 10vw, 4.6rem);
     font-weight: 300;
     letter-spacing: -0.03em;
     line-height: 1;
@@ -661,7 +661,7 @@
   }
   h1 {
     margin-top: 16px;
-    font-size: clamp(1.3rem, calc(3.5vw / var(--zoom)), 1.8rem);
+    font-size: clamp(1.3rem, 3.5vw, 1.8rem);
     font-weight: 600;
   }
   .board-bar {
@@ -718,7 +718,7 @@
     left: 50%;
     bottom: 24px;
     transform: translateX(-50%);
-    max-width: calc(100vw / var(--zoom) - 32px);
+    max-width: calc(100vw - 32px);
     box-shadow: var(--shadow);
     background: var(--surface);
     border: 1px solid var(--danger);

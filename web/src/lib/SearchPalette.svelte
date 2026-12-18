@@ -87,8 +87,8 @@
 
 <style>
   .palette {
-    width: min(560px, calc(100vw / var(--zoom) - 32px));
-    margin-top: calc(12vh / var(--zoom));
+    width: min(560px, calc(100vw - 32px));
+    margin-top: 12vh;
     padding: 12px;
     color: var(--text);
   }
@@ -100,7 +100,7 @@
     list-style: none;
     margin: 8px 0 0;
     padding: 0;
-    max-height: calc(50vh / var(--zoom));
+    max-height: 50vh;
     overflow-y: auto;
   }
   a {

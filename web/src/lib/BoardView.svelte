@@ -108,20 +108,10 @@
   let preview = $state<(Pin & { width: number; height: number | null }) | null>(null);
   let drag = $state<(Pin & { section: number }) | null>(null);
   let frozen = $state<Record<number, number>>({});
-  let resizing: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    auto: boolean;
-    colStep: number;
-    zoom: number;
-  } | null = null;
+  let resizing: { x: number; y: number; width: number; height: number; auto: boolean; colStep: number } | null = null;
   let press: { tile: Tile; section: number; x: number; y: number; dx: number; dy: number } | null = null;
 
   const clampSpan = (value: number, max: number) => Math.min(max, Math.max(1, value));
-  // Le pointeur compte en pixels de l'écran, la grille en pixels de la page : ils diffèrent quand la page est zoomée.
-  const zoomOf = (grid: HTMLElement | null) => (grid ? grid.getBoundingClientRect().width / grid.clientWidth || 1 : 1);
 
   function size(tile: Tile) {
     const s = preview?.id === tile.id ? preview : tile;
@@ -215,7 +205,6 @@
       height: current.height,
       auto: tile.height === null,
       colStep: (gridWidth - grid.gap * (cols - 1)) / cols + grid.gap,
-      zoom: zoomOf((event.currentTarget as HTMLElement).closest<HTMLElement>('[data-section]')),
     };
     preview = { id: tile.id, x: cell.x, y: cell.y, width: tile.width, height: tile.height };
   }
@@ -223,8 +212,8 @@
   function resizeMove(event: PointerEvent) {
     const r = resizing;
     if (!r || !preview) return;
-    const width = clampSpan(r.width + Math.round((event.clientX - r.x) / r.zoom / r.colStep), Math.min(cols, SPAN_MAX));
-    const rows = clampSpan(r.height + Math.round((event.clientY - r.y) / r.zoom / (grid.row + grid.gap)), SPAN_MAX);
+    const width = clampSpan(r.width + Math.round((event.clientX - r.x) / r.colStep), Math.min(cols, SPAN_MAX));
+    const rows = clampSpan(r.height + Math.round((event.clientY - r.y) / (grid.row + grid.gap)), SPAN_MAX);
     const height = r.auto && rows === r.height ? null : rows;
     if (preview.width !== width || preview.height !== height) preview = { ...preview, width, height };
   }
@@ -294,11 +283,10 @@
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-section]');
     if (!target) return;
     const rect = target.getBoundingClientRect();
-    const zoom = zoomOf(target);
     const w = Math.min(p.tile.width, cols);
-    const colStep = (target.clientWidth + grid.gap) / cols;
-    const x = Math.min(cols - w, Math.max(0, Math.round((event.clientX - p.dx - rect.left) / zoom / colStep)));
-    const y = Math.max(0, Math.round((event.clientY - p.dy - rect.top) / zoom / (grid.row + grid.gap)));
+    const colStep = (rect.width + grid.gap) / cols;
+    const x = Math.min(cols - w, Math.max(0, Math.round((event.clientX - p.dx - rect.left) / colStep)));
+    const y = Math.max(0, Math.round((event.clientY - p.dy - rect.top) / (grid.row + grid.gap)));
     const section = Number(target.dataset.section);
     if (drag.section !== section || drag.x !== x || drag.y !== y) drag = { id: drag.id, section, x, y };
   }

@@ -1009,6 +1009,97 @@ async fn session_apps_log_in_once_and_status_reports_failures() {
 }
 
 #[tokio::test]
+async fn rpc_download_clients_handshake_and_cookie_session() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::http::HeaderMap;
+    use axum::response::IntoResponse;
+    use axum::routing::{get, post};
+
+    let transmission = axum::Router::new().route(
+        "/transmission/rpc",
+        post(|headers: HeaderMap, axum::Json(body): axum::Json<Value>| async move {
+            // « admin:secret » en Basic.
+            if headers
+                .get(header::AUTHORIZATION)
+                .is_none_or(|a| a != "Basic YWRtaW46c2VjcmV0")
+            {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
+            if headers.get("x-transmission-session-id").is_none_or(|id| id != "csrf-1") {
+                return (StatusCode::CONFLICT, [("X-Transmission-Session-Id", "csrf-1")]).into_response();
+            }
+            assert_eq!(body, json!({ "method": "session-stats" }));
+            axum::Json(
+                json!({ "result": "success", "arguments": { "downloadSpeed": 100, "uploadSpeed": 50,
+                "activeTorrentCount": 2, "pausedTorrentCount": 0, "torrentCount": 5 } }),
+            )
+            .into_response()
+        }),
+    );
+    let logins = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&logins);
+    let deluge = axum::Router::new().route("/", get(|| async { "Deluge" })).route(
+        "/json",
+        post(move |headers: HeaderMap, axum::Json(body): axum::Json<Value>| {
+            let counter = Arc::clone(&counter);
+            async move {
+                if body["method"] == "auth.login" {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    let ok = json!({ "result": body["params"][0] == "mot\"passe", "error": null, "id": 1 });
+                    if ok["result"] == true {
+                        return ([(header::SET_COOKIE, "_session_id=s1234; Path=/")], axum::Json(ok)).into_response();
+                    }
+                    return axum::Json(ok).into_response();
+                }
+                if headers.get(header::COOKIE).is_none_or(|c| c != "_session_id=s1234") {
+                    let denied =
+                        json!({ "result": null, "error": { "message": "Not authenticated", "code": 1 }, "id": 1 });
+                    return axum::Json(denied).into_response();
+                }
+                axum::Json(json!({ "id": 1, "error": null, "result": { "connected": true,
+                    "stats": { "download_rate": 10, "upload_rate": 20 },
+                    "filters": { "state": [["All", 3], ["Downloading", 1], ["Seeding", 2]] } } }))
+                .into_response()
+            }
+        }),
+    );
+    let (transmission_url, deluge_url) = (fake_app(transmission).await, fake_app(deluge).await);
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tiles = [
+        json!({ "section_id": section, "name": "Transmission", "url": format!("{transmission_url}transmission/web/"),
+            "app_id": "transmission", "integration": { "fields": { "username": "admin", "password": "secret" },
+            "widgets": ["transfer", "torrents"] } }),
+        json!({ "section_id": section, "name": "Deluge", "url": deluge_url, "app_id": "deluge",
+            "integration": { "fields": { "password": "mot\"passe" }, "widgets": ["transfer", "torrents"] } }),
+        json!({ "section_id": section, "name": "Deluge refusé", "url": deluge_url, "app_id": "deluge",
+            "integration": { "fields": { "password": "faux" }, "widgets": ["transfer"] } }),
+    ];
+    for tile in tiles {
+        assert_eq!(app.post("/api/tiles", tile, Some(&c)).await.status(), StatusCode::OK);
+    }
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let ids: Vec<String> = d["boards"][0]["sections"][0]["tiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].to_string())
+        .collect();
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let widgets = |i: usize| live["tiles"][&ids[i]]["widgets"].clone();
+    assert_eq!(widgets(0)[0]["stats"][0]["value"], 100.0);
+    assert_eq!(widgets(0)[1]["stats"][2]["value"], 5.0);
+    assert_eq!(widgets(1)[0]["stats"][1]["value"], 20.0);
+    assert_eq!(widgets(1)[1]["stats"][1]["value"], 2.0);
+    assert_eq!(widgets(2)[0]["error"]["error"], "auth_failed");
+    assert_eq!(logins.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
 async fn appearance_accepts_weather_place_and_resources() {
     let app = TestApp::new("/");
     let c = app.admin().await;

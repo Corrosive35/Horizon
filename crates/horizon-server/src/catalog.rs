@@ -50,6 +50,9 @@ pub struct Api {
     pub param: Option<String>,
     #[serde(default, skip_serializing)]
     pub extra_headers: BTreeMap<String, String>,
+    /// En-tête anti-CSRF : l'app répond 409 en donnant sa valeur, à renvoyer ensuite (Transmission).
+    #[serde(default, skip_serializing)]
+    pub handshake: Option<String>,
     #[serde(default, skip_serializing)]
     pub session: Option<Session>,
     /// Champ facultatif d'une clé plus large, utilisée seulement pour les actions (la clé de lecture reste restreinte).
@@ -70,7 +73,11 @@ pub struct Session {
     pub login: String,
     pub body: String,
     /// Chemin du jeton dans la réponse JSON, séparé par des points.
+    #[serde(default)]
     pub token: String,
+    /// Cookie qui porte la session, quand le jeton n'est pas dans la réponse (Deluge).
+    #[serde(default)]
+    pub cookie: Option<String>,
     pub header: String,
     #[serde(default)]
     pub prefix: String,
@@ -292,7 +299,10 @@ fn check(app: &App) -> Result<(), String> {
         "authorization" => api.format.is_some(),
         "basic" => api.fields.iter().any(|f| f.basic.as_deref() == Some("password")),
         "query" => api.param.is_some(),
-        "session" => api.session.as_ref().is_some_and(|s| s.login.split_once(' ').is_some()),
+        "session" => api
+            .session
+            .as_ref()
+            .is_some_and(|s| s.login.split_once(' ').is_some() && (!s.token.is_empty() || s.cookie.is_some())),
         _ => false,
     };
     if !declared {

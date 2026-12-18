@@ -58,7 +58,7 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Statut** : une pastille verte, rouge ou orange indique si l'application répond (activée d'office pour les
   applications du catalogue et les adresses du réseau local).
 - **Données des applications** : pour une application du catalogue, cochez « Afficher des informations sur la
-  tuile » et collez sa clé d'API (rien à saisir pour Scrutiny, ni pour Glances ou Traefik sans mot de passe) ; la tuile affiche alors ses chiffres utiles (file de téléchargement, requêtes
+  tuile » et collez sa clé d'API (rien à saisir pour Scrutiny, ni pour Glances, Traefik ou Transmission sans mot de passe) ; la tuile affiche alors ses chiffres utiles (file de téléchargement, requêtes
   bloquées, lectures en cours…). Horizon interroge l'application depuis le serveur, en lecture seule ; la fenêtre
   indique où trouver la clé et comment la limiter au strict nécessaire.
 - **Actions** : désactivées par défaut, elles s'activent tuile par tuile et sont réservées aux administrateurs.

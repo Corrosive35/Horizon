@@ -55,7 +55,7 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   screen narrower than the layout, tiles follow reading order.
 - **Status**: a green, red or orange dot shows whether the app responds (on by default for catalog apps and local
   network addresses).
-- **App data**: for a catalog app, tick "Show information on the tile" and paste its API key (nothing to enter for Scrutiny, nor for Glances or Traefik without a password); the tile then shows
+- **App data**: for a catalog app, tick "Show information on the tile" and paste its API key (nothing to enter for Scrutiny, nor for Glances, Traefik or Transmission without a password); the tile then shows
   its useful figures (download queue, blocked queries, now playing…). Horizon queries the app from the server,
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum.
 - **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on

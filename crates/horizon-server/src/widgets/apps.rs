@@ -30,6 +30,18 @@ fn glances(latest: &'static str, older: &'static str, parse: Parser) -> Option<P
     })
 }
 
+/// Lecture par appel RPC en `POST` : seule la méthode écrite ici part vers l'application.
+fn rpc(path: &str, body: Value, parse: Parser) -> Option<Plan> {
+    Some(Plan {
+        requests: vec![Request {
+            path: path.to_owned(),
+            body: Some(body),
+            ..Request::default()
+        }],
+        parse,
+    })
+}
+
 fn subsonic(method: &str) -> String {
     format!("/{method}?v=1.16.1&c=horizon&f=json")
 }
@@ -85,6 +97,12 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("mealie", "recipes") => one("/households/statistics", mealie_recipes),
         ("opnsense", "gateways") => one("/routes/gateway/status", opnsense_gateways),
         ("opnsense", "memory") => one("/diagnostics/system/system_resources", opnsense_memory),
+        ("transmission", "transfer") => rpc("/rpc", json!({ "method": "session-stats" }), transmission_transfer),
+        ("transmission", "torrents") => rpc("/rpc", json!({ "method": "session-stats" }), transmission_torrents),
+        ("deluge", "transfer") => rpc("", deluge_update(), deluge_transfer),
+        ("deluge", "torrents") => rpc("", deluge_update(), deluge_torrents),
+        ("nzbget", "queue") => one("/status", nzbget_queue),
+        ("nzbget", "disk") => one("/status", nzbget_disk),
         ("prowlarr", "indexers") => Some(Plan {
             requests: vec![get("/indexer"), get("/indexerstatus")],
             parse: prowlarr_indexers,
@@ -472,6 +490,92 @@ fn opnsense_memory(r: &[Value]) -> Option<Vec<Stat>> {
     let used = percent(num(memory, "/used")?, num(memory, "/total")?)?;
     Some(vec![
         Stat::new("Utilisée", "Used", used, Unit::Percent).tone_if(used >= 90.0, Tone::Warn),
+    ])
+}
+
+/// Horizon parle le protocole historique de Transmission, compris de la 3.0 à la 4.x.
+fn transmission_transfer(r: &[Value]) -> Option<Vec<Stat>> {
+    let stats = &r[0]["arguments"];
+    Some(vec![
+        Stat::new("Réception", "Down", num(stats, "/downloadSpeed")?, Unit::BytesPerSecond),
+        Stat::new("Envoi", "Up", num(stats, "/uploadSpeed")?, Unit::BytesPerSecond),
+    ])
+}
+
+fn transmission_torrents(r: &[Value]) -> Option<Vec<Stat>> {
+    let stats = &r[0]["arguments"];
+    Some(vec![
+        Stat::count("Actifs", "Active", num(stats, "/activeTorrentCount")?),
+        Stat::count("En pause", "Paused", num(stats, "/pausedTorrentCount")?),
+        Stat::count("Total", "Total", num(stats, "/torrentCount")?),
+    ])
+}
+
+/// Seul l'état de chaque torrent est demandé : la liste complète peut dépasser la taille de réponse admise.
+fn deluge_update() -> Value {
+    json!({ "method": "web.update_ui", "params": [["state"], {}], "id": 1 })
+}
+
+fn deluge_transfer(r: &[Value]) -> Option<Vec<Stat>> {
+    let ui = &r[0]["result"];
+    Some(vec![
+        Stat::new(
+            "Réception",
+            "Down",
+            num(ui, "/stats/download_rate")?,
+            Unit::BytesPerSecond,
+        ),
+        Stat::new("Envoi", "Up", num(ui, "/stats/upload_rate")?, Unit::BytesPerSecond),
+    ])
+}
+
+fn deluge_torrents(r: &[Value]) -> Option<Vec<Stat>> {
+    let states = r[0]["result"]["filters"]["state"].as_array()?;
+    let count = |name: &str| {
+        states
+            .iter()
+            .find(|pair| pair[0] == name)
+            .and_then(|pair| pair[1].as_f64())
+            .unwrap_or(0.0)
+    };
+    let errors = count("Error");
+    let mut stats = vec![
+        Stat::count("En cours", "Downloading", count("Downloading")),
+        Stat::count("En partage", "Seeding", count("Seeding")),
+    ];
+    if errors > 0.0 {
+        stats.push(Stat::count("En erreur", "Errors", errors).tone(Tone::Bad));
+    }
+    Some(stats)
+}
+
+/// NZBGet donne les grandes valeurs en deux mots de 32 bits (`…Lo`, `…Hi`).
+fn split64(v: &Value, name: &str) -> Option<f64> {
+    Some(num(v, &format!("/{name}Hi"))? * 4_294_967_296.0 + num(v, &format!("/{name}Lo"))?)
+}
+
+fn nzbget_queue(r: &[Value]) -> Option<Vec<Stat>> {
+    let status = &r[0]["result"];
+    // `DownloadRate`, seul champ avant la version 24.2, ne dépasse pas 2 Go/s.
+    let rate = split64(status, "DownloadRate").or_else(|| num(status, "/DownloadRate"))?;
+    let mut stats = vec![
+        Stat::new("Débit", "Speed", rate, Unit::BytesPerSecond),
+        Stat::new("Restant", "Remaining", split64(status, "RemainingSize")?, Unit::Bytes),
+    ];
+    if status["DownloadPaused"] == true {
+        stats.push(state("État", "State", "en pause", "paused").tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn nzbget_disk(r: &[Value]) -> Option<Vec<Stat>> {
+    let status = &r[0]["result"];
+    let free = split64(status, "FreeDiskSpace")?;
+    let low = split64(status, "TotalDiskSpace")
+        .and_then(|total| percent(free, total))
+        .is_some_and(|share| share < 10.0);
+    Some(vec![
+        Stat::new("Espace libre", "Free space", free, Unit::Bytes).tone_if(low, Tone::Warn),
     ])
 }
 
@@ -1351,6 +1455,53 @@ mod tests {
             value(&run("mealie", "recipes", &[json!({ "totalRecipes": 87 })]), "Recipes"),
             87.0
         );
+    }
+
+    #[test]
+    fn download_clients_over_rpc() {
+        let stats = json!({ "result": "success", "arguments": { "activeTorrentCount": 3, "pausedTorrentCount": 1,
+            "torrentCount": 12, "downloadSpeed": 2_500_000, "uploadSpeed": 400_000 } });
+        assert_eq!(
+            value(&run("transmission", "transfer", std::slice::from_ref(&stats)), "Down"),
+            2_500_000.0
+        );
+        assert_eq!(value(&run("transmission", "torrents", &[stats]), "Total"), 12.0);
+        let transmission = plan(
+            "transmission",
+            "torrents",
+            &Ctx {
+                fields: &HashMap::new(),
+                today: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            transmission.requests[0].body,
+            Some(json!({ "method": "session-stats" }))
+        );
+        let ui = json!({ "id": 1, "error": null, "result": { "connected": true,
+            "stats": { "download_rate": 1024.0, "upload_rate": 2048.0 },
+            "filters": { "state": [["All", 9], ["Downloading", 2], ["Seeding", 6], ["Error", 1]] },
+            "torrents": { "abc": { "state": "Seeding" } } } });
+        assert_eq!(
+            value(&run("deluge", "transfer", std::slice::from_ref(&ui)), "Up"),
+            2048.0
+        );
+        let deluge = run("deluge", "torrents", &[ui]);
+        assert_eq!(value(&deluge, "Seeding"), 6.0);
+        assert_eq!(value(&deluge, "Errors"), 1.0);
+        let status = json!({ "version": "1.1", "result": { "DownloadRateLo": 3_000_000, "DownloadRateHi": 0,
+            "DownloadRate": 3_000_000, "RemainingSizeLo": 0, "RemainingSizeHi": 1, "RemainingSizeMB": 4096,
+            "DownloadPaused": true, "FreeDiskSpaceLo": 0, "FreeDiskSpaceHi": 2,
+            "TotalDiskSpaceLo": 0, "TotalDiskSpaceHi": 100 } });
+        let queue = run("nzbget", "queue", std::slice::from_ref(&status));
+        assert_eq!(value(&queue, "Remaining"), 4_294_967_296.0);
+        assert_eq!(value(&queue, "State"), json!({ "fr": "en pause", "en": "paused" }));
+        let disk = run("nzbget", "disk", &[status]);
+        assert_eq!(disk, vec![("Free space".to_owned(), json!(8_589_934_592.0))]);
+        let old = json!({ "version": "1.1", "result": { "DownloadRate": 1000, "RemainingSizeLo": 5,
+            "RemainingSizeHi": 0, "DownloadPaused": false } });
+        assert_eq!(value(&run("nzbget", "queue", &[old]), "Speed"), 1000.0);
     }
 
     #[test]

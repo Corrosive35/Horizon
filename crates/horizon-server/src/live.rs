@@ -50,7 +50,8 @@ pub struct Live {
     api_client: Option<Client>,
     statuses: Mutex<HashMap<i64, Cached<Status>>>,
     widgets: Mutex<HashMap<i64, Cached<TileData>>>,
-    /// Jetons de session (Pi-hole, Nginx Proxy Manager) réutilisés : certaines apps limitent le nombre de sessions.
+    /// Jetons de session (Pi-hole, Nginx Proxy Manager, Deluge) et anti-CSRF (Transmission) réutilisés : certaines
+    /// apps limitent le nombre de sessions.
     sessions: Mutex<HashMap<i64, (String, String)>>,
     refresh: tokio::sync::Mutex<()>,
     weather: Mutex<Option<WeatherCache>>,
@@ -574,8 +575,23 @@ async fn probe(client: &Client, url: Url, maintenance: Option<&str>) -> Status {
     }
 }
 
-/// Navidrome (API Subsonic) et Tautulli répondent 200 même quand la clé est refusée : l'erreur est dans le corps.
+/// Navidrome (API Subsonic), Tautulli et les API JSON-RPC (Deluge, NZBGet) répondent 200 même en cas d'erreur,
+/// clé refusée comprise : l'erreur est dans le corps.
 fn envelope_error(value: &Value) -> Option<&'static str> {
+    // L'interface web de Deluge n'est qu'un client du démon : déconnectée, elle répond sans aucun chiffre.
+    if value.get("id").is_some() && value["result"]["connected"] == false {
+        return Some("daemon_disconnected");
+    }
+    if let Some(error) = value.get("error").filter(|e| e.get("code").is_some())
+        && ["id", "jsonrpc", "version"].iter().any(|k| value.get(k).is_some())
+    {
+        let message = error["message"].as_str().unwrap_or_default().to_lowercase();
+        return Some(if message.contains("not authenticated") {
+            "auth_failed"
+        } else {
+            "bad_response"
+        });
+    }
     if let Some(subsonic) = value.get("subsonic-response").filter(|s| s["status"] == "failed") {
         let code = subsonic["error"]["code"].as_u64().unwrap_or_default();
         return Some(if matches!(code, 40..=44 | 50) {
@@ -664,7 +680,8 @@ async fn fetch_once(
     memo: &mut HashMap<String, Result<Value, Problem>>,
     request: &Request,
 ) -> Result<Value, Problem> {
-    let key = format!("{}#{}", request.path, request.graphql.unwrap_or_default());
+    let body = request.body.as_ref().map(Value::to_string).unwrap_or_default();
+    let key = format!("{}#{}#{body}", request.path, request.graphql.unwrap_or_default());
     if let Some(result) = memo.get(&key) {
         return result.clone();
     }
@@ -860,6 +877,7 @@ impl Caller<'_> {
         let path = format!("{}{relative}", self.api.base.trim_end_matches('/'));
         let url = join(self.root, &path).ok_or_else(|| Problem::new("unreachable"))?;
         let session = self.api.auth == "session";
+        let handshake = self.api.handshake.as_deref();
         for attempt in 0..2 {
             let token = if session {
                 Some(self.session(attempt > 0).await?)
@@ -874,19 +892,34 @@ impl Caller<'_> {
                 (None, Some(body)) => self.client.post(url.clone()).json(body),
                 (None, None) => self.client.get(url.clone()),
             };
-            let response = self
-                .authorize(builder, token.as_deref())
-                .send()
-                .await
-                .map_err(|e| self.network(&e))?;
+            let mut builder = self.authorize(builder, token.as_deref());
+            if let Some(name) = handshake
+                && let Some(id) = self.cached_session()
+            {
+                builder = builder.header(name, id);
+            }
+            let response = builder.send().await.map_err(|e| self.network(&e))?;
             let code = response.status().as_u16();
+            if let Some(name) = handshake
+                && code == 409
+                && attempt == 0
+            {
+                let id = response.headers().get(name).and_then(|v| v.to_str().ok());
+                self.remember(id.ok_or_else(|| Problem::new("bad_response"))?.to_owned());
+                continue;
+            }
             if session && attempt == 0 && matches!(code, 401 | 403) {
                 lock(&self.live.sessions).remove(&self.tile);
                 continue;
             }
             check(code)?;
             let body = read(response, MAX_BODY).await?;
-            return self.decode(&body, request.graphql.is_some());
+            match self.decode(&body, request.graphql.is_some()) {
+                Err(p) if session && attempt == 0 && p.error == "auth_failed" => {
+                    lock(&self.live.sessions).remove(&self.tile);
+                }
+                result => return result,
+            }
         }
         Err(Problem::new("auth_failed"))
     }
@@ -983,6 +1016,10 @@ impl Caller<'_> {
         }
     }
 
+    fn remember(&self, token: String) {
+        lock(&self.live.sessions).insert(self.tile, (self.key.to_owned(), token));
+    }
+
     fn cached_session(&self) -> Option<String> {
         lock(&self.live.sessions)
             .get(&self.tile)
@@ -1012,14 +1049,26 @@ impl Caller<'_> {
             return Err(Problem::new("auth_failed"));
         }
         check(code)?;
-        let body = read(response, MAX_SMALL_BODY).await?;
-        let value: Value = serde_json::from_slice(&body).map_err(|_| Problem::new("bad_response"))?;
-        let token = value
-            .pointer(&format!("/{}", session.token.replace('.', "/")))
-            .and_then(Value::as_str)
-            .ok_or_else(|| Problem::new("bad_response"))?
-            .to_owned();
-        lock(&self.live.sessions).insert(self.tile, (self.key.to_owned(), token.clone()));
+        let token = if let Some(name) = &session.cookie {
+            // Deluge répond 200 même au mauvais mot de passe : seul le cookie prouve la connexion.
+            response
+                .headers()
+                .get_all(header::SET_COOKIE)
+                .iter()
+                .filter_map(|v| v.to_str().ok()?.split(';').next()?.trim().split_once('='))
+                .find(|(cookie, value)| cookie == name && !value.is_empty())
+                .map(|(_, value)| value.to_owned())
+                .ok_or_else(|| Problem::new("auth_failed"))?
+        } else {
+            let body = read(response, MAX_SMALL_BODY).await?;
+            let value: Value = serde_json::from_slice(&body).map_err(|_| Problem::new("bad_response"))?;
+            value
+                .pointer(&format!("/{}", session.token.replace('.', "/")))
+                .and_then(Value::as_str)
+                .ok_or_else(|| Problem::new("bad_response"))?
+                .to_owned()
+        };
+        self.remember(token.clone());
         Ok(token)
     }
 }
@@ -1079,6 +1128,12 @@ mod tests {
         assert_eq!(envelope_error(&tautulli), Some("auth_failed"));
         assert_eq!(envelope_error(&json!({ "response": { "result": "success" } })), None);
         assert_eq!(envelope_error(&json!([1, 2])), None);
+        let deluge = |message| json!({ "result": null, "error": { "message": message, "code": 1 }, "id": 1 });
+        assert_eq!(envelope_error(&deluge("Not authenticated")), Some("auth_failed"));
+        assert_eq!(envelope_error(&deluge("Unknown method")), Some("bad_response"));
+        assert_eq!(envelope_error(&json!({ "result": true, "error": null, "id": 1 })), None);
+        let offline = json!({ "id": 1, "error": null, "result": { "connected": false, "stats": {} } });
+        assert_eq!(envelope_error(&offline), Some("daemon_disconnected"));
     }
 
     #[test]

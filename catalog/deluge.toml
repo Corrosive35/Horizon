@@ -1,0 +1,52 @@
+id = "deluge"
+name = "Deluge"
+category = "downloads"
+website = "https://deluge-torrent.org"
+icon = "deluge"
+keywords = ["torrent", "téléchargement", "download", "bittorrent"]
+description = { fr = "Client BitTorrent", en = "BitTorrent client" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 8112
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/json"
+docs = "https://deluge.readthedocs.io/en/latest/reference/webapi.html"
+auth = "session"
+key_help = { fr = "Le mot de passe de l'interface web de Deluge (deluge par défaut). L'interface web doit être connectée au démon : Connection Manager, « Connect ».", en = "The Deluge web interface password (deluge by default). The web interface must be connected to the daemon: Connection Manager, \"Connect\"." }
+least_privilege = { fr = "Le mot de passe de l'interface web donne tous les droits : Horizon le chiffre et ne l'utilise qu'en lecture.", en = "The web interface password grants full access: Horizon encrypts it and only uses it to read." }
+
+[api.session]
+login = "POST /json"
+body = '{"method": "auth.login", "params": ["{password}"], "id": 1}'
+cookie = "_session_id"
+header = "Cookie"
+prefix = "_session_id="
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+
+[[widgets]]
+id = "transfer"
+name = { fr = "Débits", en = "Transfer speeds" }
+
+[[widgets]]
+id = "torrents"
+name = { fr = "Torrents", en = "Torrents" }
+
+[[actions]]
+id = "pause_resume"
+name = { fr = "Tout suspendre ou tout reprendre", en = "Pause or resume all" }
+risk = "low"

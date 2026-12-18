@@ -1,0 +1,51 @@
+id = "nzbget"
+name = "NZBGet"
+category = "downloads"
+website = "https://nzbget.com"
+icon = "nzbget"
+keywords = ["usenet", "nzb", "téléchargement", "download"]
+description = { fr = "Client Usenet", en = "Usenet client" }
+studied = "2026-12-17"
+level = 3
+
+[access]
+scheme = "http"
+port = 6789
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/jsonrpc"
+docs = "https://nzbget.com/documentation/api/"
+auth = "basic"
+key_help = { fr = "Dans NZBGet : Settings › Security. De préférence RestrictedUsername et RestrictedPassword ; sinon ControlUsername et ControlPassword (nzbget et tegbzn6789 tant qu'ils n'ont pas été changés).", en = "In NZBGet: Settings › Security. Preferably RestrictedUsername and RestrictedPassword; otherwise ControlUsername and ControlPassword (nzbget and tegbzn6789 until changed)." }
+least_privilege = { fr = "Utilisez le compte restreint (RestrictedUsername) : il lit la file sans accès aux réglages ni aux scripts.", en = "Use the restricted account (RestrictedUsername): it reads the queue without access to settings or scripts." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Identifiant", en = "Username" }
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "queue"
+name = { fr = "File de téléchargement", en = "Download queue" }
+
+[[widgets]]
+id = "disk"
+name = { fr = "Espace libre", en = "Free space" }
+
+[[actions]]
+id = "pause_resume"
+name = { fr = "Mettre en pause ou reprendre", en = "Pause or resume" }
+risk = "low"

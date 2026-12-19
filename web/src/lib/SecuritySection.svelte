@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, type SecurityData, type TotpSetup } from './api';
   import PasswordInput from './PasswordInput.svelte';
+  import { ask } from './confirm.svelte';
   import { errorText, locale, t } from './i18n';
   import { createPasskey, passkeyBlock, passkeyError } from './webauthn';
 
@@ -46,8 +47,8 @@
       passkeyName = device ?? t.passkeyDefaultName;
     });
 
-  function removePasskey(id: number, name: string) {
-    if (confirm(t.confirmRemovePasskey(name))) void act(async () => void (security = await api.removePasskey(id, password)));
+  async function removePasskey(id: number, name: string) {
+    if (await ask(t.confirmRemovePasskey(name))) void act(async () => void (security = await api.removePasskey(id, password)));
   }
 
   const startTotp = () =>
@@ -66,12 +67,12 @@
     });
   }
 
-  function disableTotp() {
-    if (confirm(t.confirmDisableTotp)) void act(async () => void (security = await api.totpDisable(password)));
+  async function disableTotp() {
+    if (await ask(t.confirmDisableTotp, t.totpDisable)) void act(async () => void (security = await api.totpDisable(password)));
   }
 
-  function renewCodes() {
-    if (!confirm(t.confirmRenewCodes)) return;
+  async function renewCodes() {
+    if (!(await ask(t.confirmRenewCodes, t.renew))) return;
     void act(async () => {
       const result = await api.renewRecoveryCodes(password);
       security = result.security;

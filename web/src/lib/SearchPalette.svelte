@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { Board } from './api';
   import TileIcon from './TileIcon.svelte';
+  import { dismissable } from './dismiss';
   import { normalize, t } from './i18n';
 
   let { boards, onclose }: { boards: Board[]; onclose: () => void } = $props();
@@ -47,7 +48,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="card palette" {onclose} aria-label={t.search}>
+<dialog bind:this={dialog} class="card palette" {onclose} use:dismissable={() => dialog.close()} aria-label={t.search}>
   <!-- svelte-ignore a11y_autofocus -->
   <input
     class="input"

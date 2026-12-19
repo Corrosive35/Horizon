@@ -117,6 +117,7 @@ struct GroupRow {
     members: i64,
     /// Groupe personnel de ce compte.
     owner_id: Option<i64>,
+    admins: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -164,8 +165,8 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
     }
     let groups = conn
         .prepare(
-            "SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id), g.owner_id
-             FROM user_groups g ORDER BY g.owner_id IS NOT NULL, g.name COLLATE NOCASE",
+            "SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id), g.owner_id, g.admins
+             FROM user_groups g ORDER BY g.admins DESC, g.owner_id IS NOT NULL, g.name COLLATE NOCASE",
         )?
         .query_map([], |r| {
             Ok(GroupRow {
@@ -173,6 +174,7 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
                 name: r.get(1)?,
                 members: r.get(2)?,
                 owner_id: r.get(3)?,
+                admins: r.get(4)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -395,6 +397,9 @@ async fn rename_group(
 ) -> Result<Json<UsersView>, ApiError> {
     let name = group_name(&req.name)?;
     admin_change(&state, move |tx| {
+        if admin_group(tx, id)? {
+            return Ok(Err(admin_group_fixed()));
+        }
         if group_taken(tx, &name, Some(id))? {
             return Ok(Err(conflict("group_exists", "Ce groupe existe déjà.")));
         }
@@ -425,6 +430,9 @@ async fn delete_group(
                 "group_personal",
                 "Un groupe personnel disparaît avec son compte, pas avant.",
             )));
+        }
+        if admin_group(tx, id)? {
+            return Ok(Err(admin_group_fixed()));
         }
         if tx.execute("DELETE FROM user_groups WHERE id = ?1", [id])? == 0 {
             return Ok(Err(group_not_found()));
@@ -782,7 +790,39 @@ fn set_groups(tx: &Transaction, user_id: i64, groups: &[i64]) -> Result<Result<(
         )?;
     }
     personal_group(tx, user_id)?;
+    sync_admin_group(tx)?;
     Ok(Ok(()))
+}
+
+/// Le groupe des administrateurs suit `is_admin` : ce qu'on y coche à la main ne compte pas.
+pub(crate) fn sync_admin_group(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute(
+        "DELETE FROM group_members WHERE group_id IN (SELECT id FROM user_groups WHERE admins = 1)
+         AND user_id NOT IN (SELECT id FROM users WHERE is_admin = 1)",
+        [],
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO group_members (group_id, user_id)
+         SELECT g.id, u.id FROM user_groups g, users u WHERE g.admins = 1 AND u.is_admin = 1",
+        [],
+    )?;
+    Ok(())
+}
+
+fn admin_group(tx: &Transaction, id: i64) -> rusqlite::Result<bool> {
+    Ok(tx
+        .query_row("SELECT 1 FROM user_groups WHERE id = ?1 AND admins = 1", [id], |_| {
+            Ok(())
+        })
+        .optional()?
+        .is_some())
+}
+
+fn admin_group_fixed() -> ApiError {
+    conflict(
+        "group_admins",
+        "Le groupe des administrateurs suit les comptes administrateurs : il ne se renomme ni ne se supprime.",
+    )
 }
 
 fn group_taken(tx: &Transaction, name: &str, except: Option<i64>) -> rusqlite::Result<bool> {

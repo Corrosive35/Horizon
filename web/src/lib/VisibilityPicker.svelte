@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { GroupRef, Visibility } from './api';
-  import { t } from './i18n';
+  import { groupLabel, t } from './i18n';
 
   let {
     visibility = $bindable(),
@@ -37,7 +37,7 @@
             checked={selected.includes(group.id)}
             onchange={(e) => toggle(group.id, e.currentTarget.checked)}
           />
-          {group.name}
+          {groupLabel(group)}
         </label>
       {:else}
         <p class="hint">{t.noGroupsYet}</p>

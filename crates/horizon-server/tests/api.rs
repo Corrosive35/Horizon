@@ -589,6 +589,55 @@ async fn invite(app: &TestApp, admin: &str, username: &str, password: &str) -> S
     session_cookie(&accepted)
 }
 
+#[tokio::test]
+async fn admin_group_follows_admin_accounts() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let lea = invite(&app, &c, "lea", "motdepasse2").await;
+    let lea_id = users_view_id(&app, &c, "lea").await;
+    let view = json_body(app.get("/api/users", Some(&c)).await).await;
+    let group = &view["groups"][0];
+    assert_eq!(
+        (&group["name"], &group["admins"], &group["members"]),
+        (&json!("Administrateurs"), &json!(true), &json!(1))
+    );
+    let admins = group["id"].as_i64().unwrap();
+    let in_group = |view: &Value| {
+        view["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"] == lea_id)
+            .unwrap()["groups"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(admins))
+    };
+
+    let patch =
+        |is_admin: bool| json!({ "display_name": "lea", "is_admin": is_admin, "disabled": false, "groups": [admins] });
+    let path = format!("/api/users/{lea_id}");
+    let view = json_body(app.json("PATCH", &path, patch(false), Some(&c)).await).await;
+    assert!(!in_group(&view), "cocher le groupe ne suffit pas");
+    let view = json_body(app.json("PATCH", &path, patch(true), Some(&c)).await).await;
+    assert!(in_group(&view));
+    let view = json_body(app.json("PATCH", &path, patch(false), Some(&c)).await).await;
+    assert!(!in_group(&view));
+
+    for (method, body) in [("DELETE", Value::Null), ("PATCH", json!({ "name": "Chefs" }))] {
+        let response = app.json(method, &format!("/api/groups/{admins}"), body, Some(&c)).await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(json_body(response).await["error"], "group_admins");
+    }
+
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let section = first_section(&app, &c).await;
+    assert_eq!(d["groups"][0]["admins"], true);
+    let tile = json!({ "section_id": section, "name": "Admin", "url": "http://x", "visibility": "groups", "groups": [admins] });
+    assert_eq!(app.post("/api/tiles", tile, Some(&c)).await.status(), StatusCode::OK);
+    assert!(!names(&json_body(app.get("/api/dashboard", Some(&lea)).await).await).contains(&"Admin".to_owned()));
+}
+
 fn names(dashboard: &Value) -> Vec<String> {
     dashboard["boards"]
         .as_array()
@@ -664,7 +713,7 @@ async fn visibility_by_groups_and_guests() {
     let app = TestApp::new("/");
     let c = app.admin().await;
     let users = json_body(app.post("/api/groups", json!({ "name": "Famille" }), Some(&c)).await).await;
-    let famille = users["groups"][0]["id"].as_i64().unwrap();
+    let famille = users["groups"][1]["id"].as_i64().unwrap();
     let lea = invite(&app, &c, "lea", "motdepasse2").await;
 
     let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
@@ -687,7 +736,7 @@ async fn visibility_by_groups_and_guests() {
         admin_view["boards"][0]["sections"][0]["tiles"][1]["access"]["groups"],
         json!([famille])
     );
-    assert_eq!(admin_view["groups"][0]["name"], "Famille");
+    assert_eq!(admin_view["groups"][1]["name"], "Famille");
 
     let lea_view = json_body(app.get("/api/dashboard", Some(&lea)).await).await;
     assert_eq!(names(&lea_view), ["Tous", "Public"]);
@@ -2502,7 +2551,7 @@ async fn configuration_round_trips_through_yaml_without_keys() {
     assert_eq!(untouched["boards"].as_array().unwrap().len(), 1);
     assert_eq!(
         untouched["groups"],
-        json!([{ "id": 1, "name": "admin", "personal": true }]),
+        json!([{ "id": 1, "name": "Administrateurs", "admins": true }, { "id": 2, "name": "admin", "personal": true }]),
         "l'aperçu ne crée rien"
     );
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import { dismissable } from './dismiss';
   import { t } from './i18n';
 
   let {
@@ -16,7 +17,14 @@
   onMount(() => dialog.showModal());
 </script>
 
-<dialog bind:this={dialog} class="card dialog" class:wide {onclose} aria-labelledby="{id}-title">
+<dialog
+  bind:this={dialog}
+  class="card dialog"
+  class:wide
+  {onclose}
+  use:dismissable={() => dialog.close()}
+  aria-labelledby="{id}-title"
+>
   <header>
     <h2 id="{id}-title">{title}</h2>
     <button class="icon-btn" type="button" aria-label={t.close} onclick={() => dialog.close()}>

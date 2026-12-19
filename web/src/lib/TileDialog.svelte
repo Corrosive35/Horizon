@@ -5,6 +5,7 @@
   import PasswordInput from './PasswordInput.svelte';
   import TileIcon from './TileIcon.svelte';
   import VisibilityPicker from './VisibilityPicker.svelte';
+  import { ask } from './confirm.svelte';
   import { errorText, locale, normalize, t } from './i18n';
 
   let {
@@ -32,6 +33,10 @@
     onclose: () => void;
   } = $props();
 
+  // Une tuile ajoutée par un administrateur reste entre administrateurs tant qu'il ne la partage pas.
+  // svelte-ignore state_referenced_locally
+  const adminGroup = admin && !tile ? groups.find((g) => g.admins)?.id : undefined;
+
   // L'état du formulaire part des props à l'ouverture, puis vit sa vie.
   // svelte-ignore state_referenced_locally
   let step = $state<'pick' | 'form'>(tile ? 'form' : 'pick');
@@ -45,8 +50,8 @@
     app_id: tile?.app_id ?? null,
     icon: tile?.icon ?? null,
     new_tab: tile?.new_tab ?? true,
-    visibility: tile?.access?.visibility ?? 'everyone',
-    groups: tile?.access?.groups ?? [],
+    visibility: tile?.access?.visibility ?? (adminGroup ? 'groups' : 'everyone'),
+    groups: tile?.access?.groups ?? (adminGroup ? [adminGroup] : []),
     status: tile?.status ?? false,
     probe_url: tile?.probe_url ?? null,
     integration: null,
@@ -237,7 +242,7 @@
   }
 
   async function remove() {
-    if (!ondelete || !tile || !confirm(t.confirmDeleteTile(tile.name))) return;
+    if (!ondelete || !tile || !(await ask(t.confirmDeleteTile(tile.name)))) return;
     try {
       await ondelete();
     } catch (e) {

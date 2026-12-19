@@ -18,6 +18,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_board_columns.sql"),
     include_str!("../migrations/0010_tile_icon_slot.sql"),
     include_str!("../migrations/0011_user_spaces.sql"),
+    include_str!("../migrations/0012_admin_group.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

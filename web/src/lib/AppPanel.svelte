@@ -5,6 +5,7 @@
   import { statusText } from './format';
   import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
+  import { dismissable } from './dismiss';
   import { locale, t } from './i18n';
 
   let {
@@ -100,6 +101,7 @@
 <dialog
   bind:this={dialog}
   class="panel"
+  use:dismissable={close}
   aria-labelledby="panel-title"
   oncancel={(e) => {
     e.preventDefault();

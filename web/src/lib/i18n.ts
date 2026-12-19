@@ -32,6 +32,8 @@ const fr = {
   cancel: 'Annuler',
   save: 'Enregistrer',
   delete: 'Supprimer',
+  reset: 'Réinitialiser',
+  renew: 'Renouveler',
   edit: 'Modifier',
   done: 'Terminer',
   search: 'Rechercher',
@@ -138,6 +140,8 @@ const fr = {
     'Vos sections et vos liens ne sont visibles que de vous. Vous pouvez aussi déplacer et redimensionner les tuiles partagées : cette disposition ne vaut que pour vous.',
   sharedSection: 'Section partagée : ses tuiles se déplacent, mais seul un administrateur les modifie.',
   personalGroup: 'personnel',
+  adminGroup: 'Administrateurs',
+  adminGroupNote: 'comptes administrateurs',
   guestNothing: 'Rien n’est public pour l’instant. Connectez-vous pour voir vos applications.',
   visibility: 'Visibilité',
   visibleTo: 'Visible par',
@@ -417,6 +421,7 @@ const fr = {
     username_taken: 'Cet identifiant est déjà utilisé.',
     group_exists: 'Ce groupe existe déjà.',
     group_personal: 'Un groupe personnel disparaît avec son compte, pas avant.',
+    group_admins: 'Le groupe des administrateurs suit les comptes administrateurs : il ne se renomme ni ne se supprime.',
     shared_item: 'Cet élément est partagé : seul un administrateur peut le modifier.',
     group_name_invalid: 'Le nom du groupe doit faire entre 1 et 40 caractères.',
     groups_required: 'Choisissez au moins un groupe.',
@@ -496,6 +501,8 @@ const en: Messages = {
   cancel: 'Cancel',
   save: 'Save',
   delete: 'Delete',
+  reset: 'Reset',
+  renew: 'Renew',
   edit: 'Edit',
   done: 'Done',
   search: 'Search',
@@ -601,6 +608,8 @@ const en: Messages = {
     'Your sections and links are visible to you alone. You can also move and resize shared tiles: that layout only applies to you.',
   sharedSection: 'Shared section: its tiles can be moved, but only an administrator can change them.',
   personalGroup: 'personal',
+  adminGroup: 'Administrators',
+  adminGroupNote: 'administrator accounts',
   guestNothing: 'Nothing is public yet. Sign in to see your apps.',
   visibility: 'Visibility',
   visibleTo: 'Visible to',
@@ -877,6 +886,7 @@ const en: Messages = {
     username_taken: 'This username is already taken.',
     group_exists: 'This group already exists.',
     group_personal: 'A personal group goes away with its account, not before.',
+    group_admins: 'The administrators group follows administrator accounts: it cannot be renamed or deleted.',
     shared_item: 'This item is shared: only an administrator can change it.',
     group_name_invalid: 'The group name must be 1 to 40 characters long.',
     groups_required: 'Choose at least one group.',
@@ -927,6 +937,11 @@ export const locale: 'fr' | 'en' =
   storedLanguage() ?? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en');
 export const t: Messages = locale === 'fr' ? fr : en;
 document.documentElement.lang = locale;
+
+/** Le groupe des administrateurs porte un nom traduit ; les autres, celui qu'on leur a donné. */
+export function groupLabel(group: { name: string; admins?: boolean }): string {
+  return group.admins ? t.adminGroup : group.name;
+}
 
 export function errorText(error: unknown): string {
   if (!(error instanceof ApiError)) return t.errors.internal!;

@@ -98,6 +98,8 @@ pub struct GroupRef {
     /// Groupe personnel d'un compte : il porte son identifiant et disparaît avec lui.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub personal: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub admins: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1282,12 +1284,16 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
 
     if matches!(audience, Audience::Admin) {
         let groups = conn
-            .prepare("SELECT id, name, owner_id IS NOT NULL FROM user_groups ORDER BY owner_id IS NOT NULL, name COLLATE NOCASE")?
+            .prepare(
+                "SELECT id, name, owner_id IS NOT NULL, admins FROM user_groups
+                 ORDER BY admins DESC, owner_id IS NOT NULL, name COLLATE NOCASE",
+            )?
             .query_map([], |r| {
                 Ok(GroupRef {
                     id: r.get(0)?,
                     name: r.get(1)?,
                     personal: r.get(2)?,
+                    admins: r.get(3)?,
                 })
             })?
             .collect::<Result<_, _>>()?;

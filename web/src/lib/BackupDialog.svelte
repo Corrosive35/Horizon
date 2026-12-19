@@ -3,6 +3,7 @@
   import { api, type BackupsData, type DashboardData, type ImportMode, type ImportSummary } from './api';
   import Dialog from './Dialog.svelte';
   import { formatBytes } from './format';
+  import { ask } from './confirm.svelte';
   import { errorText, locale, t } from './i18n';
 
   let { onimported, onclose }: { onimported: (d: DashboardData) => void; onclose: () => void } = $props();
@@ -47,7 +48,7 @@
 
   async function apply() {
     if (!file || !preview) return;
-    if (mode === 'replace' && !confirm(t.confirmReplace(preview.current_boards))) return;
+    if (mode === 'replace' && !(await ask(t.confirmReplace(preview.current_boards), t.importReplace))) return;
     error = '';
     busy = true;
     try {

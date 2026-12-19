@@ -328,6 +328,7 @@ async fn setup(
             )?;
             let id = tx.last_insert_rowid();
             users::personal_group(&tx, id)?;
+            users::sync_admin_group(&tx)?;
             insert_session(&tx, &token_hash, id, now)?;
             tx.commit()?;
             Ok(Some(UserView {

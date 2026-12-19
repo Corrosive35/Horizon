@@ -31,6 +31,8 @@ export interface GroupRef {
   name: string;
   /** Groupe personnel d'un compte. */
   personal?: boolean;
+  /** Groupe des administrateurs, tenu à jour par le serveur. */
+  admins?: boolean;
 }
 
 export interface Tile {

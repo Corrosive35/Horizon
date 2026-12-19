@@ -21,6 +21,7 @@
   import TileCommand from './TileCommand.svelte';
   import TileToggle from './TileToggle.svelte';
   import VisibilityDialog from './VisibilityDialog.svelte';
+  import { ask } from './confirm.svelte';
   import { t } from './i18n';
 
   let {
@@ -485,8 +486,8 @@
     void save(settle(layout, layout.map((s) => s.id)));
   }
 
-  function deleteSection(section: Section) {
-    if (confirm(t.confirmDeleteSection(section.name || t.untitledSection, section.tiles.length)))
+  async function deleteSection(section: Section) {
+    if (await ask(t.confirmDeleteSection(section.name || t.untitledSection, section.tiles.length)))
       void run(() => api.deleteSection(section.id));
   }
 </script>

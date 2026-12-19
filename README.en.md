@@ -84,7 +84,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 - **Share**: account menu › Users. Create an account and Horizon generates an invitation link (valid 7 days,
   single use) to send to the person: they choose their own password. Groups ("Family", "Media"…) let you restrict
   a board, a section or a tile to some people; each account also has its personal group, to share with a single
-  person. Access without an account (off by default) only shows what you mark "Public".
+  person. The "Administrators" group always holds the administrator accounts: a tile you add is reserved to it
+  until you pick another visibility. Access without an account (off by default) only shows what you mark
+  "Public".
 - **Each user's space**: in "Edit" mode, a user adds their own sections and links, visible to them alone. They can
   also move and resize the tiles shared with them: that layout only applies to them, yours does not change. They
   can neither edit nor delete what is shared.

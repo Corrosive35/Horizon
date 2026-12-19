@@ -249,8 +249,12 @@ fn build_export(conn: &mut Connection) -> Result<ConfigFile, DbError> {
     Ok(ConfigFile {
         horizon: FORMAT,
         appearance: Some(d.appearance),
-        // Un groupe personnel suit son compte : il n'est exporté que là où une visibilité le cite.
-        groups: groups.into_iter().filter(|g| !g.personal).map(|g| g.name).collect(),
+        // Groupes personnels et groupe des administrateurs existent partout : seulement là où une visibilité les cite.
+        groups: groups
+            .into_iter()
+            .filter(|g| !g.personal && !g.admins)
+            .map(|g| g.name)
+            .collect(),
         boards,
         icons,
     })

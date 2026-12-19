@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import { api, inviteUrl, type GroupRef, type UserRow, type UsersData } from './api';
   import Dialog from './Dialog.svelte';
-  import { errorText, locale, t } from './i18n';
+  import { ask } from './confirm.svelte';
+  import { errorText, groupLabel, locale, t } from './i18n';
 
   let { me, onclose }: { me: number; onclose: () => void } = $props();
 
@@ -51,7 +52,7 @@
 
   function groupNames(ids: number[], owner: number): string {
     return (data?.groups ?? [])
-      .filter((g) => ids.includes(g.id) && g.owner_id !== owner)
+      .filter((g) => ids.includes(g.id) && g.owner_id !== owner && !g.admins)
       .map((g) => g.name)
       .join(', ');
   }
@@ -75,11 +76,11 @@
   }
 
   async function removeUser(u: UserRow) {
-    if (confirm(t.confirmDeleteUser(u.display_name)) && (await run(() => api.deleteUser(u.id)))) editing = null;
+    if ((await ask(t.confirmDeleteUser(u.display_name))) && (await run(() => api.deleteUser(u.id)))) editing = null;
   }
 
-  function resetSecurity(u: UserRow) {
-    if (confirm(t.confirmResetSecurity(u.display_name))) void run(() => api.resetSecurity(u.id));
+  async function resetSecurity(u: UserRow) {
+    if (await ask(t.confirmResetSecurity(u.display_name), t.reset)) void run(() => api.resetSecurity(u.id));
   }
 
   async function addGroup(event: SubmitEvent) {
@@ -87,8 +88,8 @@
     if (await run(() => api.createGroup(newGroup))) newGroup = '';
   }
 
-  function removeGroup(g: GroupRef) {
-    if (confirm(t.confirmDeleteGroup(g.name))) void run(() => api.deleteGroup(g.id));
+  async function removeGroup(g: GroupRef) {
+    if (await ask(t.confirmDeleteGroup(g.name))) void run(() => api.deleteGroup(g.id));
   }
 
   async function copyLink() {
@@ -103,10 +104,10 @@
   }
 </script>
 
-<!-- Le groupe personnel du compte n'est pas proposé : il en fait toujours partie. -->
+<!-- Ni le groupe personnel du compte, ni celui des administrateurs : le serveur en tient les membres. -->
 {#snippet groupChecks(selected: number[], onchange: (next: number[]) => void, owner: number | null)}
   <div class="checks">
-    {#each (data?.groups ?? []).filter((g) => owner === null || g.owner_id !== owner) as g (g.id)}
+    {#each (data?.groups ?? []).filter((g) => !g.admins && (owner === null || g.owner_id !== owner)) as g (g.id)}
       <label class="check">
         <input
           type="checkbox"
@@ -248,16 +249,24 @@
     <ul class="list">
       {#each data.groups as g (g.id)}
         <li class="row">
-          <input
-            class="input group-name"
-            value={g.name}
-            aria-label={t.groupName}
-            maxlength="40"
-            onchange={(e) => run(() => api.renameGroup(g.id, e.currentTarget.value))}
-          />
-          <small class="muted">{g.owner_id === null ? '' : `${t.personalGroup} · `}{t.members(g.members)}</small>
+          {#if g.admins}
+            <span class="group-name fixed">{groupLabel(g)}</span>
+          {:else}
+            <input
+              class="input group-name"
+              value={g.name}
+              aria-label={t.groupName}
+              maxlength="40"
+              onchange={(e) => run(() => api.renameGroup(g.id, e.currentTarget.value))}
+            />
+          {/if}
+          <small class="muted"
+            >{g.admins ? `${t.adminGroupNote} · ` : g.owner_id === null ? '' : `${t.personalGroup} · `}{t.members(
+              g.members,
+            )}</small
+          >
           <span class="spacer"></span>
-          {#if g.owner_id === null}
+          {#if g.owner_id === null && !g.admins}
             <button class="icon-btn danger" type="button" aria-label="{t.delete} {g.name}" onclick={() => removeGroup(g)}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
                 ><path

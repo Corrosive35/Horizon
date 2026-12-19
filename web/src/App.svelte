@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { api, type Session } from './lib/api';
   import AuthCard from './lib/AuthCard.svelte';
+  import { confirmation } from './lib/confirm.svelte';
+  import ConfirmDialog from './lib/ConfirmDialog.svelte';
   import { t } from './lib/i18n';
   import { applyPrefs } from './lib/prefs';
   import Dashboard from './views/Dashboard.svelte';
@@ -75,4 +77,10 @@
   {/key}
 {:else}
   <Login onDone={signedIn} onCancel={session.guest_access ? () => (wantLogin = false) : undefined} />
+{/if}
+
+{#if confirmation.question}
+  {#key confirmation.question}
+    <ConfirmDialog question={confirmation.question} />
+  {/key}
 {/if}

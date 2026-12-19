@@ -23,6 +23,7 @@
   import TileDialog from '../lib/TileDialog.svelte';
   import UsersDialog from '../lib/UsersDialog.svelte';
   import VisibilityDialog from '../lib/VisibilityDialog.svelte';
+  import { ask } from '../lib/confirm.svelte';
   import { errorText, greeting, locale, t } from '../lib/i18n';
 
   let {
@@ -182,7 +183,7 @@
   }
 
   async function deleteBoard() {
-    if (!board || !confirm(t.confirmDeleteBoard(board.name))) return;
+    if (!board || !(await ask(t.confirmDeleteBoard(board.name)))) return;
     const id = board.id;
     if (await run(() => api.deleteBoard(id))) selectBoard(data!.boards[0]!.id);
   }

@@ -132,6 +132,12 @@ const fr = {
   restoreHint:
     'Pour revenir à une copie : arrêtez le conteneur, remplacez horizon.sqlite par la copie dans /data, puis redémarrez. Gardez aussi le fichier secret.key, sans lequel les clés des applications ne se relisent pas.',
   nothingVisible: 'Aucune application ne vous est encore partagée.',
+  memberEmptyLead: 'Ajoutez vos propres liens : vous seul les verrez.',
+  addLink: 'Ajouter un lien',
+  memberEditHint:
+    'Vos sections et vos liens ne sont visibles que de vous. Vous pouvez aussi déplacer et redimensionner les tuiles partagées : cette disposition ne vaut que pour vous.',
+  sharedSection: 'Section partagée : ses tuiles se déplacent, mais seul un administrateur les modifie.',
+  personalGroup: 'personnel',
   guestNothing: 'Rien n’est public pour l’instant. Connectez-vous pour voir vos applications.',
   visibility: 'Visibilité',
   visibleTo: 'Visible par',
@@ -410,6 +416,8 @@ const fr = {
     link_invalid: 'Ce lien n’est plus valable : demandez-en un nouveau à l’administrateur.',
     username_taken: 'Cet identifiant est déjà utilisé.',
     group_exists: 'Ce groupe existe déjà.',
+    group_personal: 'Un groupe personnel disparaît avec son compte, pas avant.',
+    shared_item: 'Cet élément est partagé : seul un administrateur peut le modifier.',
     group_name_invalid: 'Le nom du groupe doit faire entre 1 et 40 caractères.',
     groups_required: 'Choisissez au moins un groupe.',
     last_admin: 'Il faut garder au moins un administrateur actif.',
@@ -587,6 +595,12 @@ const en: Messages = {
   restoreHint:
     'To go back to a copy: stop the container, replace horizon.sqlite with the copy in /data, then restart. Also keep the secret.key file, without which app keys cannot be read.',
   nothingVisible: 'No apps have been shared with you yet.',
+  memberEmptyLead: 'Add your own links: only you will see them.',
+  addLink: 'Add a link',
+  memberEditHint:
+    'Your sections and links are visible to you alone. You can also move and resize shared tiles: that layout only applies to you.',
+  sharedSection: 'Shared section: its tiles can be moved, but only an administrator can change them.',
+  personalGroup: 'personal',
   guestNothing: 'Nothing is public yet. Sign in to see your apps.',
   visibility: 'Visibility',
   visibleTo: 'Visible to',
@@ -862,6 +876,8 @@ const en: Messages = {
     link_invalid: 'This link is no longer valid: ask the administrator for a new one.',
     username_taken: 'This username is already taken.',
     group_exists: 'This group already exists.',
+    group_personal: 'A personal group goes away with its account, not before.',
+    shared_item: 'This item is shared: only an administrator can change it.',
     group_name_invalid: 'The group name must be 1 to 40 characters long.',
     groups_required: 'Choose at least one group.',
     last_admin: 'At least one active administrator must remain.',

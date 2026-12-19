@@ -11,7 +11,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::api::{AdminUser, ApiError, JsonBody, Viewer};
+use crate::api::{AdminUser, ApiError, CurrentUser, JsonBody, Viewer};
 use crate::app::AppState;
 
 pub const MAX_ICON_BYTES: usize = 512 * 1024;
@@ -94,7 +94,7 @@ struct IconRef {
 }
 
 async fn upload(
-    _: AdminUser,
+    _: CurrentUser,
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Bytes,

@@ -152,8 +152,10 @@
     });
   });
 
+  // Les rangées restent alignées : un lecteur à qui des tuiles sont cachées garde la disposition, et le mode Modifier
+  // montre la même chose. Les tuiles ne se tassent que là où l'on glisse ou redimensionne.
   function arrangeSection(section: Section, pin?: Pin): Arrangement {
-    return arrange(section.tiles.map(itemOf), cols * SUB, pin);
+    return arrange(section.tiles.map(itemOf), cols * SUB, pin, !pin);
   }
 
   function pinFor(section: Section): Pin | undefined {
@@ -332,6 +334,8 @@
     const x = Math.min(cols * SUB - w, Math.max(0, Math.round((event.clientX - p.dx - rect.left) / colStep) * step));
     const y = Math.max(0, Math.round((event.clientY - p.dy - rect.top) / (grid.row + grid.gap)));
     const section = Number(target.dataset.section);
+    // Une tuile partagée reste dans sa section ; un utilisateur range les siennes dans ses propres sections.
+    if (section !== p.section && !(editableSection(p.section) && editableSection(section))) return;
     if (drag.section !== section || drag.x !== x || drag.y !== y) drag = { id: drag.id, section, x, y };
   }
 
@@ -438,7 +442,7 @@
     } else {
       const si = view.findIndex((s) => s.id === section.id);
       const target = view[si + dy];
-      if (!target) return;
+      if (!target || !(section.editable && target.editable)) return;
       const bottom = Math.max(0, ...[...(arranged.get(target.id)?.cells.values() ?? [])].map((c) => c.y + c.h));
       const moved = view.map((s) =>
         s.id === section.id
@@ -454,6 +458,8 @@
     await saving;
     await focusHandle(tile.id);
   }
+
+  const editableSection = (id: number) => !!layout.find((s) => s.id === id)?.editable;
 
   async function moveSection(index: number, delta: number) {
     const next = [...layout];
@@ -489,7 +495,7 @@
   <div class="board" style:max-width="{boardWidth}px">
     {#if editing}
       <div class="layout-bar">
-        <p class="hint">{t.dragHint}</p>
+        <p class="hint">{t.dragHint}{admin ? '' : ` ${t.memberEditHint}`}</p>
         <div class="columns" role="group" aria-label={t.columns}>
           <span>{t.columns}</span>
           <button
@@ -518,14 +524,18 @@
       <section class="section" aria-label={section.name || undefined}>
         {#if editing}
           <div class="section-head">
-            <input
-              class="input section-name"
-              value={section.name}
-              placeholder={t.untitledSection}
-              aria-label={t.sectionName}
-              maxlength="60"
-              onchange={(e) => renameSection(section, e.currentTarget.value)}
-            />
+            {#if section.editable}
+              <input
+                class="input section-name"
+                value={section.name}
+                placeholder={t.untitledSection}
+                aria-label={t.sectionName}
+                maxlength="60"
+                onchange={(e) => renameSection(section, e.currentTarget.value)}
+              />
+            {:else}
+              <h2 class="section-title shared">{section.name || t.untitledSection}</h2>
+            {/if}
             <button class="icon-btn" type="button" aria-label={t.moveUp} disabled={si === 0} onclick={() => moveSection(si, -1)}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
                 ><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
@@ -543,37 +553,44 @@
               >
             </button>
             <AccessBadge access={section.access} />
-            <button
-              class="icon-btn"
-              type="button"
-              aria-label={t.sectionVisibility}
-              title={t.sectionVisibility}
-              onclick={() => (visibilityFor = section)}
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-                ><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle
-                  cx="12"
-                  cy="12"
-                  r="3"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                /></svg
+            {#if admin}
+              <button
+                class="icon-btn"
+                type="button"
+                aria-label={t.sectionVisibility}
+                title={t.sectionVisibility}
+                onclick={() => (visibilityFor = section)}
               >
-            </button>
-            <button class="icon-btn danger" type="button" aria-label={t.deleteSection} onclick={() => deleteSection(section)}>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-                ><path
-                  d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                /></svg
-              >
-            </button>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                  ><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle
+                    cx="12"
+                    cy="12"
+                    r="3"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  /></svg
+                >
+              </button>
+            {/if}
+            {#if section.editable}
+              <button class="icon-btn danger" type="button" aria-label={t.deleteSection} onclick={() => deleteSection(section)}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                  ><path
+                    d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+              </button>
+            {/if}
           </div>
+          {#if !section.editable}
+            <p class="hint">{t.sharedSection}</p>
+          {/if}
           {#if placement?.reflowed}
             <p class="hint">{t.layoutReflowed}</p>
           {/if}
@@ -604,22 +621,19 @@
                 onpointerdown={(e) => pressStart(e, tile, section)}
                 ondragstart={(e) => e.preventDefault()}
               >
-                <button
-                  class="tile-main"
-                  type="button"
-                  aria-label={t.editTile(tile.name)}
-                  title={isIcon(tile) ? tile.name : undefined}
-                  onclick={() => onedittile(tile, section.id)}
-                >
-                  {@render statusDot(tile)}
-                  {#if isIcon(tile)}
-                    <TileIcon icon={tile.icon} name={tile.name} size={iconOnlySize} />
-                  {:else}
-                    <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
-                    <span class="text"><span class="name">{tile.name}</span></span>
-                    <AccessBadge access={tile.access} />
-                  {/if}
-                </button>
+                {#if section.editable}
+                  <button
+                    class="tile-main"
+                    type="button"
+                    aria-label={t.editTile(tile.name)}
+                    title={isIcon(tile) ? tile.name : undefined}
+                    onclick={() => onedittile(tile, section.id)}
+                  >
+                    {@render editingBody(tile)}
+                  </button>
+                {:else}
+                  <span class="tile-main" title={isIcon(tile) ? tile.name : undefined}>{@render editingBody(tile)}</span>
+                {/if}
                 <button
                   class="handle"
                   type="button"
@@ -731,7 +745,7 @@
               </a>
             {/if}
           {/each}
-          {#if editing}
+          {#if editing && section.editable}
             {@const slot = firstFree(placement?.cells.values() ?? [], cols * SUB, SUB, 1, SUB)}
             <button
               class="tile add"
@@ -747,6 +761,17 @@
         </div>
       </section>
     {/each}
+
+    {#snippet editingBody(tile: Tile)}
+      {@render statusDot(tile)}
+      {#if isIcon(tile)}
+        <TileIcon icon={tile.icon} name={tile.name} size={iconOnlySize} />
+      {:else}
+        <TileIcon icon={tile.icon} name={tile.name} size={iconSize} />
+        <span class="text"><span class="name">{tile.name}</span></span>
+        <AccessBadge access={tile.access} />
+      {/if}
+    {/snippet}
 
     {#snippet tileBody(tile: Tile, tall: boolean)}
       <TileIcon icon={tile.icon} name={tile.name} size={tall ? Math.round(iconSize * 1.5) : iconSize} />
@@ -835,6 +860,11 @@
     color: var(--muted);
     text-transform: uppercase;
     letter-spacing: 0.06em;
+  }
+  .section-title.shared {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
   }
   .section-head {
     display: flex;

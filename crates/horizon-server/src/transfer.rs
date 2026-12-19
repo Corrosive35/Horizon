@@ -249,7 +249,8 @@ fn build_export(conn: &mut Connection) -> Result<ConfigFile, DbError> {
     Ok(ConfigFile {
         horizon: FORMAT,
         appearance: Some(d.appearance),
-        groups: groups.into_iter().map(|g| g.name).collect(),
+        // Un groupe personnel suit son compte : il n'est exporté que là où une visibilité le cite.
+        groups: groups.into_iter().filter(|g| !g.personal).map(|g| g.name).collect(),
         boards,
         icons,
     })
@@ -455,8 +456,14 @@ fn apply(
             .collect()
     };
 
+    // Les sections des utilisateurs ne sont pas dans le fichier : elles passent sur le premier tableau importé.
+    let mut old_boards = Vec::new();
     if mode == Mode::Replace {
-        tx.execute("DELETE FROM boards", [])?;
+        old_boards = tx
+            .prepare("SELECT id FROM boards")?
+            .query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<Result<_, _>>()?;
+        tx.execute("DELETE FROM sections WHERE owner_id IS NULL", [])?;
         if let Some(a) = &appearance {
             dashboard::save_appearance(tx, a)?;
         }
@@ -507,6 +514,29 @@ fn apply(
                 }
                 summary.tiles += 1;
             }
+        }
+    }
+    if mode == Mode::Replace {
+        let first: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM boards WHERE position >= ?1 ORDER BY position, id LIMIT 1",
+                [first_position],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(board) = first {
+            let after: i64 = tx.query_row(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM sections WHERE board_id = ?1",
+                [board],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "UPDATE sections SET board_id = ?1, position = position + ?2 WHERE owner_id IS NOT NULL",
+                params![board, after],
+            )?;
+        }
+        for board in old_boards {
+            tx.execute("DELETE FROM boards WHERE id = ?1", [board])?;
         }
     }
     Ok(summary)

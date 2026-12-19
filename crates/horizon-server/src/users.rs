@@ -40,6 +40,45 @@ pub fn guest_access(conn: &Connection) -> rusqlite::Result<bool> {
     Ok(value.as_deref() == Some("1"))
 }
 
+/// Groupe personnel du compte, créé s'il manque. Son nom part de l'identifiant ; un groupe du même nom le décale.
+pub(crate) fn personal_group(conn: &Connection, user_id: i64) -> rusqlite::Result<i64> {
+    let existing = conn
+        .query_row("SELECT id FROM user_groups WHERE owner_id = ?1", [user_id], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let id = match existing {
+        Some(id) => id,
+        None => {
+            let username: String =
+                conn.query_row("SELECT username FROM users WHERE id = ?1", [user_id], |r| r.get(0))?;
+            let base: String = username.chars().take(GROUP_NAME_MAX - 4).collect();
+            let mut name = base.clone();
+            let taken = |name: &str| {
+                conn.query_row("SELECT 1 FROM user_groups WHERE name = ?1", [name], |_| Ok(()))
+                    .optional()
+                    .map(|found| found.is_some())
+            };
+            for n in 2.. {
+                if !taken(&name)? {
+                    break;
+                }
+                name = format!("{base} {n}");
+            }
+            conn.execute(
+                "INSERT INTO user_groups (name, owner_id) VALUES (?1, ?2)",
+                params![name, user_id],
+            )?;
+            conn.last_insert_rowid()
+        }
+    };
+    conn.execute(
+        "INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?1, ?2)",
+        params![id, user_id],
+    )?;
+    Ok(id)
+}
+
 pub fn group_ids(conn: &Connection, user_id: i64) -> rusqlite::Result<HashSet<i64>> {
     conn.prepare("SELECT group_id FROM group_members WHERE user_id = ?1")?
         .query_map([user_id], |r| r.get(0))?
@@ -76,6 +115,8 @@ struct GroupRow {
     id: i64,
     name: String,
     members: i64,
+    /// Groupe personnel de ce compte.
+    owner_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -123,14 +164,15 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
     }
     let groups = conn
         .prepare(
-            "SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id)
-             FROM user_groups g ORDER BY g.name COLLATE NOCASE",
+            "SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id), g.owner_id
+             FROM user_groups g ORDER BY g.owner_id IS NOT NULL, g.name COLLATE NOCASE",
         )?
         .query_map([], |r| {
             Ok(GroupRow {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 members: r.get(2)?,
+                owner_id: r.get(3)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -201,6 +243,7 @@ async fn create_user(
             params![username, display_name, req.is_admin, now_ms()],
         )?;
         let id = tx.last_insert_rowid();
+        personal_group(tx, id)?;
         if let Err(e) = set_groups(tx, id, &req.groups)? {
             return Ok(Err(e));
         }
@@ -247,6 +290,10 @@ async fn update_user(
         if req.disabled {
             tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])?;
             tx.execute("DELETE FROM password_links WHERE user_id = ?1", [id])?;
+        }
+        // Un administrateur gère les sections partagées : les siennes le deviennent, toujours visibles de son groupe.
+        if req.is_admin {
+            tx.execute("UPDATE sections SET owner_id = NULL WHERE owner_id = ?1", [id])?;
         }
         if let Err(e) = set_groups(tx, id, &req.groups)? {
             return Ok(Err(e));
@@ -365,6 +412,20 @@ async fn delete_group(
     Path(id): Path<i64>,
 ) -> Result<Json<UsersView>, ApiError> {
     admin_change(&state, move |tx| {
+        let personal = tx
+            .query_row(
+                "SELECT 1 FROM user_groups WHERE id = ?1 AND owner_id IS NOT NULL",
+                [id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if personal {
+            return Ok(Err(conflict(
+                "group_personal",
+                "Un groupe personnel disparaît avec son compte, pas avant.",
+            )));
+        }
         if tx.execute("DELETE FROM user_groups WHERE id = ?1", [id])? == 0 {
             return Ok(Err(group_not_found()));
         }
@@ -720,6 +781,7 @@ fn set_groups(tx: &Transaction, user_id: i64, groups: &[i64]) -> Result<Result<(
             params![group, user_id],
         )?;
     }
+    personal_group(tx, user_id)?;
     Ok(Ok(()))
 }
 

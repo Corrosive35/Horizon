@@ -193,7 +193,10 @@ impl FromRequestParts<AppState> for Viewer {
                     let audience = if user.is_admin {
                         Audience::Admin
                     } else {
-                        Audience::Member(users::group_ids(conn, user.id)?)
+                        Audience::Member {
+                            user: user.id,
+                            groups: users::group_ids(conn, user.id)?,
+                        }
                     };
                     return Ok(Some(Self {
                         user: Some(user),
@@ -324,6 +327,7 @@ async fn setup(
                 params![username, display_name, password_hash, now],
             )?;
             let id = tx.last_insert_rowid();
+            users::personal_group(&tx, id)?;
             insert_session(&tx, &token_hash, id, now)?;
             tx.commit()?;
             Ok(Some(UserView {

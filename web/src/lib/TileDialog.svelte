@@ -8,6 +8,7 @@
   import { errorText, locale, normalize, t } from './i18n';
 
   let {
+    admin,
     catalog,
     sites,
     sections,
@@ -18,6 +19,8 @@
     ondelete,
     onclose,
   }: {
+    /** Un utilisateur n'ajoute que des liens : ni statut, ni connexion à une API, ni visibilité, ni favicon. */
+    admin: boolean;
     catalog: CatalogApp[];
     sites: CatalogSite[];
     sections: { id: number; label: string }[];
@@ -114,7 +117,7 @@
     form.description = a.description[locale];
     form.app_id = a.id;
     form.icon = `catalog:${a.icon}`;
-    form.status = !a.access.url;
+    form.status = admin && !a.access.url;
     hint = a.access.hint?.[locale] ?? (a.access.url ? '' : t.urlPrefilled);
     widgets = a.widgets.slice(0, 2).map((w) => w.id);
     fields = emptyFields(a.id);
@@ -131,14 +134,14 @@
     form.status = false;
     hint = '';
     step = 'form';
-    if (!s.icon) void fetchFavicon();
+    if (!s.icon && admin) void fetchFavicon();
   }
 
   function pickUrl(url: string | null) {
     form.url = url ?? '';
-    form.status = !!url && looksLocal(url);
+    form.status = admin && !!url && looksLocal(url);
     step = 'form';
-    if (url) void fetchFavicon();
+    if (url && admin) void fetchFavicon();
   }
 
   // Par défaut, seuls les services du réseau local sont surveillés : sonder un site public n'apprend rien.
@@ -318,12 +321,14 @@
                 >{t.appIcon}</button
               >
             {/if}
-            <button
-              class="btn btn-ghost small"
-              type="button"
-              onclick={fetchFavicon}
-              disabled={!form.url || faviconStatus === 'loading'}>{t.fetchFavicon}</button
-            >
+            {#if admin}
+              <button
+                class="btn btn-ghost small"
+                type="button"
+                onclick={fetchFavicon}
+                disabled={!form.url || faviconStatus === 'loading'}>{t.fetchFavicon}</button
+              >
+            {/if}
             <button class="btn btn-ghost small" type="button" onclick={() => fileInput?.click()}>{t.uploadIcon}</button>
             {#if form.icon}
               <button class="btn btn-ghost small" type="button" onclick={() => (form.icon = null)}>{t.removeIcon}</button>
@@ -375,9 +380,11 @@
         </div>
       {/if}
       <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
-      <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
+      {#if admin}
+        <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
+      {/if}
 
-      {#if app && appApi}
+      {#if admin && app && appApi}
         <fieldset class="data">
           <legend>{t.appData}</legend>
           <label class="check">
@@ -487,24 +494,26 @@
         </fieldset>
       {/if}
 
-      <details bind:open={advancedOpen}>
-        <summary>{t.advanced}</summary>
-        <div class="field">
-          <label for="tile-probe">{t.probeUrl} <span class="optional">({t.optional})</span></label>
-          <input
-            id="tile-probe"
-            class="input"
-            type="url"
-            bind:value={form.probe_url}
-            placeholder="http://192.168.1.10:8096"
-            spellcheck="false"
-            autocapitalize="none"
-            aria-describedby="tile-probe-hint"
-          />
-          <span class="hint" id="tile-probe-hint">{t.probeUrlHint}</span>
-        </div>
-      </details>
-      <VisibilityPicker bind:visibility={form.visibility} bind:selected={form.groups} {groups} />
+      {#if admin}
+        <details bind:open={advancedOpen}>
+          <summary>{t.advanced}</summary>
+          <div class="field">
+            <label for="tile-probe">{t.probeUrl} <span class="optional">({t.optional})</span></label>
+            <input
+              id="tile-probe"
+              class="input"
+              type="url"
+              bind:value={form.probe_url}
+              placeholder="http://192.168.1.10:8096"
+              spellcheck="false"
+              autocapitalize="none"
+              aria-describedby="tile-probe-hint"
+            />
+            <span class="hint" id="tile-probe-hint">{t.probeUrlHint}</span>
+          </div>
+        </details>
+        <VisibilityPicker bind:visibility={form.visibility} bind:selected={form.groups} {groups} />
+      {/if}
       {#if error}<p class="alert" role="alert">{error}</p>{/if}
     </form>
   {/if}

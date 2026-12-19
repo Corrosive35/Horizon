@@ -49,9 +49,9 @@
     return u.last_login_ms ? t.lastSignIn(when(u.last_login_ms)) : t.neverSignedIn;
   }
 
-  function groupNames(ids: number[]): string {
+  function groupNames(ids: number[], owner: number): string {
     return (data?.groups ?? [])
-      .filter((g) => ids.includes(g.id))
+      .filter((g) => ids.includes(g.id) && g.owner_id !== owner)
       .map((g) => g.name)
       .join(', ');
   }
@@ -103,9 +103,10 @@
   }
 </script>
 
-{#snippet groupChecks(selected: number[], onchange: (next: number[]) => void)}
+<!-- Le groupe personnel du compte n'est pas proposé : il en fait toujours partie. -->
+{#snippet groupChecks(selected: number[], onchange: (next: number[]) => void, owner: number | null)}
   <div class="checks">
-    {#each data?.groups ?? [] as g (g.id)}
+    {#each (data?.groups ?? []).filter((g) => owner === null || g.owner_id !== owner) as g (g.id)}
       <label class="check">
         <input
           type="checkbox"
@@ -160,7 +161,7 @@
               {/if}
               <div class="field">
                 <span class="label">{t.groups}</span>
-                {@render groupChecks(editing.groups, (next) => editing && (editing.groups = next))}
+                {@render groupChecks(editing.groups, (next) => editing && (editing.groups = next), editing.id)}
               </div>
               <div class="row actions">
                 {#if u.id !== me}
@@ -184,7 +185,7 @@
               <span class="avatar" aria-hidden="true">{(u.display_name[0] ?? '?').toUpperCase()}</span>
               <span class="who">
                 <strong>{u.display_name}</strong>
-                <small>@{u.username}{u.groups.length ? ` · ${groupNames(u.groups)}` : ''}</small>
+                <small>@{u.username}{groupNames(u.groups, u.id) ? ` · ${groupNames(u.groups, u.id)}` : ''}</small>
               </span>
               {#if u.is_admin}<span class="tag">{t.administrator}</span>{/if}
               {#if u.two_factor}<span class="tag">{t.twoFactorTag}</span>{/if}
@@ -231,7 +232,7 @@
         <label class="check"><input type="checkbox" bind:checked={draft.is_admin} /> {t.administrator}</label>
         <div class="field">
           <span class="label">{t.groups}</span>
-          {@render groupChecks(draft.groups, (next) => (draft.groups = next))}
+          {@render groupChecks(draft.groups, (next) => (draft.groups = next), null)}
         </div>
         <div class="row actions">
           <span class="spacer"></span>
@@ -254,20 +255,22 @@
             maxlength="40"
             onchange={(e) => run(() => api.renameGroup(g.id, e.currentTarget.value))}
           />
-          <small class="muted">{t.members(g.members)}</small>
+          <small class="muted">{g.owner_id === null ? '' : `${t.personalGroup} · `}{t.members(g.members)}</small>
           <span class="spacer"></span>
-          <button class="icon-btn danger" type="button" aria-label="{t.delete} {g.name}" onclick={() => removeGroup(g)}>
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-              ><path
-                d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              /></svg
-            >
-          </button>
+          {#if g.owner_id === null}
+            <button class="icon-btn danger" type="button" aria-label="{t.delete} {g.name}" onclick={() => removeGroup(g)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                ><path
+                  d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>

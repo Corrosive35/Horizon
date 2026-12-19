@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
+use axum::extract::{FromRequestParts, Path, State};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -13,6 +14,7 @@ use crate::app::AppState;
 use crate::catalog::{self, Catalog};
 use crate::db::{DbError, now_ms};
 use crate::secrets::Secrets;
+use crate::users;
 use crate::weather::Place;
 
 const BOARD_NAME_MAX: usize = 40;
@@ -42,10 +44,45 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Qui regarde le tableau de bord : détermine ce qui est envoyé au navigateur.
+#[derive(Clone)]
 pub enum Audience {
     Admin,
-    Member(HashSet<i64>),
+    Member { user: i64, groups: HashSet<i64> },
     Guest,
+}
+
+/// Compte connecté qui modifie le tableau de bord : un administrateur partout, un utilisateur dans ses propres sections
+/// et dans sa disposition.
+pub struct Editor {
+    user: i64,
+    audience: Audience,
+}
+
+impl Editor {
+    /// (compte, administrateur, public) : le public sert à renvoyer le tableau tel que ce compte le voit.
+    fn split(self) -> (i64, bool, Audience) {
+        let admin = matches!(self.audience, Audience::Admin);
+        (self.user, admin, self.audience)
+    }
+}
+
+impl FromRequestParts<AppState> for Editor {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let viewer = Viewer::from_request_parts(parts, state).await?;
+        match viewer.user {
+            Some(user) => Ok(Self {
+                user: user.id,
+                audience: viewer.audience,
+            }),
+            None => Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "unauthenticated",
+                "Connectez-vous.",
+            )),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,6 +95,9 @@ pub struct Access {
 pub struct GroupRef {
     pub id: i64,
     pub name: String,
+    /// Groupe personnel d'un compte : il porte son identifiant et disparaît avec lui.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub personal: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -85,6 +125,8 @@ pub struct Section {
     pub id: i64,
     pub name: String,
     pub tiles: Vec<Tile>,
+    /// Celui qui regarde peut renommer la section, la supprimer, y ajouter et modifier des tuiles.
+    pub editable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Access>,
 }
@@ -205,7 +247,7 @@ async fn create_board(
     JsonBody(req): JsonBody<NameRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
     let name = board_name(&req.name)?;
-    mutate(&state, move |tx| {
+    mutate(&state, Audience::Admin, move |tx| {
         tx.execute(
             "INSERT INTO boards (name, position) VALUES (?1, (SELECT COALESCE(MAX(position), -1) + 1 FROM boards))",
             [name],
@@ -222,7 +264,7 @@ async fn rename_board(
     JsonBody(req): JsonBody<NameRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
     let name = board_name(&req.name)?;
-    mutate(&state, move |tx| {
+    mutate(&state, Audience::Admin, move |tx| {
         let changed = tx.execute("UPDATE boards SET name = ?1 WHERE id = ?2", params![name, id])?;
         Ok(found(changed, "board"))
     })
@@ -234,7 +276,7 @@ async fn delete_board(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    mutate(&state, move |tx| {
+    mutate(&state, Audience::Admin, move |tx| {
         let count: i64 = tx.query_row("SELECT COUNT(*) FROM boards", [], |r| r.get(0))?;
         if count <= 1 {
             return Ok(Err(ApiError::new(
@@ -256,50 +298,102 @@ struct CreateSectionRequest {
     name: String,
 }
 
+/// Section d'un administrateur : partagée. Section d'un utilisateur : à lui, visible de son seul groupe personnel.
 async fn create_section(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     JsonBody(req): JsonBody<CreateSectionRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
     let name = section_name(&req.name)?;
-    mutate(&state, move |tx| {
+    let (user, admin, audience) = editor.split();
+    let groups = match &audience {
+        Audience::Member { groups, .. } => groups.clone(),
+        _ => HashSet::new(),
+    };
+    mutate(&state, audience, move |tx| {
         if !exists(tx, "SELECT 1 FROM boards WHERE id = ?1", req.board_id)? {
             return Ok(Err(not_found("board")));
         }
+        if !admin && !board_allowed(tx, req.board_id, &groups)? {
+            return Ok(Err(not_found("board")));
+        }
+        let owner = (!admin).then_some(user);
         tx.execute(
-            "INSERT INTO sections (board_id, name, position)
-             VALUES (?1, ?2, (SELECT COALESCE(MAX(position), -1) + 1 FROM sections WHERE board_id = ?1))",
-            params![req.board_id, name],
+            "INSERT INTO sections (board_id, name, position, owner_id)
+             VALUES (?1, ?2, (SELECT COALESCE(MAX(position), -1) + 1 FROM sections WHERE board_id = ?1), ?3)",
+            params![req.board_id, name, owner],
         )?;
-        Ok(Ok(()))
+        let id = tx.last_insert_rowid();
+        match owner {
+            Some(owner) => {
+                let group = users::personal_group(tx, owner)?;
+                apply_access(tx, "section", id, ("groups".to_owned(), vec![group]))
+            }
+            None => Ok(Ok(())),
+        }
     })
     .await
 }
 
 async fn rename_section(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     JsonBody(req): JsonBody<NameRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
     let name = section_name(&req.name)?;
-    mutate(&state, move |tx| {
-        let changed = tx.execute("UPDATE sections SET name = ?1 WHERE id = ?2", params![name, id])?;
-        Ok(found(changed, "section"))
+    let (user, admin, audience) = editor.split();
+    mutate(&state, audience, move |tx| {
+        if let Err(e) = may_edit(tx, admin, user, id)? {
+            return Ok(Err(e));
+        }
+        tx.execute("UPDATE sections SET name = ?1 WHERE id = ?2", params![name, id])?;
+        Ok(Ok(()))
     })
     .await
 }
 
 async fn delete_section(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    mutate(&state, move |tx| {
-        let changed = tx.execute("DELETE FROM sections WHERE id = ?1", [id])?;
-        Ok(found(changed, "section"))
+    let (user, admin, audience) = editor.split();
+    mutate(&state, audience, move |tx| {
+        if let Err(e) = may_edit(tx, admin, user, id)? {
+            return Ok(Err(e));
+        }
+        tx.execute("DELETE FROM sections WHERE id = ?1", [id])?;
+        Ok(Ok(()))
     })
     .await
+}
+
+/// Un administrateur modifie toutes les sections ; un utilisateur, seulement les siennes.
+fn may_edit(tx: &Transaction, admin: bool, user: i64, section: i64) -> Result<Result<(), ApiError>, DbError> {
+    let owner: Option<Option<i64>> = tx
+        .query_row("SELECT owner_id FROM sections WHERE id = ?1", [section], |r| r.get(0))
+        .optional()?;
+    Ok(match owner {
+        None => Err(not_found("section")),
+        Some(_) if admin => Ok(()),
+        Some(Some(owner)) if owner == user => Ok(()),
+        Some(_) => Err(shared_item()),
+    })
+}
+
+fn shared_item() -> ApiError {
+    ApiError::new(
+        StatusCode::FORBIDDEN,
+        "shared_item",
+        "Cet élément est partagé : seul un administrateur peut le modifier.",
+    )
+}
+
+fn board_allowed(tx: &Transaction, board: i64, groups: &HashSet<i64>) -> rusqlite::Result<bool> {
+    let visibility: String = tx.query_row("SELECT visibility FROM boards WHERE id = ?1", [board], |r| r.get(0))?;
+    Ok(visibility != "groups"
+        || !ids(tx, "SELECT group_id FROM board_groups WHERE board_id = ?1", board)?.is_disjoint(groups))
 }
 
 #[derive(Debug, Deserialize)]
@@ -373,6 +467,20 @@ pub(crate) struct ValidTile {
     status: bool,
     probe_url: Option<String>,
     integration: Option<ValidIntegration>,
+}
+
+impl ValidTile {
+    /// Tuile d'un utilisateur : un simple lien. Statut, adresse interne et connexion à une API feraient appeler par le
+    /// serveur des adresses choisies par quelqu'un qui n'est pas administrateur.
+    fn link_only(self) -> Self {
+        Self {
+            status: false,
+            probe_url: None,
+            integration: None,
+            access: None,
+            ..self
+        }
+    }
 }
 
 fn valid_url(raw: &str) -> Option<String> {
@@ -594,13 +702,23 @@ fn upload_missing(tx: &Transaction, icon: Option<&str>) -> rusqlite::Result<bool
 }
 
 async fn create_tile(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     JsonBody(req): JsonBody<TileRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    let t = validate_tile(req, &state.catalog)?;
+    let (user, admin, audience) = editor.split();
+    let mut t = validate_tile(req, &state.catalog)?;
+    if !admin {
+        t = t.link_only();
+    }
     let secrets = Arc::clone(&state.secrets);
-    mutate(&state, move |tx| Ok(insert_tile(tx, &secrets, t, false)?.map(|_| ()))).await
+    mutate(&state, audience, move |tx| {
+        if let Err(e) = may_edit(tx, admin, user, t.section_id)? {
+            return Ok(Err(e));
+        }
+        Ok(insert_tile(tx, &secrets, t, false)?.map(|_| ()))
+    })
+    .await
 }
 
 pub(crate) fn insert_tile(
@@ -633,14 +751,18 @@ pub(crate) fn insert_tile(
 }
 
 async fn update_tile(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     JsonBody(req): JsonBody<TileRequest>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    let t = validate_tile(req, &state.catalog)?;
+    let (user, admin, audience) = editor.split();
+    let mut t = validate_tile(req, &state.catalog)?;
+    if !admin {
+        t = t.link_only();
+    }
     let secrets = Arc::clone(&state.secrets);
-    mutate(&state, move |tx| {
+    mutate(&state, audience, move |tx| {
         let current: Option<(i64, Option<String>)> = tx
             .query_row("SELECT section_id, app_id FROM tiles WHERE id = ?1", [id], |r| {
                 Ok((r.get(0)?, r.get(1)?))
@@ -649,6 +771,11 @@ async fn update_tile(
         let Some((current_section, current_app)) = current else {
             return Ok(Err(not_found("tile")));
         };
+        for section in [current_section, t.section_id] {
+            if let Err(e) = may_edit(tx, admin, user, section)? {
+                return Ok(Err(e));
+            }
+        }
         if !exists(tx, "SELECT 1 FROM sections WHERE id = ?1", t.section_id)? {
             return Ok(Err(not_found("section")));
         }
@@ -689,13 +816,23 @@ async fn update_tile(
 }
 
 async fn delete_tile(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Dashboard>, ApiError> {
-    mutate(&state, move |tx| {
-        let changed = tx.execute("DELETE FROM tiles WHERE id = ?1", [id])?;
-        Ok(found(changed, "tile"))
+    let (user, admin, audience) = editor.split();
+    mutate(&state, audience, move |tx| {
+        let section: Option<i64> = tx
+            .query_row("SELECT section_id FROM tiles WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?;
+        let Some(section) = section else {
+            return Ok(Err(not_found("tile")));
+        };
+        if let Err(e) = may_edit(tx, admin, user, section)? {
+            return Ok(Err(e));
+        }
+        tx.execute("DELETE FROM tiles WHERE id = ?1", [id])?;
+        Ok(Ok(()))
     })
     .await
 }
@@ -747,9 +884,10 @@ pub(crate) fn valid_columns(columns: Option<u8>) -> bool {
 }
 
 /// Disposition complète d'un tableau : ordre des sections, case et taille des tuiles. Le client envoie tout ce qu'il
-/// affiche : si cela ne correspond plus à la base (autre onglet, autre administrateur), rien n'est appliqué.
+/// affiche : si cela ne correspond plus à la base (autre onglet, autre administrateur), rien n'est appliqué. Celle
+/// d'un administrateur est la disposition partagée ; celle d'un utilisateur ne vaut que pour lui.
 async fn set_layout(
-    _: AdminUser,
+    editor: Editor,
     State(state): State<AppState>,
     Path(board_id): Path<i64>,
     JsonBody(req): JsonBody<LayoutRequest>,
@@ -757,30 +895,29 @@ async fn set_layout(
     if !valid_columns(req.columns) || !req.sections.iter().flat_map(|s| &s.tiles).all(LayoutTile::is_valid) {
         return Err(ApiError::invalid("layout_invalid", "Disposition invalide."));
     }
-    mutate(&state, move |tx| {
+    let (user, admin, audience) = editor.split();
+    if !admin {
+        let mine = audience.clone();
+        return mutate(&state, audience, move |tx| {
+            save_own_layout(tx, user, &mine, board_id, &req)
+        })
+        .await;
+    }
+    mutate(&state, Audience::Admin, move |tx| {
         if !exists(tx, "SELECT 1 FROM boards WHERE id = ?1", board_id)? {
             return Ok(Err(not_found("board")));
         }
         if let Some(columns) = req.columns {
             tx.execute("UPDATE boards SET columns = ?1 WHERE id = ?2", params![columns, board_id])?;
         }
-        let sections: HashSet<i64> = ids(tx, "SELECT id FROM sections WHERE board_id = ?1", board_id)?;
+        let sections: HashSet<i64> = ids(tx, "SELECT id FROM sections WHERE board_id = ?1 AND owner_id IS NULL", board_id)?;
         let tiles: HashSet<i64> = ids(
             tx,
-            "SELECT t.id FROM tiles t JOIN sections s ON s.id = t.section_id WHERE s.board_id = ?1",
+            "SELECT t.id FROM tiles t JOIN sections s ON s.id = t.section_id WHERE s.board_id = ?1 AND s.owner_id IS NULL",
             board_id,
         )?;
-        let wanted_sections: Vec<i64> = req.sections.iter().map(|s| s.id).collect();
-        let wanted_tiles: Vec<i64> = req.sections.iter().flat_map(|s| s.tiles.iter().map(|t| t.id)).collect();
-        let same = |current: &HashSet<i64>, wanted: &[i64]| {
-            wanted.len() == current.len() && wanted.iter().copied().collect::<HashSet<_>>() == *current
-        };
-        if !same(&sections, &wanted_sections) || !same(&tiles, &wanted_tiles) {
-            return Ok(Err(ApiError::new(
-                StatusCode::CONFLICT,
-                "layout_outdated",
-                "Le tableau a changé entre-temps : rechargez la page.",
-            )));
+        if !same_items(&sections, &tiles, &req) {
+            return Ok(Err(layout_outdated()));
         }
         for (section_pos, section) in (0i64..).zip(&req.sections) {
             tx.execute(
@@ -800,13 +937,93 @@ async fn set_layout(
     .await
 }
 
+/// Les tuiles des sections partagées restent dans leur section ; les siennes passent d'une de ses sections à l'autre.
+fn save_own_layout(
+    tx: &Transaction,
+    user: i64,
+    audience: &Audience,
+    board_id: i64,
+    req: &LayoutRequest,
+) -> Result<Result<(), ApiError>, DbError> {
+    let Some(board) = load(tx, audience)?.boards.into_iter().find(|b| b.id == board_id) else {
+        return Ok(Err(not_found("board")));
+    };
+    let home: HashMap<i64, i64> = board
+        .sections
+        .iter()
+        .flat_map(|s| s.tiles.iter().map(move |t| (t.id, s.id)))
+        .collect();
+    let own: HashSet<i64> = board.sections.iter().filter(|s| s.editable).map(|s| s.id).collect();
+    let sections: HashSet<i64> = board.sections.iter().map(|s| s.id).collect();
+    if !same_items(&sections, &home.keys().copied().collect(), req) {
+        return Ok(Err(layout_outdated()));
+    }
+    let moved_out = req.sections.iter().any(|s| {
+        s.tiles
+            .iter()
+            .any(|t| home[&t.id] != s.id && !(own.contains(&home[&t.id]) && own.contains(&s.id)))
+    });
+    if moved_out {
+        return Ok(Err(shared_item()));
+    }
+    if let Some(columns) = req.columns {
+        tx.execute(
+            "INSERT INTO user_board_layout (user_id, board_id, columns) VALUES (?1, ?2, ?3)
+             ON CONFLICT (user_id, board_id) DO UPDATE SET columns = excluded.columns",
+            params![user, board_id, columns],
+        )?;
+    }
+    for (section_pos, section) in (0i64..).zip(&req.sections) {
+        tx.execute(
+            "INSERT INTO user_section_layout (user_id, section_id, position) VALUES (?1, ?2, ?3)
+             ON CONFLICT (user_id, section_id) DO UPDATE SET position = excluded.position",
+            params![user, section.id, section_pos],
+        )?;
+        for (tile_pos, t) in (0i64..).zip(&section.tiles) {
+            if own.contains(&section.id) {
+                tx.execute(
+                    "UPDATE tiles SET section_id = ?1, position = ?2, x = ?3, y = ?4, width = ?5, height = ?6, icon_slot = ?7
+                     WHERE id = ?8",
+                    params![section.id, tile_pos, t.x, t.y, t.width, t.height, t.icon_slot, t.id],
+                )?;
+            } else {
+                tx.execute(
+                    "INSERT INTO user_tile_layout (user_id, tile_id, x, y, width, height, icon_slot)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT (user_id, tile_id) DO UPDATE SET x = excluded.x, y = excluded.y, width = excluded.width,
+                       height = excluded.height, icon_slot = excluded.icon_slot",
+                    params![user, t.id, t.x, t.y, t.width, t.height, t.icon_slot],
+                )?;
+            }
+        }
+    }
+    Ok(Ok(()))
+}
+
+fn same_items(sections: &HashSet<i64>, tiles: &HashSet<i64>, req: &LayoutRequest) -> bool {
+    let wanted_sections: Vec<i64> = req.sections.iter().map(|s| s.id).collect();
+    let wanted_tiles: Vec<i64> = req.sections.iter().flat_map(|s| s.tiles.iter().map(|t| t.id)).collect();
+    let same = |current: &HashSet<i64>, wanted: &[i64]| {
+        wanted.len() == current.len() && wanted.iter().copied().collect::<HashSet<_>>() == *current
+    };
+    same(sections, &wanted_sections) && same(tiles, &wanted_tiles)
+}
+
+fn layout_outdated() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "layout_outdated",
+        "Le tableau a changé entre-temps : rechargez la page.",
+    )
+}
+
 async fn set_appearance(
     _: AdminUser,
     State(state): State<AppState>,
     JsonBody(a): JsonBody<Appearance>,
 ) -> Result<Json<Dashboard>, ApiError> {
     let a = a.validated()?;
-    mutate(&state, move |tx| {
+    mutate(&state, Audience::Admin, move |tx| {
         save_appearance(tx, &a)?;
         Ok(Ok(()))
     })
@@ -849,7 +1066,7 @@ async fn set_visibility(
         }
     };
     let access = validate_access(&req.visibility, req.groups)?;
-    mutate(&state, move |tx| {
+    mutate(&state, Audience::Admin, move |tx| {
         let sql = format!("SELECT 1 FROM {kind}s WHERE id = ?1");
         if !exists(tx, &sql, id)? {
             return Ok(Err(not_found(kind)));
@@ -899,7 +1116,7 @@ pub(crate) fn apply_access(
 }
 
 /// Applique une modification puis renvoie le tableau de bord complet : l'interface remplace son état d'un bloc.
-async fn mutate<F>(state: &AppState, f: F) -> Result<Json<Dashboard>, ApiError>
+async fn mutate<F>(state: &AppState, audience: Audience, f: F) -> Result<Json<Dashboard>, ApiError>
 where
     F: FnOnce(&Transaction) -> Result<Result<(), ApiError>, DbError> + Send + 'static,
 {
@@ -910,7 +1127,7 @@ where
             if let Err(e) = f(&tx)? {
                 return Ok(Err(e));
             }
-            let dashboard = load(&tx, &Audience::Admin)?;
+            let dashboard = load(&tx, &audience)?;
             tx.commit()?;
             Ok(Ok(dashboard))
         })
@@ -938,6 +1155,10 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
             groups: map.get(&id).cloned().unwrap_or_default(),
         })
     };
+    let me = match audience {
+        Audience::Member { user, .. } => Some(*user),
+        _ => None,
+    };
 
     let mut boards: Vec<Board> = conn
         .prepare("SELECT id, name, visibility, columns FROM boards ORDER BY position, id")?
@@ -952,21 +1173,34 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
             })
         })?
         .collect::<Result<_, _>>()?;
-    let mut sections: Vec<(i64, Section)> = conn
-        .prepare("SELECT board_id, id, name, visibility FROM sections ORDER BY position, id")?
+    // (tableau, rang, propriétaire, section)
+    let mut sections: Vec<(i64, i64, Option<i64>, Section)> = conn
+        .prepare("SELECT board_id, id, name, visibility, owner_id, position FROM sections ORDER BY position, id")?
         .query_map([], |r| {
             let id = r.get(1)?;
+            let owner: Option<i64> = r.get(4)?;
             Ok((
                 r.get(0)?,
+                r.get(5)?,
+                owner,
                 Section {
                     id,
                     name: r.get(2)?,
                     tiles: Vec::new(),
+                    editable: match audience {
+                        Audience::Admin => true,
+                        Audience::Member { user, .. } => owner == Some(*user),
+                        Audience::Guest => false,
+                    },
                     access: access(r.get(3)?, &section_groups, id),
                 },
             ))
         })?
         .collect::<Result<_, _>>()?;
+    // Les sections des utilisateurs restent à eux : un administrateur ne les voit pas sur son tableau.
+    if matches!(audience, Audience::Admin) {
+        sections.retain(|(_, _, owner, _)| owner.is_none());
+    }
     let mut tiles: Vec<(i64, Tile)> = conn
         .prepare(
             "SELECT section_id, id, name, url, description, app_id, icon, new_tab, visibility, status_check, probe_url,
@@ -999,6 +1233,10 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
         })?
         .collect::<Result<_, _>>()?;
 
+    if let Some(user) = me {
+        apply_own_layout(conn, user, &mut boards, &mut sections, &mut tiles)?;
+    }
+
     if matches!(audience, Audience::Admin) {
         let mut integrations: HashMap<i64, IntegrationView> = conn
             .prepare(
@@ -1025,11 +1263,11 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
         }
     }
     for (section_id, tile) in tiles {
-        if let Some((_, s)) = sections.iter_mut().find(|(_, s)| s.id == section_id) {
+        if let Some((_, _, _, s)) = sections.iter_mut().find(|(_, _, _, s)| s.id == section_id) {
             s.tiles.push(tile);
         }
     }
-    for (board_id, section) in sections {
+    for (board_id, _, _, section) in sections {
         if let Some(b) = boards.iter_mut().find(|b| b.id == board_id) {
             b.sections.push(section);
         }
@@ -1044,11 +1282,12 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
 
     if matches!(audience, Audience::Admin) {
         let groups = conn
-            .prepare("SELECT id, name FROM user_groups ORDER BY name COLLATE NOCASE")?
+            .prepare("SELECT id, name, owner_id IS NOT NULL FROM user_groups ORDER BY owner_id IS NOT NULL, name COLLATE NOCASE")?
             .query_map([], |r| {
                 Ok(GroupRef {
                     id: r.get(0)?,
                     name: r.get(1)?,
+                    personal: r.get(2)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -1059,19 +1298,26 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
         });
     }
 
+    // Un utilisateur garde ses sections vides, et au moins un tableau où en créer.
+    let mut fallback = None;
     for board in &mut boards {
         let board_access = board.access.take();
-        for section in &mut board.sections {
+        if fallback.is_none() && me.is_some() && allowed(audience, [&board_access, &None, &None]) {
+            fallback = Some(board.id);
+        }
+        board.sections.retain_mut(|section| {
             let section_access = section.access.take();
             section.tiles.retain_mut(|tile| {
                 tile.probe_url = None;
                 let tile_access = tile.access.take();
                 allowed(audience, [&board_access, &section_access, &tile_access])
             });
-        }
-        board.sections.retain(|s| !s.tiles.is_empty());
+            !section.tiles.is_empty()
+                || (section.editable && allowed(audience, [&board_access, &section_access, &None]))
+        });
     }
-    boards.retain(|b| !b.sections.is_empty());
+    let fallback = fallback.filter(|_| boards.iter().all(|b| b.sections.is_empty()));
+    boards.retain(|b| !b.sections.is_empty() || Some(b.id) == fallback);
     Ok(Dashboard {
         boards,
         appearance,
@@ -1079,14 +1325,64 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
     })
 }
 
+/// Disposition propre à l'utilisateur : colonnes, ordre des sections, cases des tuiles qu'il ne possède pas. Celles
+/// de ses propres sections sont dans `tiles` : c'est la disposition que voient les autres membres de son groupe.
+fn apply_own_layout(
+    conn: &Connection,
+    user: i64,
+    boards: &mut [Board],
+    sections: &mut [(i64, i64, Option<i64>, Section)],
+    tiles: &mut [(i64, Tile)],
+) -> Result<(), DbError> {
+    let columns: HashMap<i64, Option<u8>> = conn
+        .prepare("SELECT board_id, columns FROM user_board_layout WHERE user_id = ?1")?
+        .query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for board in boards {
+        if let Some(c) = columns.get(&board.id) {
+            board.columns = *c;
+        }
+    }
+    let order: HashMap<i64, i64> = conn
+        .prepare("SELECT section_id, position FROM user_section_layout WHERE user_id = ?1")?
+        .query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (_, position, _, section) in sections.iter_mut() {
+        if let Some(p) = order.get(&section.id) {
+            *position = *p;
+        }
+    }
+    sections.sort_by_key(|(_, position, _, _)| *position);
+    let own: HashSet<i64> = sections
+        .iter()
+        .filter(|(_, _, owner, _)| *owner == Some(user))
+        .map(|(_, _, _, s)| s.id)
+        .collect();
+    type Cell = (Option<u16>, Option<u16>, u8, Option<u8>, Option<u8>);
+    let cells: HashMap<i64, Cell> = conn
+        .prepare("SELECT tile_id, x, y, width, height, icon_slot FROM user_tile_layout WHERE user_id = ?1")?
+        .query_map([user], |r| {
+            Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+        })?
+        .collect::<Result<_, _>>()?;
+    for (section_id, tile) in tiles {
+        if !own.contains(section_id)
+            && let Some(&(x, y, width, height, icon_slot)) = cells.get(&tile.id)
+        {
+            (tile.x, tile.y, tile.width, tile.height, tile.icon_slot) = (x, y, width, height, icon_slot);
+        }
+    }
+    Ok(())
+}
+
 /// Un niveau « groups » restreint tout ce qu'il contient ; un visiteur ne voit que ce qu'un niveau a rendu public.
 fn allowed(audience: &Audience, levels: [&Option<Access>; 3]) -> bool {
     let levels = levels.iter().filter_map(|a| a.as_ref());
     match audience {
         Audience::Admin => true,
-        Audience::Member(mine) => levels
+        Audience::Member { groups, .. } => levels
             .into_iter()
-            .all(|a| a.visibility != "groups" || a.groups.iter().any(|g| mine.contains(g))),
+            .all(|a| a.visibility != "groups" || a.groups.iter().any(|g| groups.contains(g))),
         Audience::Guest => {
             let levels: Vec<&Access> = levels.collect();
             levels.iter().all(|a| a.visibility != "groups") && levels.iter().any(|a| a.visibility == "public")

@@ -731,6 +731,183 @@ async fn visibility_by_groups_and_guests() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
+#[tokio::test]
+async fn users_arrange_shared_sections_and_own_their_sections() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let lea = invite(&app, &c, "lea", "motdepasse2").await;
+    let bob = invite(&app, &c, "bob", "motdepasse3").await;
+    let section = first_section(&app, &c).await;
+    for name in ["Plex", "Sonarr"] {
+        app.post(
+            "/api/tiles",
+            json!({ "section_id": section, "name": name, "url": "http://x" }),
+            Some(&c),
+        )
+        .await;
+    }
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let board = d["boards"][0]["id"].as_i64().unwrap();
+    let shared: Vec<i64> = d["boards"][0]["sections"][0]["tiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    let admin_layout = json!({ "columns": 4, "sections": [{ "id": section, "tiles": [
+        { "id": shared[0], "x": 0, "y": 0, "width": 1, "height": null },
+        { "id": shared[1], "x": 1, "y": 0, "width": 1, "height": null }] }] });
+    app.json("PUT", &format!("/api/boards/{board}/layout"), admin_layout, Some(&c))
+        .await;
+
+    let view = json_body(app.get("/api/dashboard", Some(&lea)).await).await;
+    assert_eq!(view["boards"][0]["sections"][0]["editable"], false);
+    let refused = [
+        app.delete(&format!("/api/tiles/{}", shared[0]), &lea).await,
+        app.delete(&format!("/api/sections/{section}"), &lea).await,
+        app.json(
+            "PATCH",
+            &format!("/api/sections/{section}"),
+            json!({ "name": "X" }),
+            Some(&lea),
+        )
+        .await,
+        app.post(
+            "/api/tiles",
+            json!({ "section_id": section, "name": "X", "url": "http://x" }),
+            Some(&lea),
+        )
+        .await,
+        app.post("/api/boards", json!({ "name": "X" }), Some(&lea)).await,
+    ];
+    for response in refused {
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    let d = json_body(
+        app.post(
+            "/api/sections",
+            json!({ "board_id": board, "name": "Mes liens" }),
+            Some(&lea),
+        )
+        .await,
+    )
+    .await;
+    let mine = &d["boards"][0]["sections"][1];
+    assert_eq!(
+        (mine["name"].as_str(), mine["editable"].as_bool()),
+        (Some("Mes liens"), Some(true))
+    );
+    let own_section = mine["id"].as_i64().unwrap();
+    let link = json!({ "section_id": own_section, "name": "Banque", "url": "https://banque.example/", "status": true,
+        "probe_url": "http://10.0.0.1/", "app_id": "unraid", "integration": { "fields": { "api_key": "k" }, "widgets": ["containers"] } });
+    let d = json_body(app.post("/api/tiles", link, Some(&lea)).await).await;
+    let own_tile = &d["boards"][0]["sections"][1]["tiles"][0];
+    assert_eq!(
+        (own_tile["name"].as_str(), own_tile["status"].as_bool()),
+        (Some("Banque"), Some(false))
+    );
+    let own_tile = own_tile["id"].as_i64().unwrap();
+    let admin_view = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    assert_eq!(
+        names(&admin_view),
+        ["Plex", "Sonarr"],
+        "les sections d'un utilisateur restent à lui"
+    );
+    assert_eq!(
+        names(&json_body(app.get("/api/dashboard", Some(&bob)).await).await),
+        ["Plex", "Sonarr"]
+    );
+    let config = String::from_utf8(body_bytes(app.get("/api/config", Some(&c)).await).await).unwrap();
+    assert!(!config.contains("Banque"));
+
+    let mixed = json!({ "columns": 3, "sections": [
+        { "id": own_section, "tiles": [{ "id": own_tile, "x": 2, "y": 0, "width": 1, "height": null }] },
+        { "id": section, "tiles": [
+            { "id": shared[1], "x": 0, "y": 0, "width": 2, "height": null },
+            { "id": shared[0], "x": 2, "y": 0, "width": 1, "height": null, "icon_slot": 3 }] }] });
+    let d = json_body(
+        app.json("PUT", &format!("/api/boards/{board}/layout"), mixed, Some(&lea))
+            .await,
+    )
+    .await;
+    assert_eq!(d["boards"][0]["columns"], 3);
+    assert_eq!(d["boards"][0]["sections"][0]["id"], own_section);
+    let plex = &d["boards"][0]["sections"][1]["tiles"][0];
+    assert_eq!((plex["x"].as_i64(), plex["icon_slot"].as_i64()), (Some(2), Some(3)));
+    let admin_view = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    assert_eq!(
+        admin_view["boards"][0]["columns"], 4,
+        "la disposition partagée ne bouge pas"
+    );
+    let tiles = &admin_view["boards"][0]["sections"][0]["tiles"];
+    assert_eq!(
+        (tiles[0]["x"].as_i64(), tiles[0]["icon_slot"].as_i64()),
+        (Some(0), None)
+    );
+    let bob_view = json_body(app.get("/api/dashboard", Some(&bob)).await).await;
+    assert_eq!(bob_view["boards"][0]["columns"], 4);
+
+    let stolen = json!({ "sections": [
+        { "id": own_section, "tiles": [{ "id": own_tile, "x": 0, "y": 0, "width": 1, "height": null },
+            { "id": shared[0], "x": 1, "y": 0, "width": 1, "height": null }] },
+        { "id": section, "tiles": [{ "id": shared[1], "x": 0, "y": 0, "width": 1, "height": null }] }] });
+    let response = app
+        .json("PUT", &format!("/api/boards/{board}/layout"), stolen, Some(&lea))
+        .await;
+    assert_eq!(json_body(response).await["error"], "shared_item");
+    let back = json!({ "sections": [{ "id": section, "tiles": [
+        { "id": shared[0], "x": 0, "y": 0, "width": 1, "height": null },
+        { "id": shared[1], "x": 1, "y": 0, "width": 1, "height": null }] }] });
+    assert_eq!(
+        app.json("PUT", &format!("/api/boards/{board}/layout"), back, Some(&c))
+            .await
+            .status(),
+        StatusCode::OK,
+        "l'administrateur ne voit ni n'envoie les sections des utilisateurs"
+    );
+
+    let users = json_body(app.get("/api/users", Some(&c)).await).await;
+    let group = |name: &str| {
+        users["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let lea_group = group("lea");
+    let lea_id = lea_group["owner_id"].as_i64().unwrap();
+    let removed = app.delete(&format!("/api/groups/{}", lea_group["id"]), &c).await;
+    assert_eq!(json_body(removed).await["error"], "group_personal");
+    let bob_id = group("bob")["owner_id"].as_i64().unwrap();
+    let share = json!({ "display_name": "bob", "is_admin": false, "disabled": false, "groups": [lea_group["id"]] });
+    app.json("PATCH", &format!("/api/users/{bob_id}"), share, Some(&c))
+        .await;
+    let bob_view = json_body(app.get("/api/dashboard", Some(&bob)).await).await;
+    assert_eq!(names(&bob_view), ["Plex", "Sonarr", "Banque"]);
+    assert_eq!(bob_view["boards"][0]["sections"][1]["editable"], false);
+    let bob_groups = &json_body(app.get("/api/users", Some(&c)).await).await["users"];
+    let bob_row = bob_groups
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "bob")
+        .unwrap();
+    assert_eq!(
+        bob_row["groups"].as_array().unwrap().len(),
+        2,
+        "son groupe personnel reste"
+    );
+
+    app.delete(&format!("/api/users/{lea_id}"), &c).await;
+    assert_eq!(
+        names(&json_body(app.get("/api/dashboard", Some(&bob)).await).await),
+        ["Plex", "Sonarr"]
+    );
+}
+
 async fn users_view_id(app: &TestApp, admin: &str, username: &str) -> i64 {
     let view = json_body(app.get("/api/users", Some(admin)).await).await;
     view["users"]
@@ -2262,7 +2439,11 @@ async fn configuration_round_trips_through_yaml_without_keys() {
     assert!(preview.get("dashboard").is_none());
     let untouched = json_body(b.get("/api/dashboard", Some(&cb)).await).await;
     assert_eq!(untouched["boards"].as_array().unwrap().len(), 1);
-    assert_eq!(untouched["groups"], json!([]), "l'aperçu ne crée rien");
+    assert_eq!(
+        untouched["groups"],
+        json!([{ "id": 1, "name": "admin", "personal": true }]),
+        "l'aperçu ne crée rien"
+    );
 
     let applied = json_body(b.yaml("/api/config?mode=replace", &yaml, YAML, &cb).await).await;
     assert_eq!(applied["summary"]["tiles"], 2);

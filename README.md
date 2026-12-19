@@ -90,7 +90,11 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Partager** : menu du compte › Utilisateurs. Créez un compte, Horizon génère un lien d'invitation (valable
   7 jours, utilisable une fois) que vous envoyez à la personne : elle choisit elle-même son mot de passe. Les
   groupes (« Famille », « Médias »…) permettent de réserver un tableau, une section ou une tuile à certaines
-  personnes. Un accès sans compte (désactivé par défaut) affiche uniquement ce que vous marquez « Public ».
+  personnes ; chaque compte a aussi son groupe personnel, pour partager avec une seule personne. Un accès sans
+  compte (désactivé par défaut) affiche uniquement ce que vous marquez « Public ».
+- **Espace de chaque utilisateur** : en mode « Modifier », un utilisateur ajoute ses propres sections et liens,
+  visibles de lui seul. Il peut aussi déplacer et redimensionner les tuiles qui lui sont partagées : cette
+  disposition ne vaut que pour lui, la vôtre ne change pas. Il ne peut ni modifier ni supprimer ce qui est partagé.
 - **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue, tableau affiché à l'ouverture.
 - **Sécuriser la connexion** : menu du compte › Mon compte › Sécurité de la connexion.
   - Double authentification : après le mot de passe, Horizon demande le code à 6 chiffres d'une application

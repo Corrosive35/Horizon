@@ -37,9 +37,14 @@ export function firstFree(cells: Iterable<Cell>, cols: number, w: number, h: num
 /**
  * Cases affichées des tuiles d'une section. `pin` impose la case d'une tuile (glisser, redimensionnement) : les tuiles
  * qu'elle recouvre passent au-dessus d'elle s'il y a la place, sinon en dessous. Toutes remontent ensuite tant que la
- * case du dessus est libre.
+ * case du dessus est libre ; avec `keepRows`, ce sont les rangées qui remontent, d'un bloc (voir `stack`).
  */
-export function arrange(items: GridItem[], cols: number, pin?: { id: number; x: number; y: number }): Arrangement {
+export function arrange(
+  items: GridItem[],
+  cols: number,
+  pin?: { id: number; x: number; y: number },
+  keepRows = false,
+): Arrangement {
   const sized = items.map((item, index) => ({ ...item, w: Math.min(item.w, cols), index }));
   const isPlaced = (i: GridItem): i is GridItem & { x: number; y: number } => i.x !== null && i.y !== null;
   const reflowed = sized.some((i) => isPlaced(i) && i.x + i.w > cols);
@@ -72,6 +77,7 @@ export function arrange(items: GridItem[], cols: number, pin?: { id: number; x: 
     placed.push({ id: item.id, ...firstFree(placed, cols, item.w, item.h, item.step) });
   }
 
+  if (keepRows) return { cells: stack(placed), reflowed };
   const cells = new Map<number, Cell>();
   const done: Cell[] = [];
   const clear = (cell: Cell) => !done.some((c) => overlaps(c, cell));
@@ -83,4 +89,28 @@ export function arrange(items: GridItem[], cols: number, pin?: { id: number; x: 
     cells.set(p.id, cell);
   }
   return { cells, reflowed };
+}
+
+/**
+ * Les tuiles d'une même rangée restent alignées, chacune dans sa colonne : une rangée remonte juste sous ce qui reste
+ * au-dessus d'elle. Une tuile cachée à ce lecteur laisse un blanc au lieu d'aspirer celles du dessous dans sa case, et
+ * une tuile moins haute que chez l'administrateur ne laisse pas de vide.
+ */
+function stack(placed: (Cell & { id: number })[]): Map<number, Cell> {
+  const cells = new Map<number, Cell>();
+  const done: Cell[] = [];
+  const rows = [...new Set(placed.map((p) => p.y))].sort((a, b) => a - b);
+  let floor = 0;
+  for (const row of rows) {
+    const members = placed.filter((p) => p.y === row);
+    const under = (p: Cell) =>
+      Math.max(0, ...done.filter((c) => c.x < p.x + p.w && p.x < c.x + c.w).map((c) => c.y + c.h));
+    floor = Math.max(floor, ...members.map(under));
+    for (const p of members) {
+      const cell = { x: p.x, y: floor, w: p.w, h: p.h };
+      done.push(cell);
+      cells.set(p.id, cell);
+    }
+  }
+  return cells;
 }

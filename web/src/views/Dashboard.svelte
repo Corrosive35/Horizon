@@ -62,7 +62,7 @@
   const groups = $derived(data?.groups ?? []);
   const sectionChoices = $derived(
     (data?.boards ?? []).flatMap((b) =>
-      b.sections.map((s) => ({
+      b.sections.filter((s) => s.editable).map((s) => ({
         id: s.id,
         label: [data!.boards.length > 1 ? b.name : '', s.name || t.untitledSection].filter(Boolean).join(' › '),
       })),
@@ -265,7 +265,7 @@
             }}>{b.name}</a
           >
         {/each}
-        {#if editing}
+        {#if editing && user?.is_admin}
           <button class="tab add" type="button" aria-label={t.addBoard} title={t.addBoard} onclick={addBoard}>+</button>
         {/if}
       </nav>
@@ -284,7 +284,7 @@
         <span class="label">{t.search}</span>
         <kbd class="label">/</kbd>
       </button>
-      {#if user?.is_admin}
+      {#if user}
         <button
           class="btn {editing ? 'btn-primary' : 'btn-ghost'}"
           type="button"
@@ -368,7 +368,7 @@
         <button class="btn btn-primary" type="button" onclick={load}>{t.retry}</button>
       </div>
     {:else if data && board}
-      {#if editing}
+      {#if editing && user?.is_admin}
         <div class="board-bar">
           <label for="board-name">{t.boardName}</label>
           <input
@@ -428,10 +428,13 @@
       >
     </div>
     <h2>{t.emptyTitle}</h2>
-    <p>{user?.is_admin ? t.emptyAdminLead : user ? t.nothingVisible : t.guestNothing}</p>
-    {#if user?.is_admin && board}
-      <button class="btn btn-primary" type="button" onclick={() => openTileDialog(board.sections[0]?.id ?? 0)}
-        >+ {t.addApp}</button
+    <p>{user?.is_admin ? t.emptyAdminLead : user ? `${t.nothingVisible} ${t.memberEmptyLead}` : t.guestNothing}</p>
+    {#if user && board}
+      <button
+        class="btn btn-primary"
+        type="button"
+        onclick={() => openTileDialog(board.sections.find((s) => s.editable)?.id ?? 0)}
+        >+ {user.is_admin ? t.addApp : t.addLink}</button
       >
     {/if}
   </section>
@@ -486,6 +489,7 @@
 
 {#if tileDialog && catalog}
   <TileDialog
+    admin={!!user?.is_admin}
     catalog={catalog.apps}
     sites={catalog.sites}
     {groups}

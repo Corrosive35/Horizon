@@ -29,6 +29,8 @@ export interface Access {
 export interface GroupRef {
   id: number;
   name: string;
+  /** Groupe personnel d'un compte. */
+  personal?: boolean;
 }
 
 export interface Tile {
@@ -73,6 +75,8 @@ export interface Section {
   id: number;
   name: string;
   tiles: Tile[];
+  /** Celui qui regarde peut la renommer, la supprimer, y ajouter et modifier des tuiles. */
+  editable: boolean;
   access?: Access;
 }
 
@@ -125,7 +129,7 @@ export interface UserRow {
 
 export interface UsersData {
   users: UserRow[];
-  groups: (GroupRef & { members: number })[];
+  groups: (GroupRef & { members: number; owner_id: number | null })[];
   guest_access: boolean;
   link?: { user_id: number; kind: 'invite' | 'reset'; token: string; expires_ms: number };
 }

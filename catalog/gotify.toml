@@ -1,0 +1,37 @@
+id = "gotify"
+name = "Gotify"
+category = "monitoring"
+website = "https://gotify.net"
+icon = "gotify"
+keywords = ["notifications", "messages", "push", "alertes", "alerts"]
+description = { fr = "Serveur de notifications", en = "Notification server" }
+studied = "2026-12-19"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/"
+docs = "https://gotify.net/api-docs"
+auth = "header"
+header = "X-Gotify-Key"
+key_help = { fr = "Dans Gotify : Clients › Créer un client (par exemple « Horizon »), puis copiez son jeton. Un jeton d'application ne convient pas : il sert à envoyer, pas à lire.", en = "In Gotify: Clients › Create a client (for example \"Horizon\"), then copy its token. An application token will not do: it sends messages, it cannot read them." }
+least_privilege = { fr = "Client dédié à Horizon. Gotify n'a pas de jeton en lecture seule : celui-ci pourrait aussi supprimer des messages, Horizon ne fait que les lire.", en = "Client dedicated to Horizon. Gotify has no read-only token: this one could also delete messages, Horizon only reads them." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton du client", en = "Client token" }
+secret = true
+
+[[widgets]]
+id = "messages"
+name = { fr = "Messages en attente", en = "Pending messages" }

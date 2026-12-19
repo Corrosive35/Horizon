@@ -1985,6 +1985,67 @@ async fn unraid_container_updates_fall_back_on_older_versions() {
     );
 }
 
+#[tokio::test]
+async fn beszel_signs_in_with_a_password_and_sends_the_raw_token() {
+    use std::sync::Mutex;
+
+    use axum::http::HeaderMap;
+    use axum::routing::{get, post};
+
+    let logins = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&logins);
+    // PocketBase traite un jeton inconnu en visiteur : listes vides, pas de 401.
+    let signed_in = |headers: &HeaderMap| headers.get("authorization").is_some_and(|v| v == "jeton-1");
+    let beszel = axum::Router::new()
+        .route(
+            "/api/collections/users/auth-with-password",
+            post(move |axum::Json(body): axum::Json<Value>| {
+                *counted.lock().unwrap() += 1;
+                let ok = body["identity"] == "horizon@example.com" && body["password"] == "secret";
+                async move {
+                    if ok {
+                        (StatusCode::OK, axum::Json(json!({ "token": "jeton-1", "record": {} })))
+                    } else {
+                        (StatusCode::BAD_REQUEST, axum::Json(json!({ "message": "Failed to authenticate." })))
+                    }
+                }
+            }),
+        )
+        .route(
+            "/api/collections/systems/records",
+            get(move |headers: HeaderMap| async move {
+                let items = if signed_in(&headers) {
+                    json!([{ "status": "up", "info": { "cpu": 7.5, "mp": 41.0, "dp": 63.0 } }, { "status": "down", "info": {} }])
+                } else {
+                    json!([])
+                };
+                axum::Json(json!({ "page": 1, "items": items }))
+            }),
+        )
+        .route(
+            "/api/collections/alerts/records",
+            get(move |headers: HeaderMap| async move {
+                let total = if signed_in(&headers) { 1 } else { 0 };
+                axum::Json(json!({ "page": 1, "totalItems": total, "items": [] }))
+            }),
+        );
+    let url = fake_app(beszel).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = json!({ "section_id": section, "name": "Beszel", "url": url, "app_id": "beszel",
+        "integration": { "fields": { "email": "horizon@example.com", "password": "secret" }, "widgets": ["systems", "alerts"] } });
+    let d = json_body(app.post("/api/tiles", tile, Some(&c)).await).await;
+    let id = d["boards"][0]["sections"][0]["tiles"][0]["id"].as_i64().unwrap();
+
+    let live = json_body(app.get("/api/live", Some(&c)).await).await;
+    let widgets = &live["tiles"][id.to_string()]["widgets"];
+    assert_eq!(widgets[0]["stats"][0]["value"], "1/2");
+    assert_eq!(widgets[1]["stats"][0]["value"], 1.0);
+    assert_eq!(*logins.lock().unwrap(), 1, "une seule connexion pour les deux widgets");
+}
+
 fn base32_decode(text: &str) -> Vec<u8> {
     let (mut out, mut buffer, mut bits) = (Vec::new(), 0u32, 0u32);
     for c in text.bytes() {

@@ -97,6 +97,10 @@ pub struct Session {
     pub header: String,
     #[serde(default)]
     pub prefix: String,
+    /// Secondes avant une nouvelle connexion. PocketBase (Beszel) traite un jeton expiré en visiteur, sans erreur :
+    /// les listes reviennent vides au lieu d'un 401 qui déclencherait la reconnexion.
+    #[serde(default)]
+    pub renew_after: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

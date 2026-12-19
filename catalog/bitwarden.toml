@@ -1,0 +1,20 @@
+id = "bitwarden"
+name = "Bitwarden"
+category = "security"
+website = "https://bitwarden.com"
+icon = "bitwarden"
+keywords = ["mots de passe", "passwords", "coffre", "vault", "bitwarden lite"]
+description = { fr = "Gestionnaire de mots de passe, serveur officiel", en = "Password manager, official server" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+hint = { fr = "Bitwarden exige HTTPS partout : utilisez son nom de domaine.", en = "Bitwarden requires HTTPS throughout: use its domain name." }
+
+[health]
+kind = "http"
+path = "/api/alive"
+expect = "status:200"

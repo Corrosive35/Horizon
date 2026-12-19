@@ -1,0 +1,19 @@
+id = "dozzle"
+name = "Dozzle"
+category = "monitoring"
+website = "https://dozzle.dev"
+icon = "dozzle"
+keywords = ["logs", "journaux", "docker", "conteneurs", "containers"]
+description = { fr = "Journaux des conteneurs Docker en direct", en = "Live Docker container logs" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

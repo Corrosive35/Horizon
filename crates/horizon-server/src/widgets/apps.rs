@@ -190,6 +190,16 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("mailcow", "bans") => one("/get/fail2ban", mailcow_bans),
         ("mailcow", "storage") => one("/get/status/vmail", mailcow_storage),
         ("mailcow", "syncjobs") => one("/get/syncjobs/all/no_log", mailcow_syncjobs),
+        ("whats-up-docker", "updates") => one("/containers", wud_updates),
+        ("beszel", "systems") => one(
+            "/collections/systems/records?perPage=500&fields=status,info",
+            beszel_systems,
+        ),
+        ("beszel", "alerts") => one(
+            "/collections/alerts/records?filter=triggered%3Dtrue&perPage=1&fields=id",
+            beszel_alerts,
+        ),
+        ("gotify", "messages") => one("/message?limit=100", gotify_messages),
         ("nginx-proxy-manager", "proxy_hosts") => one("/reports/hosts", npm_hosts),
         ("nginx-proxy-manager", "certificates") => one("/nginx/certificates", npm_certificates),
         ("home-assistant", "entities") => Some(Plan {
@@ -1253,6 +1263,67 @@ fn mailcow_syncjobs(r: &[Value]) -> Option<Vec<Stat>> {
     ])
 }
 
+fn wud_updates(r: &[Value]) -> Option<Vec<Stat>> {
+    let all = r[0].as_array()?;
+    let updates = all.iter().filter(|c| c["updateAvailable"] == true).count() as f64;
+    let failing = all.iter().filter(|c| c["error"]["message"].is_string()).count() as f64;
+    let mut stats = vec![
+        Stat::count("Conteneurs", "Containers", all.len() as f64),
+        Stat::count("Mises à jour", "Updates", updates).tone_if(updates > 0.0, Tone::Warn),
+    ];
+    if failing > 0.0 {
+        stats.push(Stat::count("Vérifications en échec", "Failed checks", failing).tone(Tone::Bad));
+    }
+    Some(stats)
+}
+
+/// Un serveur en pause n'est pas surveillé : il ne compte pas parmi ceux qui devraient répondre.
+fn beszel_systems(r: &[Value]) -> Option<Vec<Stat>> {
+    let watched: Vec<&Value> = r[0]["items"]
+        .as_array()?
+        .iter()
+        .filter(|s| s["status"] != "paused")
+        .collect();
+    let up: Vec<&Value> = watched.iter().copied().filter(|s| s["status"] == "up").collect();
+    let top = |key: &str| {
+        up.iter()
+            .filter_map(|s| num(s, &format!("/info/{key}")))
+            .fold(0.0_f64, f64::max)
+    };
+    let (cpu, memory, disk) = (top("cpu"), top("mp"), top("dp"));
+    Some(vec![
+        ratio("En ligne", "Online", up.len(), watched.len()),
+        Stat::new("Processeur max", "Top CPU", cpu, Unit::Percent).tone_if(cpu >= 90.0, Tone::Warn),
+        Stat::new("Mémoire max", "Top memory", memory, Unit::Percent).tone_if(memory >= 90.0, Tone::Warn),
+        Stat::new("Disque max", "Fullest disk", disk, Unit::Percent).tone_if(disk >= 90.0, Tone::Warn),
+    ])
+}
+
+fn beszel_alerts(r: &[Value]) -> Option<Vec<Stat>> {
+    let triggered = num(&r[0], "/totalItems")?;
+    Some(vec![
+        Stat::count("Alertes", "Alerts", triggered).tone_if(triggered > 0.0, Tone::Bad),
+    ])
+}
+
+/// Gotify n'a pas d'état « lu » : les messages en attente sont ceux qu'on n'a pas encore supprimés.
+fn gotify_messages(r: &[Value]) -> Option<Vec<Stat>> {
+    let all = r[0]["messages"].as_array()?;
+    let high = all
+        .iter()
+        .filter(|m| num(m, "/priority").is_some_and(|p| p >= 8.0))
+        .count() as f64;
+    let count = if r[0]["paging"]["next"].is_string() {
+        Stat::text("Messages", "Messages", format!("{}+", all.len()))
+    } else {
+        Stat::count("Messages", "Messages", all.len() as f64)
+    };
+    Some(vec![
+        count,
+        Stat::count("Priorité haute", "High priority", high).tone_if(high > 0.0, Tone::Bad),
+    ])
+}
+
 fn mailcow_mailboxes(r: &[Value]) -> Option<Vec<Stat>> {
     let all = mailcow_list(&r[0])?;
     let fullest = all
@@ -1700,6 +1771,56 @@ mod tests {
             (value(&jobs, "Sync jobs"), value(&jobs, "Failed")),
             (json!(3.0), json!(1.0))
         );
+
+        let containers = json!([
+            { "name": "plex", "updateAvailable": true, "result": { "tag": "1.41.4" } },
+            { "name": "sonarr", "updateAvailable": false },
+            { "name": "old", "updateAvailable": false, "error": { "message": "Registry unreachable" } },
+        ]);
+        let wud = run("whats-up-docker", "updates", &[containers]);
+        assert_eq!(
+            (value(&wud, "Containers"), value(&wud, "Updates")),
+            (json!(3.0), json!(1.0))
+        );
+        assert_eq!(value(&wud, "Failed checks"), 1.0);
+        assert_eq!(
+            run("whats-up-docker", "updates", &[json!([{ "updateAvailable": false }])]).len(),
+            2
+        );
+
+        let systems = json!({ "page": 1, "totalItems": 4, "items": [
+            { "status": "up", "info": { "cpu": 12.5, "mp": 40.1, "dp": 91.0 } },
+            { "status": "up", "info": { "cpu": 55.0, "mp": 20.0, "dp": 30.0 } },
+            { "status": "down", "info": { "cpu": 99.0, "mp": 99.0, "dp": 99.0 } },
+            { "status": "paused", "info": {} },
+        ] });
+        let beszel = run("beszel", "systems", &[systems]);
+        assert_eq!(value(&beszel, "Online"), "2/3");
+        assert_eq!(
+            (value(&beszel, "Top CPU"), value(&beszel, "Fullest disk")),
+            (json!(55.0), json!(91.0))
+        );
+        let alerts = run(
+            "beszel",
+            "alerts",
+            &[json!({ "page": 1, "perPage": 1, "totalItems": 2, "items": [{ "id": "a" }] })],
+        );
+        assert_eq!(value(&alerts, "Alerts"), 2.0);
+
+        let page = |next: bool| {
+            let mut v = json!({ "paging": { "size": 2, "limit": 100 }, "messages": [
+                { "id": 9, "title": "Sauvegarde échouée", "priority": 8 }, { "id": 8, "title": "OK", "priority": 2 }] });
+            if next {
+                v["paging"]["next"] = json!("/message?limit=100&since=8");
+            }
+            v
+        };
+        let gotify = run("gotify", "messages", &[page(false)]);
+        assert_eq!(
+            (value(&gotify, "Messages"), value(&gotify, "High priority")),
+            (json!(2.0), json!(1.0))
+        );
+        assert_eq!(value(&run("gotify", "messages", &[page(true)]), "Messages"), "2+");
         let states = [
             json!({ "entity_id": "sensor.salon", "state": "21.5", "attributes": { "friendly_name": "Salon", "unit_of_measurement": "°C" } }),
             json!({ "entity_id": "light.cuisine", "state": "on", "attributes": {} }),

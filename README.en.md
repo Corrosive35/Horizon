@@ -44,7 +44,7 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 ## Usage
 
-- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (about forty: Jellyfin, Unraid, Grafana, mailcow…) or a
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (about fifty: Jellyfin, Unraid, Grafana, mailcow, Bitwarden…) or a
   well-known website (YouTube, Gmail, Netflix… about fifty): name, icon and address are already filled in. For any
   other site, paste its address: Horizon fetches its name and icon.
 - **Organise**: sections and boards (tabs). In "Edit" mode, drag a tile onto the cell of your choice, next to or
@@ -63,6 +63,8 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum. Each figure has
   its own pace: transfer speeds, now playing and CPU load every 10 seconds, queues and alerts every minute,
   libraries, storage and calendars every 5 minutes.
+- **Monitoring**: What's Up Docker (images to update, failed checks), Beszel (servers online, busiest CPU, memory
+  and disk, triggered alerts), Gotify (pending messages, including high-priority ones); Dozzle with its status.
 - **GitHub**: with a personal access token, the GitHub tile shows your unread notifications, pull requests to review
   and the ones you opened, issues assigned to you, and for a followed repository, the result of the latest Actions
   run and its stars.

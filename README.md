@@ -46,7 +46,7 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 ## Utilisation
 
 - **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
-  (une quarantaine : Jellyfin, Unraid, Grafana, mailcow…) ou un site connu (YouTube, Gmail, Netflix, impots.gouv.fr… une cinquantaine) : nom,
+  (une cinquantaine : Jellyfin, Unraid, Grafana, mailcow, Bitwarden…) ou un site connu (YouTube, Gmail, Netflix, impots.gouv.fr… une cinquantaine) : nom,
   icône et adresse sont déjà remplis. Pour n'importe quel autre site, collez son adresse : Horizon récupère son nom
   et son icône.
 - **Organiser** : sections et tableaux (onglets). En mode « Modifier », glissez une tuile sur la case de votre choix,
@@ -68,6 +68,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   indique où trouver la clé et comment la limiter au strict nécessaire. Chaque donnée a son rythme : débits, lectures
   en cours et charge du processeur toutes les 10 secondes, files et alertes chaque minute, bibliothèques, stockage et
   calendriers toutes les 5 minutes.
+- **Supervision** : What's Up Docker (images à mettre à jour, vérifications en échec), Beszel (serveurs en ligne,
+  processeur, mémoire et disque les plus chargés, alertes déclenchées), Gotify (messages en attente, dont ceux de
+  priorité haute) ; Dozzle avec son statut.
 - **GitHub** : avec un jeton d'accès personnel, la tuile GitHub affiche vos notifications non lues, les pull requests
   à relire et celles que vous avez ouvertes, les tickets qui vous sont assignés, et pour un dépôt suivi, le résultat
   de la dernière exécution des Actions et ses étoiles.

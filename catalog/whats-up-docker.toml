@@ -1,0 +1,38 @@
+id = "whats-up-docker"
+name = "What's Up Docker"
+category = "monitoring"
+website = "https://getwud.app"
+icon = "whats-up-docker"
+keywords = ["wud", "docker", "mises à jour", "updates", "conteneurs", "containers", "images"]
+description = { fr = "Surveille les nouvelles versions des images Docker", en = "Watches for new Docker image versions" }
+studied = "2026-12-19"
+level = 3
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://getwud.app/docs/api/reference/wud-rest-api"
+auth = "bearer"
+min_version = "9"
+key_help = { fr = "Dans What's Up Docker : créez un jeton d'API personnel depuis l'interface (il commence par wud_), de préférence au nom d'un utilisateur au rôle « ro », et copiez-le.", en = "In What's Up Docker: create a personal API token from the interface (it starts with wud_), preferably for a user with the \"ro\" role, and copy it." }
+least_privilege = { fr = "Utilisateur au rôle « ro » (lecture seule) : il voit les conteneurs sans pouvoir lancer de vérification.", en = "User with the \"ro\" (read-only) role: it sees containers without being able to start a check." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "updates"
+name = { fr = "Images à mettre à jour", en = "Images to update" }
+refresh = "slow"

@@ -1,0 +1,19 @@
+id = "xbackbone"
+name = "XBackBone"
+category = "files"
+website = "https://xbackbone.app"
+icon = "xbackbone"
+keywords = ["captures", "screenshots", "sharex", "partage", "sharing", "upload", "pastebin"]
+description = { fr = "Partage de fichiers et de captures d'écran (ShareX)", en = "File and screenshot sharing (ShareX)" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

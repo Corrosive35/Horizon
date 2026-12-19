@@ -59,7 +59,7 @@ pub struct Live {
     widgets: Mutex<HashMap<i64, TileCache>>,
     /// Jetons de session (Pi-hole, Nginx Proxy Manager, Deluge) et anti-CSRF (Transmission) réutilisés : certaines
     /// apps limitent le nombre de sessions.
-    sessions: Mutex<HashMap<i64, (String, String)>>,
+    sessions: Mutex<HashMap<i64, (String, String, Instant)>>,
     refresh: tokio::sync::Mutex<()>,
     weather: Mutex<Option<WeatherCache>>,
     system: Sampler,
@@ -1274,14 +1274,15 @@ impl Caller<'_> {
     }
 
     fn remember(&self, token: String) {
-        lock(&self.live.sessions).insert(self.tile, (self.key.to_owned(), token));
+        lock(&self.live.sessions).insert(self.tile, (self.key.to_owned(), token, Instant::now()));
     }
 
     fn cached_session(&self) -> Option<String> {
+        let renew_after = self.api.session.as_ref().and_then(|s| s.renew_after);
         lock(&self.live.sessions)
             .get(&self.tile)
-            .filter(|(key, _)| key == self.key)
-            .map(|(_, token)| token.clone())
+            .filter(|(key, _, at)| key == self.key && renew_after.is_none_or(|s| at.elapsed() < Duration::from_secs(s)))
+            .map(|(_, token, _)| token.clone())
     }
 
     async fn session(&self, renew: bool) -> Result<String, Problem> {

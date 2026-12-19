@@ -1,0 +1,52 @@
+id = "beszel"
+name = "Beszel"
+category = "monitoring"
+website = "https://beszel.dev"
+icon = "beszel"
+keywords = ["serveurs", "servers", "supervision", "monitoring", "processeur", "cpu", "mémoire", "disque", "docker"]
+description = { fr = "Supervision légère de serveurs et de conteneurs", en = "Lightweight server and container monitoring" }
+studied = "2026-12-19"
+level = 3
+
+[access]
+scheme = "http"
+port = 8090
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://beszel.dev/guide/rest-api"
+auth = "session"
+key_help = { fr = "Beszel n'a pas de clé d'API : saisissez l'e-mail et le mot de passe d'un compte qui voit vos serveurs. La connexion par mot de passe doit rester active (DISABLE_PASSWORD_AUTH et MFA_OTP désactivés). Les alertes affichées sont celles de ce compte.", en = "Beszel has no API key: enter the email and password of an account that sees your servers. Password sign-in must stay enabled (DISABLE_PASSWORD_AUTH and MFA_OTP off). The alerts shown are that account's." }
+least_privilege = { fr = "Utilisateur dédié au rôle « readonly », avec qui vos serveurs sont partagés (ou SHARE_ALL_SYSTEMS=true).", en = "Dedicated user with the \"readonly\" role, with whom your servers are shared (or SHARE_ALL_SYSTEMS=true)." }
+
+[api.session]
+login = "POST /api/collections/users/auth-with-password"
+body = '{"identity": "{email}", "password": "{password}"}'
+token = "token"
+header = "Authorization"
+renew_after = 3600
+
+[[api.fields]]
+id = "email"
+label = { fr = "E-mail", en = "Email" }
+secret = false
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+
+[[widgets]]
+id = "systems"
+name = { fr = "Serveurs (en ligne, processeur, mémoire, disque)", en = "Servers (online, CPU, memory, disk)" }
+
+[[widgets]]
+id = "alerts"
+name = { fr = "Alertes déclenchées", en = "Triggered alerts" }

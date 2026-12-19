@@ -1085,6 +1085,9 @@ impl Caller<'_> {
                 },
             };
             let mut builder = self.authorize(builder, token.as_deref());
+            if let Some(secs) = self.api.timeout {
+                builder = builder.timeout(Duration::from_secs(secs));
+            }
             if let Some(name) = handshake
                 && let Some(id) = self.cached_session()
             {

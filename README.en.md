@@ -44,8 +44,8 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 ## Usage
 
-- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (about fifty: Jellyfin, Unraid, Grafana, mailcow, Bitwarden…) or a
-  well-known website (YouTube, Gmail, Netflix… about fifty): name, icon and address are already filled in. For any
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (about sixty: Jellyfin, Unraid, Grafana, mailcow, Roundcube, Bitwarden…) or a
+  well-known website (YouTube, Gmail, Netflix… nearly seventy): name, icon and address are already filled in. For any
   other site, paste its address: Horizon fetches its name and icon.
 - **Organise**: sections and boards (tabs). In "Edit" mode, drag a tile onto the cell of your choice, next to or
   below another one: the tiles in its way shift to make room. On a touch screen, drag its handle; with the keyboard,
@@ -65,6 +65,10 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   libraries, storage and calendars every 5 minutes.
 - **Monitoring**: What's Up Docker (images to update, failed checks), Beszel (servers online, busiest CPU, memory
   and disk, triggered alerts), Gotify (pending messages, including high-priority ones); Dozzle with its status.
+- **Mail**: Mail-in-a-Box (status checks in error and warning), Mailpit (caught and unread messages); Roundcube,
+  SnappyMail, SOGo, Stalwart and Mailu with their status. As websites: Fastmail, Tuta, Yahoo Mail, Zoho Mail,
+  Orange, Free, SFR, laposte.net, GMX, OVHcloud, Infomaniak, mailbox.org and Posteo, besides Gmail, Outlook,
+  Proton Mail and iCloud.
 - **GitHub**: with a personal access token, the GitHub tile shows your unread notifications, pull requests to review
   and the ones you opened, issues assigned to you, and for a followed repository, the result of the latest Actions
   run and its stars.

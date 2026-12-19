@@ -46,7 +46,8 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 ## Utilisation
 
 - **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
-  (une cinquantaine : Jellyfin, Unraid, Grafana, mailcow, Bitwarden…) ou un site connu (YouTube, Gmail, Netflix, impots.gouv.fr… une cinquantaine) : nom,
+  (une soixantaine : Jellyfin, Unraid, Grafana, mailcow, Roundcube, Bitwarden…) ou un site connu (YouTube, Gmail,
+  Mail Orange, Netflix, impots.gouv.fr… près de soixante-dix) : nom,
   icône et adresse sont déjà remplis. Pour n'importe quel autre site, collez son adresse : Horizon récupère son nom
   et son icône.
 - **Organiser** : sections et tableaux (onglets). En mode « Modifier », glissez une tuile sur la case de votre choix,
@@ -71,6 +72,10 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Supervision** : What's Up Docker (images à mettre à jour, vérifications en échec), Beszel (serveurs en ligne,
   processeur, mémoire et disque les plus chargés, alertes déclenchées), Gotify (messages en attente, dont ceux de
   priorité haute) ; Dozzle avec son statut.
+- **Messagerie** : Mail-in-a-Box (vérifications d'état en erreur et en avertissement), Mailpit (messages captés et
+  non lus) ; Roundcube, SnappyMail, SOGo, Stalwart et Mailu avec leur statut. Côté sites : Fastmail, Tuta, Yahoo
+  Mail, Zoho Mail, Mail Orange, Free, SFR, laposte.net, GMX, OVHcloud, Infomaniak, mailbox.org et Posteo, en plus
+  de Gmail, Outlook, Proton Mail et iCloud.
 - **GitHub** : avec un jeton d'accès personnel, la tuile GitHub affiche vos notifications non lues, les pull requests
   à relire et celles que vous avez ouvertes, les tickets qui vous sont assignés, et pour un dépôt suivi, le résultat
   de la dernière exécution des Actions et ses étoiles.

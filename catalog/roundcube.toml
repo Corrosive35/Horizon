@@ -1,0 +1,19 @@
+id = "roundcube"
+name = "Roundcube"
+category = "mail"
+website = "https://roundcube.net"
+icon = "roundcube"
+keywords = ["webmail", "mail", "e-mail", "courriel", "messagerie", "imap"]
+description = { fr = "Webmail", en = "Webmail" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "status:200"

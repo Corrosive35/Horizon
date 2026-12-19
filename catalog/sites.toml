@@ -268,6 +268,116 @@ keywords = ["proton", "mail", "courriel", "email", "chiffré", "encrypted"]
 description = { fr = "Messagerie chiffrée", en = "Encrypted email" }
 
 [[sites]]
+id = "fastmail"
+name = "Fastmail"
+category = "cloud"
+url = "https://app.fastmail.com"
+icon = "fastmail"
+keywords = ["mail", "courriel", "email", "jmap"]
+description = { fr = "Messagerie sans publicité", en = "Ad-free email" }
+
+[[sites]]
+id = "tuta"
+name = "Tuta"
+category = "cloud"
+url = "https://app.tuta.com"
+icon = "tuta"
+keywords = ["tutanota", "mail", "courriel", "email", "chiffré", "encrypted"]
+description = { fr = "Messagerie chiffrée", en = "Encrypted email" }
+
+[[sites]]
+id = "yahoo-mail"
+name = "Yahoo Mail"
+category = "cloud"
+url = "https://mail.yahoo.com"
+icon = "yahoo"
+keywords = ["yahoo", "mail", "courriel", "email"]
+description = { fr = "Messagerie de Yahoo", en = "Yahoo email" }
+
+[[sites]]
+id = "zoho-mail"
+name = "Zoho Mail"
+category = "cloud"
+url = "https://mail.zoho.com"
+icon = "zoho"
+keywords = ["zoho", "mail", "courriel", "email"]
+description = { fr = "Messagerie de Zoho", en = "Zoho email" }
+
+[[sites]]
+id = "orange-mail"
+name = "Mail Orange"
+category = "cloud"
+url = "https://messagerie.orange.fr"
+icon = "orange"
+keywords = ["orange", "wanadoo", "mail", "courriel", "email", "messagerie"]
+description = { fr = "Messagerie d'Orange", en = "Orange email" }
+
+[[sites]]
+id = "free-mail"
+name = "Webmail Free"
+category = "cloud"
+url = "https://webmail.free.fr"
+keywords = ["free", "freebox", "mail", "courriel", "email", "zimbra"]
+description = { fr = "Messagerie de Free", en = "Free (French ISP) email" }
+
+[[sites]]
+id = "sfr-mail"
+name = "SFR Mail"
+category = "cloud"
+url = "https://webmail.sfr.fr"
+keywords = ["sfr", "neuf", "red", "mail", "courriel", "email"]
+description = { fr = "Messagerie de SFR", en = "SFR email" }
+
+[[sites]]
+id = "laposte-mail"
+name = "laposte.net"
+category = "cloud"
+url = "https://www.laposte.net"
+keywords = ["la poste", "laposte", "mail", "courriel", "email"]
+description = { fr = "Messagerie de La Poste", en = "La Poste email" }
+
+[[sites]]
+id = "gmx"
+name = "GMX"
+category = "cloud"
+url = "https://www.gmx.fr"
+keywords = ["gmx", "mail", "courriel", "email"]
+description = { fr = "Messagerie de GMX", en = "GMX email" }
+
+[[sites]]
+id = "ovh-webmail"
+name = "OVHcloud Webmail"
+category = "cloud"
+url = "https://mail.ovh.net"
+icon = "ovh"
+keywords = ["ovh", "ovhcloud", "mail", "courriel", "email", "roundcube"]
+description = { fr = "Webmail des adresses OVHcloud", en = "Webmail for OVHcloud addresses" }
+
+[[sites]]
+id = "infomaniak-mail"
+name = "Infomaniak Mail"
+category = "cloud"
+url = "https://mail.infomaniak.com"
+keywords = ["infomaniak", "kmail", "mail", "courriel", "email"]
+description = { fr = "Messagerie suisse d'Infomaniak", en = "Infomaniak's Swiss email" }
+
+[[sites]]
+id = "mailbox-org"
+name = "mailbox.org"
+category = "cloud"
+url = "https://login.mailbox.org"
+keywords = ["mailbox", "mail", "courriel", "email"]
+description = { fr = "Messagerie allemande sans publicité", en = "Ad-free German email" }
+
+[[sites]]
+id = "posteo"
+name = "Posteo"
+category = "cloud"
+url = "https://posteo.de/webmail/"
+keywords = ["posteo", "mail", "courriel", "email"]
+description = { fr = "Messagerie allemande sans publicité", en = "Ad-free German email" }
+
+[[sites]]
 id = "icloud"
 name = "iCloud"
 category = "cloud"

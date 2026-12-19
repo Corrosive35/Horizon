@@ -1,0 +1,19 @@
+id = "snappymail"
+name = "SnappyMail"
+category = "mail"
+website = "https://snappymail.eu"
+icon = "snappymail"
+keywords = ["webmail", "mail", "e-mail", "courriel", "messagerie", "imap", "rainloop"]
+description = { fr = "Webmail léger, successeur de RainLoop", en = "Lightweight webmail, RainLoop's successor" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "http"
+port = 8888
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "status:200"

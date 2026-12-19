@@ -72,6 +72,9 @@ pub struct Api {
     pub generated_token: bool,
     #[serde(default)]
     pub min_version: Option<String>,
+    /// Secondes d'attente, au-delà du délai habituel : Mail-in-a-Box relance toutes ses vérifications à chaque appel.
+    #[serde(default, skip_serializing)]
+    pub timeout: Option<u64>,
     pub key_help: Localized,
     pub least_privilege: Localized,
     pub fields: Vec<Field>,

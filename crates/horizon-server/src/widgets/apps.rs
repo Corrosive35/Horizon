@@ -200,6 +200,8 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
             beszel_alerts,
         ),
         ("gotify", "messages") => one("/message?limit=100", gotify_messages),
+        ("mail-in-a-box", "status") => rpc("/system/status", json!({}), miab_status),
+        ("mailpit", "messages") => one("/info", mailpit_messages),
         ("nginx-proxy-manager", "proxy_hosts") => one("/reports/hosts", npm_hosts),
         ("nginx-proxy-manager", "certificates") => one("/nginx/certificates", npm_certificates),
         ("home-assistant", "entities") => Some(Plan {
@@ -1324,6 +1326,23 @@ fn gotify_messages(r: &[Value]) -> Option<Vec<Stat>> {
     ])
 }
 
+fn miab_status(r: &[Value]) -> Option<Vec<Stat>> {
+    let checks = r[0].as_array()?;
+    let count = |kind: &str| checks.iter().filter(|c| c["type"] == kind).count() as f64;
+    let (errors, warnings) = (count("error"), count("warning"));
+    Some(vec![
+        Stat::count("Erreurs", "Errors", errors).tone_if(errors > 0.0, Tone::Bad),
+        Stat::count("Avertissements", "Warnings", warnings).tone_if(warnings > 0.0, Tone::Warn),
+    ])
+}
+
+fn mailpit_messages(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Messages", "Messages", num(&r[0], "/Messages")?),
+        Stat::count("Non lus", "Unread", num(&r[0], "/Unread")?),
+    ])
+}
+
 fn mailcow_mailboxes(r: &[Value]) -> Option<Vec<Stat>> {
     let all = mailcow_list(&r[0])?;
     let fullest = all
@@ -1821,6 +1840,26 @@ mod tests {
             (json!(2.0), json!(1.0))
         );
         assert_eq!(value(&run("gotify", "messages", &[page(true)]), "Messages"), "2+");
+
+        let checks = json!([
+            { "type": "heading", "text": "System", "extra": [] },
+            { "type": "ok", "text": "SSH disallows password-based login.", "extra": [] },
+            { "type": "error", "text": "The IP address is listed in the Spamhaus ZEN blocklist.", "extra": [] },
+            { "type": "warning", "text": "There are 3 software packages that can be updated.", "extra": [] },
+            { "type": "warning", "text": "The SSL certificate expires in 12 days.", "extra": [] },
+        ]);
+        let miab = run("mail-in-a-box", "status", &[checks]);
+        assert_eq!(
+            (value(&miab, "Errors"), value(&miab, "Warnings")),
+            (json!(1.0), json!(2.0))
+        );
+
+        let info = json!({ "Version": "v1.27.0", "Messages": 42, "Unread": 5, "Tags": {} });
+        let mailpit = run("mailpit", "messages", &[info]);
+        assert_eq!(
+            (value(&mailpit, "Messages"), value(&mailpit, "Unread")),
+            (json!(42.0), json!(5.0))
+        );
         let states = [
             json!({ "entity_id": "sensor.salon", "state": "21.5", "attributes": { "friendly_name": "Salon", "unit_of_measurement": "°C" } }),
             json!({ "entity_id": "light.cuisine", "state": "on", "attributes": {} }),

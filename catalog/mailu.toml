@@ -1,0 +1,19 @@
+id = "mailu"
+name = "Mailu"
+category = "mail"
+website = "https://mailu.io"
+icon = "mailu"
+keywords = ["webmail", "mail", "e-mail", "courriel", "messagerie", "smtp", "imap", "serveur"]
+description = { fr = "Serveur de messagerie en conteneurs, avec webmail", en = "Containerized mail server, with webmail" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/webmail/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

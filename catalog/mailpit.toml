@@ -1,0 +1,44 @@
+id = "mailpit"
+name = "Mailpit"
+category = "mail"
+website = "https://mailpit.axllent.org"
+icon = "mailpit"
+keywords = ["mail", "e-mail", "courriel", "smtp", "test", "dev", "capture", "mailhog"]
+description = { fr = "Capture les e-mails de vos services pour les tester", en = "Catches your services' emails for testing" }
+studied = "2026-12-19"
+level = 3
+
+[access]
+scheme = "http"
+port = 8025
+path = "/"
+
+[health]
+kind = "http"
+path = "/livez"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://mailpit.axllent.org/docs/api-v1/"
+auth = "basic"
+key_help = { fr = "Rien à saisir si l'interface de Mailpit n'a pas de mot de passe. Sinon : un identifiant et son mot de passe de MP_UI_AUTH (ou du fichier --ui-auth-file).", en = "Nothing to enter if the Mailpit interface has no password. Otherwise: a username and its password from MP_UI_AUTH (or the --ui-auth-file file)." }
+least_privilege = { fr = "Mailpit n'a pas de compte en lecture seule ; Horizon ne fait que lire.", en = "Mailpit has no read-only account; Horizon only reads." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Identifiant", en = "Username" }
+optional = true
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "messages"
+name = { fr = "Messages captés et non lus", en = "Caught and unread messages" }

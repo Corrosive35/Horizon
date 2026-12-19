@@ -1,0 +1,44 @@
+id = "mail-in-a-box"
+name = "Mail-in-a-Box"
+category = "mail"
+website = "https://mailinabox.email"
+icon = "mail-in-a-box"
+keywords = ["mail", "e-mail", "courriel", "messagerie", "smtp", "imap", "serveur", "miab", "roundcube"]
+description = { fr = "Serveur de messagerie clés en main", en = "Turnkey mail server" }
+studied = "2026-12-19"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/admin"
+
+[health]
+kind = "http"
+path = "/admin/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/admin"
+docs = "https://mailinabox.email/api-docs.html"
+auth = "basic"
+timeout = 45
+key_help = { fr = "Saisissez l'e-mail et le mot de passe d'un administrateur de Mail-in-a-Box. Un compte protégé par la double authentification ne peut pas être utilisé : Mail-in-a-Box demande alors un code à chaque appel.", en = "Enter the email and password of a Mail-in-a-Box administrator. An account protected by two-factor authentication cannot be used: Mail-in-a-Box then asks for a code on every call." }
+least_privilege = { fr = "Mail-in-a-Box n'a pas de rôle en lecture seule : seul un administrateur voit l'état du serveur. Horizon chiffre le mot de passe et ne fait que lire.", en = "Mail-in-a-Box has no read-only role: only an administrator sees the server status. Horizon encrypts the password and only reads." }
+
+[[api.fields]]
+id = "email"
+label = { fr = "E-mail", en = "Email" }
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "status"
+name = { fr = "Vérifications d'état (erreurs, avertissements)", en = "Status checks (errors, warnings)" }
+refresh = "slow"

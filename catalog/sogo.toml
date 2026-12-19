@@ -1,0 +1,19 @@
+id = "sogo"
+name = "SOGo"
+category = "mail"
+website = "https://www.sogo.nu"
+icon = "sogo"
+keywords = ["webmail", "mail", "e-mail", "courriel", "messagerie", "agenda", "calendar", "contacts", "groupware"]
+description = { fr = "Webmail, agendas et contacts partagés", en = "Webmail, shared calendars and contacts" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/SOGo/"
+
+[health]
+kind = "http"
+path = "/SOGo/"
+expect = "reachable"

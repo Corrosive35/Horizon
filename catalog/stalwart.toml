@@ -1,0 +1,19 @@
+id = "stalwart"
+name = "Stalwart"
+category = "mail"
+website = "https://stalw.art"
+icon = "stalwart"
+keywords = ["mail", "e-mail", "courriel", "messagerie", "smtp", "imap", "jmap", "serveur"]
+description = { fr = "Serveur de messagerie et de collaboration tout-en-un", en = "All-in-one mail and collaboration server" }
+studied = "2026-12-19"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/admin"
+
+[health]
+kind = "http"
+path = "/healthz/ready"
+expect = "status:200"

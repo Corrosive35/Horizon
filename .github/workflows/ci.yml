@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main, dev]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -102,6 +103,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # `main` publie `latest`, `dev` publie `dev` : de quoi essayer sans toucher à l'image des utilisateurs.
+      # Un tag `v0.1.0` publie `0.1.0` et `0.1`.
+      - name: Étiquettes de l'image
+        id: meta
+        if: github.event_name == 'push'
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/corrosive35/horizon
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=long
+
       - name: Publication (amd64, arm64)
         if: github.event_name == 'push'
         uses: docker/build-push-action@v6
@@ -109,12 +125,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          # `main` publie `latest`, `dev` publie `dev` : de quoi essayer sans toucher à l'image des utilisateurs.
-          tags: |
-            ghcr.io/corrosive35/horizon:${{ github.ref_name == 'main' && 'latest' || 'dev' }}
-            ghcr.io/corrosive35/horizon:sha-${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

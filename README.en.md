@@ -5,7 +5,7 @@
 A self-hosted dashboard to organise your apps and shortcuts and share them with other users. Powerful, yet simple:
 one image, one volume, one port, and everything is configured from the interface.
 
-> Horizon is at a very early stage (version 0.1). Docker container discovery is coming in a future release.
+> Horizon is at a very early stage (version 0.1, see the [changelog](CHANGELOG.en.md)). Docker container discovery is coming in a future release.
 
 ## Installation
 

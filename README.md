@@ -5,7 +5,7 @@
 Tableau de bord auto-hébergé pour ranger vos applications et vos raccourcis, et les partager avec d'autres
 utilisateurs. Puissant, mais simple : une image, un volume, un port, et tout se règle depuis l'interface.
 
-> Horizon est en tout début de développement (version 0.1). La découverte des conteneurs Docker arrive dans une
+> Horizon est en tout début de développement (version 0.1, voir le [journal des versions](CHANGELOG.md)). La découverte des conteneurs Docker arrive dans une
 > prochaine version.
 
 ## Installation

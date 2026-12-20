@@ -1367,10 +1367,13 @@ impl Live {
             .filter(|(at, _)| at.elapsed() < 4 * WEATHER_TTL);
         let kept = fetched.map(|w| (now, w)).or(previous);
         let result = kept.as_ref().map(|(_, w)| w.clone());
-        cache.insert(key, WeatherCache {
-            fetched: kept,
-            tried: now,
-        });
+        cache.insert(
+            key,
+            WeatherCache {
+                fetched: kept,
+                tried: now,
+            },
+        );
         result
     }
 }

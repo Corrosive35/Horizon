@@ -741,7 +741,8 @@ mod tests {
             "caches": [{ "name": "cache", "status": "DISK_OK", "temp": null }] } } });
         let disks = (list("unraid", "disks").unwrap().parse)(&disks).unwrap();
         assert_eq!(disks.len(), 3);
-        assert_eq!((disks[0].detail.as_deref(), disks[0].temp_c), (Some("38 °C"), Some(38)));
+        assert_eq!(disks[0].detail.as_deref(), Some("38 °C"));
+        assert_eq!(disks[0].temp_c, Some(38));
         assert_eq!(
             (disks[1].state, disks[1].detail.as_deref()),
             (State::Error, Some("dsbl"))

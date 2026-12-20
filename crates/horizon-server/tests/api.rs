@@ -1758,10 +1758,18 @@ async fn weather_place_belongs_to_each_account() {
     let session = json_body(app.json("PATCH", "/api/me", me(place), Some(&lea)).await).await;
     assert_eq!(session["user"]["prefs"]["weather"]["name"], "Rennes");
     let admin = json_body(app.get("/api/session", Some(&c)).await).await;
-    assert!(admin["user"]["prefs"]["weather"].is_null(), "le lieu de lea ne change pas celui des autres");
+    assert!(
+        admin["user"]["prefs"]["weather"].is_null(),
+        "le lieu de lea ne change pas celui des autres"
+    );
 
     let response = app
-        .json("PATCH", "/api/me", me(json!({ "name": "Nulle part", "latitude": 120, "longitude": 0 })), Some(&lea))
+        .json(
+            "PATCH",
+            "/api/me",
+            me(json!({ "name": "Nulle part", "latitude": 120, "longitude": 0 })),
+            Some(&lea),
+        )
         .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }

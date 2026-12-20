@@ -5,6 +5,19 @@
 Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque version publie l'image
 `ghcr.io/corrosive35/horizon:<version>` ; `latest` suit la dernière.
 
+## [Non publié]
+
+### Ajouts
+
+- Catalogue : QBDL.Web.
+- Unraid : sur la tuile, durée de fonctionnement des conteneurs épinglés et température des disques épinglés.
+
+### Changements
+
+- La météo est propre à chaque utilisateur (Mon compte) ; les visiteurs n'en ont plus. Le lieu choisi jusqu'ici
+  est repris pour chaque compte.
+- Unraid et TrueNAS : plus de limite au nombre d'éléments épinglés sur une tuile.
+
 ## [0.1.0] - 2026-12-19
 
 Première version publiée.

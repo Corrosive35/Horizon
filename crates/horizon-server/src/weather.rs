@@ -4,7 +4,7 @@ use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::api::{AdminUser, ApiError};
+use crate::api::{ApiError, CurrentUser};
 use crate::app::AppState;
 
 const PLACE_NAME_MAX: usize = 100;
@@ -88,7 +88,7 @@ pub struct Found {
 }
 
 pub async fn search(
-    _: AdminUser,
+    _: CurrentUser,
     State(state): State<AppState>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Vec<Found>>, ApiError> {

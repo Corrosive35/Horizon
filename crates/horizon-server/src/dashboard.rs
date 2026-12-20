@@ -15,7 +15,6 @@ use crate::catalog::{self, Catalog};
 use crate::db::{DbError, now_ms};
 use crate::secrets::Secrets;
 use crate::users;
-use crate::weather::Place;
 
 const BOARD_NAME_MAX: usize = 40;
 const SECTION_NAME_MAX: usize = 60;
@@ -178,12 +177,11 @@ pub struct Appearance {
     pub tile_size: String,
     pub show_clock: bool,
     pub show_greeting: bool,
-    pub weather: Option<Place>,
     pub show_resources: bool,
 }
 
 impl Appearance {
-    pub(crate) fn validated(mut self) -> Result<Self, ApiError> {
+    pub(crate) fn validated(self) -> Result<Self, ApiError> {
         let accent_ok = self
             .accent
             .as_deref()
@@ -193,15 +191,11 @@ impl Appearance {
             "horizon" | "dawn" | "ocean" | "forest" | "plain"
         ) || !matches!(self.tile_size.as_str(), "small" | "medium" | "large")
             || !accent_ok
-            || !self.weather.as_ref().is_none_or(Place::is_valid)
         {
             return Err(ApiError::invalid(
                 "appearance_invalid",
                 "Réglages d'apparence invalides.",
             ));
-        }
-        if let Some(place) = &mut self.weather {
-            place.name = place.name.trim().to_owned();
         }
         Ok(self)
     }
@@ -215,7 +209,6 @@ impl Default for Appearance {
             tile_size: "medium".to_owned(),
             show_clock: true,
             show_greeting: true,
-            weather: None,
             show_resources: false,
         }
     }

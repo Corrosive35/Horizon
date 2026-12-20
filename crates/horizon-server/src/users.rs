@@ -579,11 +579,14 @@ struct MeRequest {
 async fn update_me(
     CurrentUser(me): CurrentUser,
     State(state): State<AppState>,
-    JsonBody(req): JsonBody<MeRequest>,
+    JsonBody(mut req): JsonBody<MeRequest>,
 ) -> Result<Json<SessionView>, ApiError> {
     let display_name = api::validate_display_name(Some(&req.display_name), &me.username)?;
     if !req.prefs.is_valid() {
         return Err(ApiError::invalid("prefs_invalid", "Préférences invalides."));
+    }
+    if let Some(place) = &mut req.prefs.weather {
+        place.name = place.name.trim().to_owned();
     }
     let prefs_json = serde_json::to_string(&req.prefs).map_err(ApiError::internal)?;
     let guest = state

@@ -2,6 +2,7 @@
   import { api, type Board, type Prefs, type Session, type User } from './api';
   import Dialog from './Dialog.svelte';
   import PasswordInput from './PasswordInput.svelte';
+  import PlacePicker from './PlacePicker.svelte';
   import SecuritySection from './SecuritySection.svelte';
   import { errorText, t } from './i18n';
 
@@ -83,6 +84,7 @@
         </select>
       </div>
     {/if}
+    <PlacePicker bind:place={prefs.weather} />
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
     {#if message}<p class="ok" role="status">{message}</p>{/if}
     <button class="btn btn-primary" type="submit">{t.save}</button>

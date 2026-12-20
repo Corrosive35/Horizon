@@ -2,6 +2,7 @@ export interface Prefs {
   theme: 'auto' | 'light' | 'dark';
   language: 'auto' | 'fr' | 'en';
   home_board: number | null;
+  weather: Place | null;
 }
 
 export interface User {
@@ -99,7 +100,6 @@ export interface Appearance {
   tile_size: TileSize;
   show_clock: boolean;
   show_greeting: boolean;
-  weather: Place | null;
   show_resources: boolean;
 }
 
@@ -234,6 +234,9 @@ export interface Item {
   detail?: string;
   /** Nouvelle image disponible (conteneur). */
   update?: boolean;
+  /** Durée approchée depuis le démarrage (conteneur). */
+  uptime_s?: number;
+  temp_c?: number;
   ops?: ItemOp[];
 }
 

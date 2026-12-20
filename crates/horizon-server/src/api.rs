@@ -15,6 +15,7 @@ use crate::app::AppState;
 use crate::auth;
 use crate::dashboard::{self, Audience};
 use crate::db::{DbError, now_ms};
+use crate::weather::Place;
 use crate::{icons, security, users};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -228,6 +229,7 @@ pub struct Prefs {
     pub theme: String,
     pub language: String,
     pub home_board: Option<i64>,
+    pub weather: Option<Place>,
 }
 
 impl Default for Prefs {
@@ -236,6 +238,7 @@ impl Default for Prefs {
             theme: "auto".to_owned(),
             language: "auto".to_owned(),
             home_board: None,
+            weather: None,
         }
     }
 }
@@ -248,6 +251,7 @@ impl Prefs {
     pub fn is_valid(&self) -> bool {
         matches!(self.theme.as_str(), "auto" | "light" | "dark")
             && matches!(self.language.as_str(), "auto" | "fr" | "en")
+            && self.weather.as_ref().is_none_or(Place::is_valid)
     }
 }
 

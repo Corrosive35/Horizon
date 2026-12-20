@@ -22,7 +22,6 @@ use crate::live::{self, Caller, Problem};
 use crate::net::{self, Pin, Trust};
 use crate::widgets::Request;
 
-const FAVORITES_MAX: usize = 6;
 const LOG_KEEP: i64 = 200;
 const LOG_SHOWN: i64 = 20;
 
@@ -494,12 +493,6 @@ pub(crate) fn valid_favorites(app: &crate::catalog::App, requested: Vec<String>)
         if !favorites.contains(&favorite) {
             favorites.push(favorite);
         }
-    }
-    if favorites.len() > FAVORITES_MAX {
-        return Err(invalid(
-            "favorites_too_many",
-            "Six éléments épinglés au plus par tuile.",
-        ));
     }
     Ok(favorites)
 }

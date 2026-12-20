@@ -1,0 +1,19 @@
+id = "qbdl-web"
+name = "QBDL.Web"
+category = "downloads"
+website = "https://github.com/Corrosive35/QBDL.Web"
+icon = "qbdl-web"
+keywords = ["qobuz", "musique", "music", "flac", "téléchargement", "download"]
+description = { fr = "Téléchargement de musique en haute qualité depuis Qobuz", en = "High-quality music downloads from Qobuz" }
+studied = "2026-12-20"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/healthz"
+expect = "status:200"

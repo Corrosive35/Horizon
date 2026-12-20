@@ -61,7 +61,8 @@ pub struct Live {
     /// apps limitent le nombre de sessions.
     sessions: Mutex<HashMap<i64, (String, String, Instant)>>,
     refresh: tokio::sync::Mutex<()>,
-    weather: Mutex<Option<WeatherCache>>,
+    /// Chaque compte choisit son lieu : une entrée par lieu demandé.
+    weather: Mutex<HashMap<String, WeatherCache>>,
     system: Sampler,
     /// Tuiles dont une action est en cours : une seule à la fois par app.
     busy: Mutex<HashSet<i64>>,
@@ -138,7 +139,6 @@ fn pace(catalog: &Catalog, app: &str, widget: &str) -> Refresh {
 }
 
 struct WeatherCache {
-    place: Place,
     fetched: Option<(Instant, Weather)>,
     tried: Instant,
 }
@@ -348,6 +348,7 @@ pub fn join(root: &Url, path: &str) -> Option<Url> {
 
 async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<LiveView>, ApiError> {
     let catalog = Arc::clone(&state.catalog);
+    let place = viewer.user.as_ref().and_then(|u| u.prefs.weather.clone());
     let admin = matches!(viewer.audience, Audience::Admin);
     let audience = viewer.audience;
     let (targets, appearance) = state.db.call(move |conn| targets(conn, &audience, &catalog)).await?;
@@ -355,7 +356,7 @@ async fn live(viewer: Viewer, State(state): State<AppState>) -> Result<Json<Live
     let weather = {
         let _guard = live.refresh.lock().await;
         refresh(&state, &targets).await;
-        match &appearance.weather {
+        match &place {
             Some(place) => live.weather(state.http.as_ref(), place).await,
             None => None,
         }
@@ -1336,9 +1337,10 @@ impl Caller<'_> {
 
 impl Live {
     async fn weather(&self, client: Option<&Client>, place: &Place) -> Option<Weather> {
+        let key = format!("{}|{}|{}", place.name, place.latitude, place.longitude);
         let (due, cached) = {
             let cache = lock(&self.weather);
-            match cache.as_ref().filter(|c| c.place == *place) {
+            match cache.get(&key) {
                 Some(c) => {
                     let fresh = c.fetched.as_ref().is_some_and(|(at, _)| at.elapsed() < WEATHER_TTL);
                     (
@@ -1358,15 +1360,14 @@ impl Live {
         };
         let now = Instant::now();
         let mut cache = lock(&self.weather);
+        cache.retain(|_, c| c.tried.elapsed() < 4 * WEATHER_TTL);
         let previous = cache
-            .take()
-            .filter(|c| c.place == *place)
+            .remove(&key)
             .and_then(|c| c.fetched)
             .filter(|(at, _)| at.elapsed() < 4 * WEATHER_TTL);
         let kept = fetched.map(|w| (now, w)).or(previous);
         let result = kept.as_ref().map(|(_, w)| w.clone());
-        *cache = Some(WeatherCache {
-            place: place.clone(),
+        cache.insert(key, WeatherCache {
             fetched: kept,
             tried: now,
         });

@@ -461,7 +461,15 @@
 {/if}
 
 {#if accountOpen && user}
-  <AccountDialog {user} boards={data?.boards ?? []} onsaved={onSession} onclose={() => (accountOpen = false)} />
+  <AccountDialog
+    {user}
+    boards={data?.boards ?? []}
+    onsaved={(s) => {
+      onSession(s);
+      void refreshLive();
+    }}
+    onclose={() => (accountOpen = false)}
+  />
 {/if}
 
 {#if usersOpen && user}

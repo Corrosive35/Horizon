@@ -272,6 +272,18 @@ const fr = {
   memory: 'Mémoire',
   disk: 'Disque',
   uptime: (days: number) => `Allumé depuis ${days} jour${days > 1 ? 's' : ''}`,
+  runningFor: (seconds: number) =>
+    seconds < 3600
+      ? `${Math.max(1, Math.floor(seconds / 60))} min`
+      : seconds < 86400
+        ? `${Math.floor(seconds / 3600)} h`
+        : seconds < 86400 * 60
+          ? `${Math.floor(seconds / 86400)} j`
+          : seconds < 86400 * 365
+            ? `${Math.floor(seconds / 2592000)} mois`
+            : `${Math.floor(seconds / 31536000)} an${seconds >= 2 * 31536000 ? 's' : ''}`,
+  runningForTitle: (span: string) => `En marche depuis ${span}`,
+  temperature: 'Température',
   statusUp: 'En ligne',
   statusDown: 'Hors ligne',
   statusMaintenance: 'En maintenance',
@@ -463,7 +475,6 @@ const fr = {
     item_missing: 'Cet élément n’existe plus : la liste a été rechargée.',
     integration_missing: 'Cette tuile n’est pas connectée à son application.',
     favorite_invalid: 'Élément épinglé invalide.',
-    favorites_too_many: 'Six éléments épinglés au plus par tuile.',
     internal: 'Erreur interne du serveur. Consultez le journal du conteneur.',
   } as Record<string, string>,
 };
@@ -737,6 +748,18 @@ const en: Messages = {
   memory: 'Memory',
   disk: 'Disk',
   uptime: (days: number) => `Up for ${days} day${days > 1 ? 's' : ''}`,
+  runningFor: (seconds: number) =>
+    seconds < 3600
+      ? `${Math.max(1, Math.floor(seconds / 60))} min`
+      : seconds < 86400
+        ? `${Math.floor(seconds / 3600)} h`
+        : seconds < 86400 * 60
+          ? `${Math.floor(seconds / 86400)} d`
+          : seconds < 86400 * 365
+            ? `${Math.floor(seconds / 2592000)} mo`
+            : `${Math.floor(seconds / 31536000)} y`,
+  runningForTitle: (span: string) => `Running for ${span}`,
+  temperature: 'Temperature',
   statusUp: 'Online',
   statusDown: 'Offline',
   statusMaintenance: 'Under maintenance',
@@ -928,7 +951,6 @@ const en: Messages = {
     item_missing: 'This item no longer exists: the list was reloaded.',
     integration_missing: 'This tile is not connected to its app.',
     favorite_invalid: 'Invalid pinned item.',
-    favorites_too_many: 'At most six pinned items per tile.',
     internal: 'Internal server error. Check the container log.',
   },
 };

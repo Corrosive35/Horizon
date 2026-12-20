@@ -83,7 +83,8 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer
   (confirmation pour arrêter) ; un conteneur qui a une nouvelle image est signalé, et « Mettre à jour » l'installe
-  (action à activer à part) ; l'étoile épingle un conteneur sur la tuile. La tuile Unraid peut aussi afficher les
+  (action à activer à part) ; l'étoile épingle sur la tuile autant de conteneurs, de VM ou de disques que vous le souhaitez,
+  avec la durée de fonctionnement des conteneurs et la température des disques. La tuile Unraid peut aussi afficher les
   notifications non lues et l'état du contrôle de parité. TrueNAS : le même panneau pour les
   applications et les VM. Pour ces deux systèmes, une seconde clé réservée aux actions laisse la clé de lecture en
   lecture seule. qBittorrent et Transmission : interrupteur de vitesse réduite ; SABnzbd, Deluge et NZBGet :
@@ -92,9 +93,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   commande, au plus une fois toutes les 5 minutes.
   Chaque action est notée dans un journal, visible dans la fenêtre de la tuile.
 - **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
-- **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, météo, ressources du
-  serveur). La météo vient d'[Open-Meteo](https://open-meteo.com), interrogé par le serveur avec les coordonnées
-  du lieu choisi.
+- **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, ressources du
+  serveur). La météo se choisit dans Mon compte : chaque utilisateur a la sienne, les visiteurs n'en ont pas. Elle
+  vient d'[Open-Meteo](https://open-meteo.com), interrogé par le serveur avec les coordonnées du lieu choisi.
 - **Partager** : menu du compte › Utilisateurs. Créez un compte, Horizon génère un lien d'invitation (valable
   7 jours, utilisable une fois) que vous envoyez à la personne : elle choisit elle-même son mot de passe. Les
   groupes (« Famille », « Médias »…) permettent de réserver un tableau, une section ou une tuile à certaines

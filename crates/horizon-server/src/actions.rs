@@ -31,6 +31,10 @@ pub struct Item {
     /// Nouvelle image disponible (conteneur Unraid) : seule condition de l'opération `update`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub update: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uptime_s: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temp_c: Option<i64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ops: Vec<Op>,
 }
@@ -433,11 +437,39 @@ fn unraid_containers(v: &Value) -> Option<Vec<Item>> {
                     },
                     detail: c["status"].as_str().map(str::to_owned),
                     update: c["isUpdateAvailable"].as_bool() == Some(true),
+                    uptime_s: c["status"].as_str().and_then(docker_uptime),
+                    temp_c: None,
                     ops: Vec::new(),
                 })
             })
             .collect(),
     ))
+}
+
+/// Docker ne donne que son texte d'état (« Up 3 days (healthy) ») : durée approchée, comme lui.
+fn docker_uptime(status: &str) -> Option<u64> {
+    let span = status.strip_prefix("Up ")?.split(" (").next()?.trim();
+    if span == "Less than a second" {
+        return Some(0);
+    }
+    let (count, unit) = match span.strip_prefix("About ") {
+        Some(unit) => (1, unit.trim_start_matches("an ").trim_start_matches("a ")),
+        None => {
+            let (count, unit) = span.split_once(' ')?;
+            (count.parse::<u64>().ok()?, unit)
+        }
+    };
+    let seconds = match unit.trim_end_matches('s') {
+        "second" => 1,
+        "minute" => 60,
+        "hour" => 3_600,
+        "day" => 86_400,
+        "week" => 604_800,
+        "month" => 2_592_000,
+        "year" => 31_536_000,
+        _ => return None,
+    };
+    Some(count * seconds)
 }
 
 fn unraid_vms(v: &Value) -> Option<Vec<Item>> {
@@ -456,6 +488,8 @@ fn unraid_vms(v: &Value) -> Option<Vec<Item>> {
                     },
                     detail: None,
                     update: false,
+                    uptime_s: None,
+                    temp_c: None,
                     ops: Vec::new(),
                 })
             })
@@ -474,18 +508,20 @@ fn unraid_disks(v: &Value) -> Option<Vec<Item>> {
             if status == "DISK_NP" {
                 continue;
             }
-            let temp = d["temp"].as_i64().map(|t| format!("{t} °C"));
+            let temp_c = d["temp"].as_i64();
             let ok = status == "DISK_OK";
             items.push(Item {
                 id: name.to_owned(),
                 name: name.to_owned(),
                 state: if ok { State::Ok } else { State::Error },
                 detail: if ok {
-                    temp
+                    temp_c.map(|t| format!("{t} °C"))
                 } else {
                     Some(status.trim_start_matches("DISK_").to_lowercase())
                 },
                 update: false,
+                uptime_s: None,
+                temp_c,
                 ops: Vec::new(),
             });
         }
@@ -509,6 +545,8 @@ fn truenas_apps(v: &Value) -> Option<Vec<Item>> {
                     },
                     detail: a["human_version"].as_str().map(str::to_owned),
                     update: false,
+                    uptime_s: None,
+                    temp_c: None,
                     ops: Vec::new(),
                 })
             })
@@ -532,6 +570,8 @@ fn truenas_vms(v: &Value) -> Option<Vec<Item>> {
                     },
                     detail: None,
                     update: false,
+                    uptime_s: None,
+                    temp_c: None,
                     ops: Vec::new(),
                 })
             })
@@ -653,6 +693,7 @@ mod tests {
         let items = (list("unraid", "containers").unwrap().parse)(&containers).unwrap();
         let items = with_ops("unraid", "containers", &["container_power".to_owned()], items);
         assert_eq!(items[0].name, "plex");
+        assert_eq!((items[0].uptime_s, items[1].uptime_s), (Some(3 * 86_400), None));
         let ops: Vec<&str> = items[0].ops.iter().map(|o| o.op).collect();
         assert_eq!(ops, ["restart", "stop"]);
         assert!(items[0].ops.iter().all(|o| o.confirm));
@@ -700,11 +741,23 @@ mod tests {
             "caches": [{ "name": "cache", "status": "DISK_OK", "temp": null }] } } });
         let disks = (list("unraid", "disks").unwrap().parse)(&disks).unwrap();
         assert_eq!(disks.len(), 3);
-        assert_eq!(disks[0].detail.as_deref(), Some("38 °C"));
+        assert_eq!((disks[0].detail.as_deref(), disks[0].temp_c), (Some("38 °C"), Some(38)));
         assert_eq!(
             (disks[1].state, disks[1].detail.as_deref()),
             (State::Error, Some("dsbl"))
         );
+    }
+
+    #[test]
+    fn docker_uptime_reads_the_status_text() {
+        assert_eq!(docker_uptime("Up 3 days (healthy)"), Some(3 * 86_400));
+        assert_eq!(docker_uptime("Up About an hour"), Some(3_600));
+        assert_eq!(docker_uptime("Up About a minute"), Some(60));
+        assert_eq!(docker_uptime("Up 1 second"), Some(1));
+        assert_eq!(docker_uptime("Up Less than a second"), Some(0));
+        assert_eq!(docker_uptime("Up 2 weeks (Paused)"), Some(2 * 604_800));
+        assert_eq!(docker_uptime("Exited (0) 2 hours ago"), None);
+        assert_eq!(docker_uptime("Up"), None);
     }
 
     #[test]

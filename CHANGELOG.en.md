@@ -5,6 +5,19 @@
 Version numbers follow [SemVer](https://semver.org/). Each version publishes the image
 `ghcr.io/corrosive35/horizon:<version>`; `latest` follows the newest one.
 
+## [Unreleased]
+
+### Added
+
+- Catalog: QBDL.Web.
+- Unraid: on the tile, how long pinned containers have been running and the temperature of pinned disks.
+
+### Changed
+
+- The weather belongs to each user (My account); guests no longer get one. The place chosen until now is kept for
+  every account.
+- Unraid and TrueNAS: no more limit on the number of items pinned on a tile.
+
 ## [0.1.0] - 2026-12-19
 
 First published version.

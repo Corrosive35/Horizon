@@ -1751,11 +1751,9 @@ async fn weather_place_belongs_to_each_account() {
     assert!(d["appearance"].get("weather").is_none());
 
     let lea = invite(&app, &c, "lea", "motdepasse2").await;
-    let me = |place: Value| {
-        json!({ "display_name": "lea", "prefs": { "theme": "auto", "language": "auto", "weather": place } })
-    };
-    let place = json!({ "name": " Rennes ", "latitude": 48.11, "longitude": -1.68 });
-    let session = json_body(app.json("PATCH", "/api/me", me(place), Some(&lea)).await).await;
+    let mut me = json!({ "display_name": "lea", "prefs": { "theme": "auto", "language": "auto" } });
+    me["prefs"]["weather"] = json!({ "name": " Rennes ", "latitude": 48.11, "longitude": -1.68 });
+    let session = json_body(app.json("PATCH", "/api/me", me.clone(), Some(&lea)).await).await;
     assert_eq!(session["user"]["prefs"]["weather"]["name"], "Rennes");
     let admin = json_body(app.get("/api/session", Some(&c)).await).await;
     assert!(
@@ -1763,14 +1761,8 @@ async fn weather_place_belongs_to_each_account() {
         "le lieu de lea ne change pas celui des autres"
     );
 
-    let response = app
-        .json(
-            "PATCH",
-            "/api/me",
-            me(json!({ "name": "Nulle part", "latitude": 120, "longitude": 0 })),
-            Some(&lea),
-        )
-        .await;
+    me["prefs"]["weather"]["latitude"] = json!(120);
+    let response = app.json("PATCH", "/api/me", me, Some(&lea)).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 

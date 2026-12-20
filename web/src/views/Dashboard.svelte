@@ -22,6 +22,7 @@
   import SearchPalette from '../lib/SearchPalette.svelte';
   import TileDialog from '../lib/TileDialog.svelte';
   import UsersDialog from '../lib/UsersDialog.svelte';
+  import WeatherDialog from '../lib/WeatherDialog.svelte';
   import VisibilityDialog from '../lib/VisibilityDialog.svelte';
   import { ask } from '../lib/confirm.svelte';
   import { errorText, greeting, locale, t } from '../lib/i18n';
@@ -45,6 +46,7 @@
   let searchOpen = $state(false);
   let appearanceOpen = $state(false);
   let accountOpen = $state(false);
+  let weatherOpen = $state(false);
   let usersOpen = $state(false);
   let backupOpen = $state(false);
   let boardVisibilityOpen = $state(false);
@@ -73,6 +75,7 @@
     searchOpen ||
       appearanceOpen ||
       accountOpen ||
+      weatherOpen ||
       usersOpen ||
       backupOpen ||
       boardVisibilityOpen ||
@@ -350,7 +353,7 @@
   </header>
 
   <main>
-    {#if data && (data.appearance.show_clock || data.appearance.show_greeting || live?.weather || live?.resources)}
+    {#if data && (data.appearance.show_clock || data.appearance.show_greeting || live?.weather || live?.resources || (editing && user))}
       <section class="hero">
         {#if data.appearance.show_clock}
           <p class="time">{time}</p>
@@ -359,7 +362,13 @@
         {#if data.appearance.show_greeting}
           <h1>{greeting(now)}{user ? `, ${user.display_name}` : ''}</h1>
         {/if}
-        {#if live}<InfoBar {live} />{/if}
+        {#if live}
+          <InfoBar
+            {live}
+            place={user?.prefs.weather?.name}
+            onweather={editing && user ? () => (weatherOpen = true) : undefined}
+          />
+        {/if}
       </section>
     {/if}
 
@@ -469,6 +478,17 @@
       void refreshLive();
     }}
     onclose={() => (accountOpen = false)}
+  />
+{/if}
+
+{#if weatherOpen && user}
+  <WeatherDialog
+    {user}
+    onsaved={(s) => {
+      onSession(s);
+      void refreshLive();
+    }}
+    onclose={() => (weatherOpen = false)}
   />
 {/if}
 

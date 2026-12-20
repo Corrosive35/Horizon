@@ -14,8 +14,8 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 
 ### Changed
 
-- The weather belongs to each user (My account); guests no longer get one. The place chosen until now is kept for
-  every account.
+- The weather belongs to each user (My account, or "Add the weather" in edit mode); guests no longer get
+  one. The place chosen until now is kept for every account.
 - Unraid and TrueNAS: no more limit on the number of items pinned on a tile.
 
 ## [0.1.0] - 2026-12-19

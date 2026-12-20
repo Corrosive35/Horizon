@@ -94,8 +94,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   Chaque action est notée dans un journal, visible dans la fenêtre de la tuile.
 - **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
 - **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, ressources du
-  serveur). La météo se choisit dans Mon compte : chaque utilisateur a la sienne, les visiteurs n'en ont pas. Elle
-  vient d'[Open-Meteo](https://open-meteo.com), interrogé par le serveur avec les coordonnées du lieu choisi.
+  serveur). La météo se choisit dans Mon compte, ou en mode Modifier depuis la barre sous l'horloge : chaque
+  utilisateur a la sienne, les visiteurs n'en ont pas. Elle vient d'[Open-Meteo](https://open-meteo.com),
+  interrogé par le serveur avec les coordonnées du lieu choisi.
 - **Partager** : menu du compte › Utilisateurs. Créez un compte, Horizon génère un lien d'invitation (valable
   7 jours, utilisable une fois) que vous envoyez à la personne : elle choisit elle-même son mot de passe. Les
   groupes (« Famille », « Médias »…) permettent de réserver un tableau, une section ou une tuile à certaines

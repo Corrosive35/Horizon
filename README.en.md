@@ -84,8 +84,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   Every action is recorded in a log, shown in the tile dialog.
 - **Find**: press `/` (or Ctrl+K) to search all tiles.
 - **Customise**: account menu › Appearance (background, color, tile size, clock, server resources). The weather
-  is chosen in My account: each user has their own, guests have none. It comes from
-  [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the chosen place.
+  is chosen in My account, or in edit mode from the bar under the clock: each user has their own, guests have
+  none. It comes from [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the
+  chosen place.
 - **Share**: account menu › Users. Create an account and Horizon generates an invitation link (valid 7 days,
   single use) to send to the person: they choose their own password. Groups ("Family", "Media"…) let you restrict
   a board, a section or a tile to some people; each account also has its personal group, to share with a single

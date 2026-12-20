@@ -55,7 +55,7 @@
       {item.name}<span class="sr-only"> ({t.itemGroups[item.state]})</span>
       {#if compact && item.uptime_s != null}
         {@const span = t.runningFor(item.uptime_s)}
-        <small title={t.runningForTitle(span)}>{span}</small>
+        <small title={t.runningForTitle(span)}>{t.upFor(span)}</small>
       {:else if compact && item.temp_c != null}
         <small title={t.temperature}>{item.temp_c} °C</small>
       {:else if item.detail && !compact}<small>{item.detail}</small>{/if}
@@ -127,6 +127,12 @@
     min-width: 0;
     display: grid;
     overflow-wrap: anywhere;
+  }
+  .compact .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
   }
   .name small {
     color: var(--muted);

@@ -14,8 +14,8 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 
 ### Changements
 
-- La météo est propre à chaque utilisateur (Mon compte) ; les visiteurs n'en ont plus. Le lieu choisi jusqu'ici
-  est repris pour chaque compte.
+- La météo est propre à chaque utilisateur (Mon compte, ou « Ajouter la météo » en mode Modifier) ; les
+  visiteurs n'en ont plus. Le lieu choisi jusqu'ici est repris pour chaque compte.
 - Unraid et TrueNAS : plus de limite au nombre d'éléments épinglés sur une tuile.
 
 ## [0.1.0] - 2026-12-19

@@ -4,7 +4,7 @@
   import { t } from './i18n';
   import WeatherIcon from './WeatherIcon.svelte';
 
-  let { live }: { live: LiveData } = $props();
+  let { live, place, onweather }: { live: LiveData; place?: string; onweather?: () => void } = $props();
 
   const degrees = (v: number) => `${Math.round(v)}°`;
   const share = (u: Usage) => (u.total > 0 ? (u.used / u.total) * 100 : 0);
@@ -27,15 +27,24 @@
   );
 </script>
 
-{#if live.weather || meters.length}
+{#snippet weather(w: NonNullable<LiveData['weather']>)}
+  <WeatherIcon code={w.code} day={w.is_day} />
+  <span class="temp">{degrees(w.temperature)}</span>
+  <span class="meta"><strong>{w.place}</strong><small>{t.weatherRange(degrees(w.min), degrees(w.max))}</small></span>
+{/snippet}
+
+{#if live.weather || meters.length || onweather}
   <div class="info">
-    {#if live.weather}
-      {@const w = live.weather}
-      <div class="chip" title={t.weatherIn(w.place)}>
-        <WeatherIcon code={w.code} day={w.is_day} />
-        <span class="temp">{degrees(w.temperature)}</span>
-        <span class="meta"><strong>{w.place}</strong><small>{t.weatherRange(degrees(w.min), degrees(w.max))}</small></span>
-      </div>
+    {#if live.weather && onweather}
+      <button class="chip editable" type="button" title={t.weatherChange} onclick={onweather}>
+        {@render weather(live.weather)}
+      </button>
+    {:else if live.weather}
+      <div class="chip" title={t.weatherIn(live.weather.place)}>{@render weather(live.weather)}</div>
+    {:else if onweather}
+      <button class="chip add" type="button" title={place ? t.weatherChange : undefined} onclick={onweather}
+        >{place ?? `+ ${t.weatherAdd}`}</button
+      >
     {/if}
     {#each meters as m (m.label)}
       <div class="chip meter" title={uptime ? `${m.detail} · ${uptime}` : m.detail}>
@@ -62,6 +71,24 @@
     border: 1px solid var(--border);
     border-radius: 999px;
     background: color-mix(in srgb, var(--surface) 80%, transparent);
+  }
+  button.chip {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .chip.editable,
+  .chip.add {
+    border-style: dashed;
+    border-color: var(--accent);
+  }
+  .chip.add {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  button.chip:hover,
+  button.chip:focus-visible {
+    background: var(--accent-soft);
   }
   .temp {
     font-size: 1.25rem;

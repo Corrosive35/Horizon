@@ -264,6 +264,8 @@ const fr = {
   weatherSearch: 'Rechercher une ville…',
   weatherNone: 'Aucun lieu choisi : la météo n’est pas affichée.',
   weatherRemove: 'Retirer',
+  weatherAdd: 'Ajouter la météo',
+  weatherChange: 'Changer de ville',
   weatherHint: 'Prévisions d’Open-Meteo (open-meteo.com), demandées par le serveur avec les coordonnées du lieu.',
   weatherNoResult: 'Aucune ville trouvée.',
   weatherIn: (place: string) => `Météo à ${place}`,
@@ -283,6 +285,7 @@ const fr = {
             ? `${Math.floor(seconds / 2592000)} mois`
             : `${Math.floor(seconds / 31536000)} an${seconds >= 2 * 31536000 ? 's' : ''}`,
   runningForTitle: (span: string) => `En marche depuis ${span}`,
+  upFor: (span: string) => `up ${span}`,
   temperature: 'Température',
   statusUp: 'En ligne',
   statusDown: 'Hors ligne',
@@ -740,6 +743,8 @@ const en: Messages = {
   weatherSearch: 'Search for a city…',
   weatherNone: 'No place chosen: the weather is not shown.',
   weatherRemove: 'Remove',
+  weatherAdd: 'Add the weather',
+  weatherChange: 'Change city',
   weatherHint: 'Forecasts from Open-Meteo (open-meteo.com), requested by the server with the place coordinates.',
   weatherNoResult: 'No city found.',
   weatherIn: (place: string) => `Weather in ${place}`,
@@ -759,6 +764,7 @@ const en: Messages = {
             ? `${Math.floor(seconds / 2592000)} mo`
             : `${Math.floor(seconds / 31536000)} y`,
   runningForTitle: (span: string) => `Running for ${span}`,
+  upFor: (span: string) => `up ${span}`,
   temperature: 'Temperature',
   statusUp: 'Online',
   statusDown: 'Offline',

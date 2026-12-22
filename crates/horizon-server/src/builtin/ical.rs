@@ -85,7 +85,11 @@ pub fn parse(text: &str, from: i64, to: i64) -> Option<Vec<Row>> {
 
 /// La fin d'un événement est exclue : une journée entière finit le lendemain à minuit.
 fn last_day(end: &Stamp) -> i64 {
-    if end.secs.unwrap_or(0) == 0 { end.day - 1 } else { end.day }
+    if end.secs.unwrap_or(0) == 0 {
+        end.day - 1
+    } else {
+        end.day
+    }
 }
 
 fn row(e: &Event, start: &Stamp, day: i64, calendar: &str) -> Row {
@@ -315,7 +319,9 @@ impl Rule {
 fn week_day(value: &str) -> Option<(i64, i64)> {
     let split = value.len().checked_sub(2)?;
     let (rank, name) = (value.get(..split)?, value.get(split..)?);
-    let day = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"].iter().position(|d| *d == name)?;
+    let day = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+        .iter()
+        .position(|d| *d == name)?;
     let rank = if rank.is_empty() { 0 } else { rank.parse().ok()? };
     Some((rank, i64::try_from(day).ok()?))
 }

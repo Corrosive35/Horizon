@@ -2668,7 +2668,8 @@ mod tests {
         let body = json!({ "workflow_runs": [{ "status": "failure", "prettyref": "dev" }] });
         let forgejo = run("forgejo", "workflow", &[body]);
         assert_eq!(value(&forgejo, "CI dev"), json!({ "fr": "échouée", "en": "failed" }));
-        let body = json!({ "workflow_runs": [{ "status": "completed", "conclusion": "success", "head_branch": "main" }] });
+        let body =
+            json!({ "workflow_runs": [{ "status": "completed", "conclusion": "success", "head_branch": "main" }] });
         let gitea = run("gitea", "workflow", &[body]);
         assert_eq!(value(&gitea, "CI main"), json!({ "fr": "réussie", "en": "passed" }));
 

@@ -26,6 +26,7 @@ docs = "https://github.com/ollama/ollama/blob/main/docs/api.md"
 auth = "none"
 key_help = { fr = "Rien à saisir : Ollama n'a pas de clé. S'il ne répond pas depuis un autre conteneur, réglez OLLAMA_HOST sur 0.0.0.0.", en = "Nothing to enter: Ollama has no key. If it does not answer from another container, set OLLAMA_HOST to 0.0.0.0." }
 least_privilege = { fr = "Horizon ne lit que la liste des modèles.", en = "Horizon only reads the list of models." }
+fields = []
 
 [[widgets]]
 id = "models"

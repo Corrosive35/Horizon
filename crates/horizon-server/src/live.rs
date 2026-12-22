@@ -21,6 +21,7 @@ use tokio::task::JoinSet;
 use crate::actions::{self, Item, Kind, Toggle};
 use crate::api::{ApiError, Viewer};
 use crate::app::AppState;
+use crate::builtin;
 use crate::catalog::{Api, Catalog, Refresh};
 use crate::dashboard::{self, Appearance, Audience};
 use crate::db::DbError;
@@ -28,7 +29,7 @@ use crate::net::{self, Pin, Trust};
 use crate::rpc::Rpc;
 use crate::system::{Resources, Sampler};
 use crate::weather::{self, Place, Weather};
-use crate::widgets::{self, Ctx, Request, Stat};
+use crate::widgets::{self, Ctx, Request, Row, Stat};
 
 const STATUS_TTL: Duration = Duration::from_secs(25);
 /// Rythme des appels de la page sans widget rapide affiché.
@@ -41,8 +42,11 @@ const WEATHER_RETRY: Duration = Duration::from_secs(120);
 const FORGET_AFTER: Duration = Duration::from_secs(3600);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(6);
 pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_BODY: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_SMALL_BODY: usize = 64 * 1024;
+const MAX_IMAGE: usize = 2 * 1024 * 1024;
+/// Un widget sans application n'a pas d'adresse ; celle-ci n'est jamais contactée.
+const BUILTIN_ROOT: &str = "http://builtin.invalid/";
 const COMMAND_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const PARALLEL: usize = 8;
 
@@ -182,6 +186,17 @@ impl Live {
         lock(&self.sessions).clear();
     }
 
+    /// Chemin d'une affiche chez l'application, d'après sa clé. Seules celles des dernières données lues existent :
+    /// le navigateur ne peut pas en demander une autre.
+    pub(crate) fn poster(&self, tile: i64, key: &str) -> Option<String> {
+        let cache = lock(&self.widgets);
+        let widgets = cache.get(&tile)?.widgets.values();
+        let row = widgets
+            .flat_map(|(_, w)| &w.rows)
+            .find(|r| r.poster.as_deref() == Some(key))?;
+        Some(row.poster_path.clone())
+    }
+
     pub(crate) fn begin(&self, tile: i64) -> bool {
         lock(&self.busy).insert(tile)
     }
@@ -239,6 +254,10 @@ pub struct WidgetLive {
     id: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     stats: Vec<Stat>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rows: Vec<Row>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<Problem>,
 }
@@ -248,6 +267,8 @@ impl WidgetLive {
         Self {
             id: id.to_owned(),
             stats: Vec::new(),
+            rows: Vec::new(),
+            text: None,
             error: Some(problem),
         }
     }
@@ -444,7 +465,11 @@ fn targets(conn: &Connection, audience: &Audience, catalog: &Catalog) -> Result<
         let url: String = r.get(1)?;
         let app = r.get::<_, Option<String>>(2)?.and_then(|a| catalog.get(&a));
         let address = r.get::<_, Option<String>>(4)?.unwrap_or(url);
-        let root = app_root(&address, app.map(|a| a.access.path.as_str()));
+        let root = if app.is_some_and(|a| a.builtin) {
+            Url::parse(BUILTIN_ROOT).ok()
+        } else {
+            app_root(&address, app.map(|a| a.access.path.as_str()))
+        };
         let probe = match (r.get::<_, bool>(3)?, &root) {
             (true, Some(root)) => match app {
                 Some(app) => join(root, &app.health.path).map(|u| (u, app.health.maintenance.clone())),
@@ -577,9 +602,14 @@ async fn refresh(state: &AppState, targets: &[Target]) {
                 key: i.key.clone(),
             };
             let (live, catalog, limit) = (Arc::clone(live), Arc::clone(&state.catalog), Arc::clone(&limit));
+            let http = state.http.clone();
             jobs.spawn(async move {
                 let _permit = limit.acquire_owned().await;
-                job.run(&live, &catalog).await
+                if catalog.get(&job.app_id).is_some_and(|a| a.builtin) {
+                    job.run_builtin(&live, http.as_ref()).await
+                } else {
+                    job.run(&live, &catalog).await
+                }
             });
         }
     }
@@ -747,7 +777,7 @@ fn envelope_error(value: &Value) -> Option<&'static str> {
     })
 }
 
-async fn read(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>, Problem> {
+pub(crate) async fn read(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>, Problem> {
     let mut data = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| Problem::new(net::failure(&e)))? {
         if data.len() + chunk.len() > cap {
@@ -758,7 +788,7 @@ async fn read(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>, Pr
     Ok(data)
 }
 
-fn check(code: u16) -> Result<(), Problem> {
+pub(crate) fn check(code: u16) -> Result<(), Problem> {
     match code {
         200..=299 => Ok(()),
         300..=399 => Err(Problem::new("redirected")),
@@ -835,18 +865,47 @@ async fn fetch_once(
     result
 }
 
-fn parsed(widget: &str, plan: &widgets::Plan, bodies: &[Value]) -> WidgetLive {
-    match (plan.parse)(bodies) {
-        Some(stats) => WidgetLive {
+fn parsed(app: &str, widget: &str, plan: &widgets::Plan, bodies: &[Value], ctx: &Ctx) -> WidgetLive {
+    let rows = match widgets::rows(app, widget) {
+        Some(parse) => parse(bodies, ctx),
+        None => Some(Vec::new()),
+    };
+    match ((plan.parse)(bodies), rows) {
+        (Some(stats), Some(rows)) => WidgetLive {
             id: widget.to_owned(),
             stats,
+            rows,
+            text: None,
             error: None,
         },
-        None => WidgetLive::failed(widget, Problem::new("bad_response")),
+        _ => WidgetLive::failed(widget, Problem::new("bad_response")),
     }
 }
 
 impl Job {
+    async fn run_builtin(self, live: &Live, http: Option<&Client>) -> Done {
+        let today = crate::db::now_ms().div_euclid(86_400_000);
+        let strict = live.api_client.as_ref();
+        let widget = match builtin::run(&self.app_id, &self.fields, http, strict, today).await {
+            Ok(content) => WidgetLive {
+                id: builtin::WIDGET.to_owned(),
+                stats: content.stats,
+                rows: content.rows,
+                text: content.text,
+                error: None,
+            },
+            Err(problem) => WidgetLive::failed(builtin::WIDGET, problem),
+        };
+        Done::Widgets {
+            id: self.id,
+            key: self.key,
+            fresh: vec![widget],
+            actions: None,
+            retry: true,
+            pin: None,
+        }
+    }
+
     async fn run(self, live: &Live, catalog: &Catalog) -> Done {
         let done = |fresh, actions, retry, pin| Done::Widgets {
             id: self.id,
@@ -918,7 +977,7 @@ impl Job {
                     break;
                 }
                 Some(p) => fresh.push(WidgetLive::failed(widget, p)),
-                None => fresh.push(parsed(widget, &plan, &bodies)),
+                None => fresh.push(parsed(&self.app_id, widget, &plan, &bodies, &ctx)),
             }
         }
         if let Some(problem) = &stop {
@@ -941,7 +1000,7 @@ impl Job {
                     .map(|r| memo.get(&memo_key(r))?.as_ref().ok().cloned())
                     .collect();
                 if let Some(bodies) = bodies.filter(|b| !b.is_empty()) {
-                    fresh.push(parsed(widget, &plan, &bodies));
+                    fresh.push(parsed(&self.app_id, widget, &plan, &bodies, &ctx));
                 }
             }
         }
@@ -1085,7 +1144,12 @@ impl Caller<'_> {
                     None => self.client.get(url.clone()),
                 },
             };
-            let mut builder = self.authorize(builder, token.as_deref());
+            let accept = if self.api.kind == "prometheus" {
+                "text/plain"
+            } else {
+                "application/json"
+            };
+            let mut builder = self.authorize(builder, token.as_deref(), accept);
             if let Some(secs) = self.api.timeout {
                 builder = builder.timeout(Duration::from_secs(secs));
             }
@@ -1118,6 +1182,20 @@ impl Caller<'_> {
             }
         }
         Err(Problem::new("auth_failed"))
+    }
+
+    /// Affiche d'une lecture en cours : seules les images sont relayées, SVG exclus.
+    pub(crate) async fn image(&self, relative: &str) -> Result<(&'static str, Vec<u8>), Problem> {
+        let path = format!("{}{relative}", self.api.base.trim_end_matches('/'));
+        let url = join(self.root, &path).ok_or_else(|| Problem::new("unreachable"))?;
+        let builder = self.authorize(self.client.get(url), None, "image/*");
+        let response = builder.send().await.map_err(|e| self.network(&e))?;
+        check(response.status().as_u16())?;
+        let data = read(response, MAX_IMAGE).await?;
+        match crate::icons::sniff(&data) {
+            Some(mime) if mime != "image/svg+xml" => Ok((mime, data)),
+            _ => Err(Problem::new("bad_response")),
+        }
     }
 
     fn decode(&self, body: &[u8], graphql: bool) -> Result<Value, Problem> {
@@ -1235,19 +1313,17 @@ impl Caller<'_> {
             .unwrap_or_default()
     }
 
-    fn authorize(&self, builder: RequestBuilder, token: Option<&str>) -> RequestBuilder {
+    fn authorize(&self, builder: RequestBuilder, token: Option<&str>, accept: &str) -> RequestBuilder {
         let api = self.api;
-        let accept = if api.kind == "prometheus" {
-            "text/plain"
-        } else {
-            "application/json"
-        };
         let mut b = builder.header(header::ACCEPT, accept);
+        // Un en-tête peut porter une seconde clé (Komodo : clé et secret).
         for (name, value) in &api.extra_headers {
-            b = b.header(name.as_str(), value.as_str());
+            b = b.header(name.as_str(), template(value, self.fields, false));
         }
         match api.auth.as_str() {
             "header" => b.header(api.header.as_deref().unwrap_or_default(), self.key_value()),
+            // Jeton facultatif laissé vide (ntfy) : un en-tête vide serait refusé.
+            "bearer" if self.key_value().is_empty() => b,
             "bearer" => b.bearer_auth(self.key_value()),
             "authorization" => b.header(
                 header::AUTHORIZATION,
@@ -1297,12 +1373,25 @@ impl Caller<'_> {
         let (method, path) = session.login.split_once(' ').unwrap_or(("POST", "/"));
         let url = join(self.root, path).ok_or_else(|| Problem::new("unreachable"))?;
         let method = Method::from_bytes(method.as_bytes()).unwrap_or(Method::POST);
+        let (content_type, body) = if session.form {
+            let encoded: HashMap<String, String> = self
+                .fields
+                .iter()
+                .map(|(k, v)| (k.clone(), widgets::encode(v)))
+                .collect();
+            (
+                "application/x-www-form-urlencoded",
+                template(&session.body, &encoded, false),
+            )
+        } else {
+            ("application/json", template(&session.body, self.fields, true))
+        };
         let response = self
             .client
             .request(method, url)
-            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CONTENT_TYPE, content_type)
             .header(header::ACCEPT, "application/json")
-            .body(template(&session.body, self.fields, true))
+            .body(body)
             .send()
             .await
             .map_err(|e| self.network(&e))?;
@@ -1321,6 +1410,13 @@ impl Caller<'_> {
                 .find(|(cookie, value)| cookie == name && !value.is_empty())
                 .map(|(_, value)| value.to_owned())
                 .ok_or_else(|| Problem::new("auth_failed"))?
+        } else if let Some(prefix) = &session.line {
+            let body = read(response, MAX_SMALL_BODY).await?;
+            String::from_utf8_lossy(&body)
+                .lines()
+                .find_map(|l| l.strip_prefix(prefix.as_str()))
+                .map(|token| token.trim().to_owned())
+                .ok_or_else(|| Problem::new("bad_response"))?
         } else {
             let body = read(response, MAX_SMALL_BODY).await?;
             let value: Value = serde_json::from_slice(&body).map_err(|_| Problem::new("bad_response"))?;
@@ -1389,6 +1485,8 @@ mod tests {
         let ok = |id: &str| WidgetLive {
             id: id.to_owned(),
             stats: Vec::new(),
+            rows: Vec::new(),
+            text: None,
             error: None,
         };
         let down = |id: &str| WidgetLive::failed(id, Problem::new("unreachable"));

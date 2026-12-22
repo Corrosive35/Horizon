@@ -67,6 +67,10 @@ name = { fr = "Notifications non lues", en = "Unread notifications" }
 id = "parity"
 name = { fr = "Contrôle de parité", en = "Parity check" }
 
+[[widgets]]
+id = "ups"
+name = { fr = "Onduleur", en = "UPS" }
+
 [[lists]]
 id = "containers"
 name = { fr = "Conteneurs", en = "Containers" }

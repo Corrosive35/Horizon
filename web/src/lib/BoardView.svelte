@@ -11,16 +11,19 @@
     type Section,
     type Tile,
     type TileSize,
+    type WidgetLive,
   } from './api';
   import AccessBadge from './AccessBadge.svelte';
   import { arrange, firstFree, type Arrangement, type Cell, type GridItem } from './grid';
   import { statusText } from './format';
   import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
+  import TileRows from './TileRows.svelte';
   import TileStats from './TileStats.svelte';
   import TileCommand from './TileCommand.svelte';
   import TileToggle from './TileToggle.svelte';
   import VisibilityDialog from './VisibilityDialog.svelte';
+  import WidgetTile from './WidgetTile.svelte';
   import { ask } from './confirm.svelte';
   import { t } from './i18n';
 
@@ -73,6 +76,12 @@
     return (
       admin && (!!t?.toggles?.length || !!t?.favorites?.length || hasPanel(tile) || commandsOf(tile).length > 0)
     );
+  }
+
+  // Listes d'une application (lectures en cours, sorties…), affichées sous ses chiffres. Un widget au repos se tait.
+  function listsOf(tile: Tile): WidgetLive[] {
+    if (!tile.url) return [];
+    return live?.tiles[tile.id]?.widgets?.filter((w) => w.rows?.length) ?? [];
   }
 
   // Copie locale de la disposition, remplacée dès que le serveur renvoie le tableau.
@@ -672,19 +681,38 @@
                 {/if}
               </div>
             {:else if isIcon(tile)}
-              <a
+              <svelte:element
+                this={tile.url ? 'a' : 'div'}
                 class="tile icon"
                 style:grid-column="{c.x + 1} / span {c.w}"
                 style:grid-row="{c.y + 1} / span {c.h}"
-                href={tile.url}
-                target={tile.new_tab ? '_blank' : undefined}
-                rel="noopener noreferrer"
+                href={tile.url || undefined}
+                target={tile.url && tile.new_tab ? '_blank' : undefined}
+                rel={tile.url ? 'noopener noreferrer' : undefined}
+                role={tile.url ? undefined : 'img'}
                 title={tile.name}
                 aria-label={tile.name}
               >
                 {@render statusDot(tile)}
                 <TileIcon icon={tile.icon} name={tile.name} size={iconOnlySize} />
-              </a>
+              </svelte:element>
+            {:else if !tile.url}
+              <div
+                class="tile listed"
+                class:fixed={tile.height !== null}
+                style:grid-column="{c.x + 1} / span {c.w}"
+                style:grid-row="{c.y + 1} / span {c.h}"
+              >
+                <div class="body" {@attach tile.height === null && fitRows(tile.id)}>
+                  <div class="head">
+                    <TileIcon icon={tile.icon} name={tile.name} size={24} />
+                    <span class="name" title={tile.description || undefined}>{tile.name}</span>
+                  </div>
+                  <div class="content">
+                    <WidgetTile {tile} live={live?.tiles[tile.id]} {admin} full={tile.height !== null} />
+                  </div>
+                </div>
+              </div>
             {:else if hasControls(tile)}
               {@const lt = live?.tiles[tile.id]}
               <div
@@ -704,6 +732,7 @@
                   >
                     {@render tileBody(tile, false)}
                   </a>
+                  {@render tileLists(tile)}
                   <div class="controls">
                     {#each lt?.toggles ?? [] as toggle (toggle.action)}
                       <TileToggle tile={tile.id} {toggle} ondone={onlive} {onnotice} />
@@ -733,6 +762,7 @@
               <a
                 class="tile"
                 class:fixed={tile.height !== null}
+                class:listed={listsOf(tile).length > 0}
                 class:tall
                 style:grid-column="{c.x + 1} / span {c.w}"
                 style:grid-row="{c.y + 1} / span {c.h}"
@@ -742,7 +772,14 @@
                 title={tile.description || tile.url}
               >
                 {@render statusDot(tile)}
-                <span class="body" {@attach tile.height === null && fitRows(tile.id)}>{@render tileBody(tile, tall)}</span>
+                {#if listsOf(tile).length}
+                  <span class="body" {@attach tile.height === null && fitRows(tile.id)}>
+                    <span class="tile-link">{@render tileBody(tile, false)}</span>
+                    {@render tileLists(tile)}
+                  </span>
+                {:else}
+                  <span class="body" {@attach tile.height === null && fitRows(tile.id)}>{@render tileBody(tile, tall)}</span>
+                {/if}
               </a>
             {/if}
           {/each}
@@ -782,6 +819,14 @@
           <TileStats live={live.tiles[tile.id]} {admin} />
         {:else if tile.description && tileSize !== 'small'}<span class="desc">{tile.description}</span>{/if}
       </span>
+    {/snippet}
+
+    {#snippet tileLists(tile: Tile)}
+      {#each listsOf(tile) as widget (widget.id)}
+        <span class="content">
+          <TileRows tile={tile.id} {widget} app={tile.app_id} full={tile.height !== null} />
+        </span>
+      {/each}
     {/snippet}
 
     {#snippet statusDot(tile: Tile)}
@@ -930,6 +975,28 @@
   .fixed .body {
     flex-shrink: 1;
     min-height: 0;
+  }
+  .listed .body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .tile.listed.fixed {
+    justify-content: flex-start;
+  }
+  .listed .head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .content {
+    display: block;
+    min-width: 0;
+  }
+  .fixed .content {
+    min-height: 0;
+    overflow: auto;
   }
   .tall .body {
     flex-direction: column;

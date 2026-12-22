@@ -16,6 +16,8 @@ getrandom = "0.4"
 hex = "0.4.3"
 # Favicons, statut et API des apps ; certificats racines embarqués (l'image n'a pas de magasin système).
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls-no-provider"] }
+# Flux RSS et Atom. Refuse les DTD : aucune entité externe ni expansion.
+roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rust-embed = { version = "8.14", features = ["mime-guess"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }

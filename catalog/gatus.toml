@@ -1,0 +1,44 @@
+id = "gatus"
+name = "Gatus"
+category = "monitoring"
+website = "https://gatus.io"
+icon = "gatus"
+keywords = ["statut", "status", "uptime", "surveillance", "disponibilité"]
+description = { fr = "Page de statut et surveillance de services", en = "Status page and service monitoring" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://github.com/TwiN/gatus#api"
+auth = "basic"
+key_help = { fr = "Sans protection, laissez ces champs vides. Sinon, l'identifiant et le mot de passe de security.basic, dans config.yaml.", en = "Without protection, leave these fields empty. Otherwise, the username and password from security.basic in config.yaml." }
+least_privilege = { fr = "Gatus n'expose que des états en lecture.", en = "Gatus only exposes read-only states." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Nom d'utilisateur", en = "Username" }
+optional = true
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "endpoints"
+name = { fr = "Services en ligne", en = "Services up" }

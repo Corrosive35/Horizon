@@ -1,0 +1,19 @@
+id = "open-webui"
+name = "Open WebUI"
+category = "dev"
+website = "https://openwebui.com"
+icon = "open-webui"
+keywords = ["ia", "ai", "chat", "llm", "ollama"]
+description = { fr = "Discussion avec vos modèles d'IA", en = "Chat with your AI models" }
+studied = "2026-12-22"
+level = 2
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/health"
+expect = "status:200"

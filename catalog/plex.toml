@@ -38,6 +38,11 @@ id = "now_playing"
 name = { fr = "Lectures en cours", en = "Now playing" }
 refresh = "fast"
 
+[[widgets]]
+id = "sessions"
+name = { fr = "Qui regarde quoi : titre, personne et progression, visibles avec la tuile", en = "Who is watching what: title, person and progress, visible with the tile" }
+refresh = "fast"
+
 
 [[actions]]
 id = "library_scan"

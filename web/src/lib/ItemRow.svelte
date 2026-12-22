@@ -9,6 +9,7 @@
     compact = false,
     pinned,
     onpin,
+    onlogs,
     ondone,
     onnotice,
   }: {
@@ -17,6 +18,7 @@
     compact?: boolean;
     pinned?: boolean;
     onpin?: () => void;
+    onlogs?: () => void;
     ondone: (result: ActionResult) => void;
     onnotice: (message: string) => void;
   } = $props();
@@ -71,6 +73,9 @@
         title={pinned ? t.unpin : t.pin}
         onclick={onpin}>{pinned ? '★' : '☆'}</button
       >
+    {/if}
+    {#if onlogs}
+      <button class="mini" type="button" aria-label={t.logsOf(item.name)} onclick={onlogs}>{t.logs}</button>
     {/if}
     {#each ops as op (op.action + op.op)}
       <button class="mini" class:solid={op.op === 'start'} type="button" disabled={busy} onclick={() => run(op)}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type Board, type Prefs, type Session, type User } from './api';
   import Dialog from './Dialog.svelte';
+  import { ENGINES } from './engines';
   import PasswordInput from './PasswordInput.svelte';
   import PlacePicker from './PlacePicker.svelte';
   import SecuritySection from './SecuritySection.svelte';
@@ -85,6 +86,14 @@
       </div>
     {/if}
     <PlacePicker bind:place={prefs.weather} />
+    <div class="field">
+      <label for="me-search">{t.searchEngine}</label>
+      <select id="me-search" class="input" bind:value={prefs.search} aria-describedby="me-search-hint">
+        <option value={null}>{t.searchEngineNone}</option>
+        {#each Object.entries(ENGINES) as [id, engine] (id)}<option value={id}>{engine.name}</option>{/each}
+      </select>
+      <span class="hint" id="me-search-hint">{t.searchEngineHint}</span>
+    </div>
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
     {#if message}<p class="ok" role="status">{message}</p>{/if}
     <button class="btn btn-primary" type="submit">{t.save}</button>

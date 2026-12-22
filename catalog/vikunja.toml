@@ -1,0 +1,36 @@
+id = "vikunja"
+name = "Vikunja"
+category = "files"
+website = "https://vikunja.io"
+icon = "vikunja"
+keywords = ["tâches", "tasks", "todo", "projets", "kanban"]
+description = { fr = "Listes de tâches et projets", en = "Task lists and projects" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 3456
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/v1/info"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://vikunja.io/docs/api-documentation/"
+auth = "bearer"
+key_help = { fr = "Dans Vikunja : Paramètres › Jetons d'API › Créer un jeton.", en = "In Vikunja: Settings › API Tokens › Create a token." }
+least_privilege = { fr = "Seule permission à cocher : Tasks › Read All.", en = "Only permission to tick: Tasks › Read All." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "tasks"
+name = { fr = "Tâches à échéance", en = "Tasks with a due date" }

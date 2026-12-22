@@ -1,0 +1,20 @@
+id = "savesync-server"
+name = "SaveSync-Server"
+category = "files"
+website = "https://github.com/Corrosive35/SaveSync-Server"
+icon = "savesync-server"
+keywords = ["sauvegardes", "saves", "jeux", "games", "synchronisation"]
+description = { fr = "Sauvegardes de jeux synchronisées entre vos appareils", en = "Game saves synced across your devices" }
+studied = "2026-12-22"
+level = 2
+
+[access]
+scheme = "https"
+port = 7420
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/healthz"
+expect = "status:200"

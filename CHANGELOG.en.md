@@ -9,7 +9,21 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 
 ### Added
 
-- Catalog: QBDL.Web.
+- Widgets, tiles without an app: RSS feeds, calendar (iCal), note, countdown, day info for France (public holidays,
+  school breaks, Tempo colour), value read from an API. A user can add the three that read no address: note,
+  countdown, day info.
+- Lists on tiles: who is watching what, with the poster (Plex, Jellyfin, Emby, Tautulli, to be ticked); upcoming
+  releases (Sonarr, Radarr, Lidarr); current downloads (qBittorrent, Transmission).
+- Unraid: tiles suggested from your containers, without access to the Docker socket; container logs in the panel; UPS
+  status.
+- Weather: click it for the coming days, rain, sun times, air quality and pollen.
+- Forgejo and Gitea: latest Actions run of a followed repository.
+- Search: the web as a last resort, with the engine chosen in My account.
+- Horizon can be installed as an app on phones and computers (HTTPS required).
+- A saved optional key can be cleared from the tile dialog.
+- Catalog: slskd, SaveSync-Server, Dockhand, Arcane, Komodo, FreshRSS, Miniflux, Karakeep, Komga, Kavita, ntfy,
+  Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID and
+  QBDL.Web.
 - Unraid: on the tile, how long pinned containers have been running and the temperature of pinned disks.
 
 ### Changed

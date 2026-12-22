@@ -42,6 +42,11 @@ name = { fr = "Sorties à venir", en = "Upcoming releases" }
 refresh = "slow"
 
 [[widgets]]
+id = "upcoming"
+name = { fr = "Prochains films : liste sur 14 jours", en = "Next movies: 14-day list" }
+refresh = "slow"
+
+[[widgets]]
 id = "missing"
 name = { fr = "Films manquants", en = "Missing movies" }
 refresh = "slow"

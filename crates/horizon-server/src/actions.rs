@@ -140,9 +140,17 @@ pub fn spec(app: &str, action: &str) -> Option<Kind> {
 
 const UNRAID_CONTAINERS: &str = "query { docker { containers { id names state status isUpdateAvailable } } }";
 const UNRAID_CONTAINERS_OLD: &str = "query { docker { containers { id names state status } } }";
+const UNRAID_LOGS: &str =
+    "query ($id: PrefixedID!) { docker { logs(id: $id, tail: 200) { lines { timestamp message } } } }";
 const UNRAID_VMS: &str = "query { vms { domains { id name state } } }";
 const UNRAID_DISKS: &str =
     "query { array { parities { name status temp } disks { name status temp } caches { name status temp } } }";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LogLine {
+    pub at: String,
+    pub text: String,
+}
 
 pub struct ListPlan {
     pub request: Request,
@@ -248,6 +256,41 @@ pub fn list(app: &str, list: &str) -> Option<ListPlan> {
         }),
         _ => None,
     }
+}
+
+/// Journal d'un élément d'une liste : requête, puis lignes (date, texte), les plus récentes à la fin.
+pub fn logs(app: &str, list: &str, id: &str) -> Option<Request> {
+    match (app, list) {
+        ("unraid", "containers") => Some(graphql(UNRAID_LOGS, Some(json!({ "id": id })))),
+        _ => None,
+    }
+}
+
+pub fn unraid_logs(v: &Value) -> Option<Vec<LogLine>> {
+    let lines = v.pointer("/data/docker/logs/lines")?.as_array()?;
+    let read = |l: &Value| {
+        Some(LogLine {
+            at: l["timestamp"].as_str().unwrap_or_default().to_owned(),
+            text: strip_ansi(l["message"].as_str()?),
+        })
+    };
+    Some(lines.iter().filter_map(read).collect())
+}
+
+/// Couleurs du terminal (`ESC [ … m`) retirées : elles seraient illisibles dans le panneau.
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.next() == Some('[') {
+                while chars.next().is_some_and(|c| !c.is_ascii_alphabetic()) {}
+            }
+        } else if !c.is_control() || c == '\t' {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Lecture de l'état d'un interrupteur ; `now_ms` sert à convertir un minuteur en échéance.
@@ -799,5 +842,17 @@ mod tests {
         assert_eq!((restart.path.as_str(), restart.body), ("vm.restart", Some(json!([3]))));
         assert!(item_request("truenas", "vm_power", "start", "abc").is_none());
         assert!(item_request("truenas", "app_power", "restart", "plex").is_none());
+    }
+
+    #[test]
+    fn container_logs_lose_their_colors() {
+        assert!(logs("unraid", "containers", "abc:1").is_some());
+        assert!(logs("unraid", "vms", "abc:1").is_none());
+        let body = json!({ "data": { "docker": { "logs": { "lines": [
+            { "timestamp": "2026-12-22T10:00:00Z", "message": "\u{1b}[32mINFO\u{1b}[0m prêt" }, { "timestamp": null }
+        ] } } } });
+        let lines = unraid_logs(&body).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "INFO prêt");
     }
 }

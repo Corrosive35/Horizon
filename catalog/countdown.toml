@@ -1,0 +1,34 @@
+id = "countdown"
+name = "Compte à rebours"
+label = { fr = "Compte à rebours", en = "Countdown" }
+category = "widgets"
+icon = "widget-countdown"
+builtin = true
+member = true
+keywords = ["date", "jours", "days", "anniversaire", "birthday", "vacances", "holidays"]
+description = { fr = "Nombre de jours avant une date", en = "Number of days until a date" }
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+path = "/"
+
+[api]
+kind = "builtin"
+base = "/"
+auth = "none"
+key_help = { fr = "Le nom de la tuile dit ce que vous attendez : « Vacances », « Déménagement »…", en = "The tile name says what you are waiting for: \"Holidays\", \"Moving day\"…" }
+least_privilege = { fr = "", en = "" }
+
+[[api.fields]]
+id = "date"
+label = { fr = "Date", en = "Date" }
+input = "date"
+
+[[widgets]]
+id = "main"
+name = { fr = "Compte à rebours", en = "Countdown" }
+refresh = "slow"

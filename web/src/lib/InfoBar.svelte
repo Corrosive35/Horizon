@@ -4,7 +4,12 @@
   import { t } from './i18n';
   import WeatherIcon from './WeatherIcon.svelte';
 
-  let { live, place, onweather }: { live: LiveData; place?: string; onweather?: () => void } = $props();
+  let {
+    live,
+    place,
+    onweather,
+    onforecast,
+  }: { live: LiveData; place?: string; onweather?: () => void; onforecast: () => void } = $props();
 
   const degrees = (v: number) => `${Math.round(v)}°`;
   const share = (u: Usage) => (u.total > 0 ? (u.used / u.total) * 100 : 0);
@@ -40,7 +45,7 @@
         {@render weather(live.weather)}
       </button>
     {:else if live.weather}
-      <div class="chip" title={t.weatherIn(live.weather.place)}>{@render weather(live.weather)}</div>
+      <button class="chip" type="button" title={t.weatherDetails} onclick={onforecast}>{@render weather(live.weather)}</button>
     {:else if onweather}
       <button class="chip add" type="button" title={place ? t.weatherChange : undefined} onclick={onweather}
         >{place ?? `+ ${t.weatherAdd}`}</button

@@ -1,0 +1,35 @@
+id = "rss"
+name = "Flux RSS"
+label = { fr = "Flux RSS", en = "RSS feed" }
+category = "widgets"
+icon = "widget-rss"
+builtin = true
+keywords = ["rss", "atom", "actualités", "news", "flux", "blog", "articles"]
+description = { fr = "Derniers articles de vos sites", en = "Latest articles from your sites" }
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+path = "/"
+
+[api]
+kind = "builtin"
+base = "/"
+auth = "none"
+key_help = { fr = "Beaucoup de sites proposent un flux RSS ou Atom : cherchez « RSS » en bas de leurs pages.", en = "Many sites offer an RSS or Atom feed: look for \"RSS\" at the bottom of their pages." }
+least_privilege = { fr = "", en = "" }
+
+[[api.fields]]
+id = "feeds"
+label = { fr = "Adresses des flux", en = "Feed addresses" }
+input = "multiline"
+placeholder = "https://www.lemonde.fr/rss/une.xml"
+hint = { fr = "Une adresse par ligne, 8 au plus.", en = "One address per line, 8 at most." }
+
+[[widgets]]
+id = "main"
+name = { fr = "Flux RSS", en = "RSS feed" }
+refresh = "rare"

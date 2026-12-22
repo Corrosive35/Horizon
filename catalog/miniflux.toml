@@ -1,0 +1,37 @@
+id = "miniflux"
+name = "Miniflux"
+category = "media"
+website = "https://miniflux.app"
+icon = "miniflux"
+keywords = ["rss", "atom", "actualités", "news", "flux", "feeds", "lecture"]
+description = { fr = "Lecteur de flux RSS minimaliste", en = "Minimalist RSS feed reader" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/healthcheck"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/v1"
+docs = "https://miniflux.app/docs/api.html"
+auth = "header"
+header = "X-Auth-Token"
+key_help = { fr = "Dans Miniflux : Paramètres › Clés d'API › Créer une nouvelle clé d'API.", en = "In Miniflux: Settings › API Keys › Create a new API key." }
+least_privilege = { fr = "Miniflux n'a pas de clé en lecture seule : celle-ci a les droits de votre compte, Horizon ne lit que les compteurs.", en = "Miniflux has no read-only key: this one has your account rights, Horizon only reads the counters." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "unread"
+name = { fr = "Articles non lus", en = "Unread articles" }

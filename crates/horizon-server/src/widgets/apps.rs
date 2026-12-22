@@ -14,6 +14,8 @@ const UNRAID_CONTAINERS: &str = "query { docker { containers { state isUpdateAva
 const UNRAID_CONTAINERS_OLD: &str = "query { docker { containers { state } } }";
 const UNRAID_NOTIFICATIONS: &str = "query { notifications { overview { unread { info warning alert } } } }";
 const UNRAID_PARITY: &str = "query { array { parityCheckStatus { status progress errors } } }";
+const UNRAID_UPS: &str =
+    "query { upsDevices { name status battery { chargeLevel estimatedRuntime } power { loadPercentage } } }";
 const UNRAID_SYSTEM: &str = "query { metrics { cpu { percentTotal } memory { percentTotal } } }";
 
 fn get(path: impl Into<String>) -> Request {
@@ -21,6 +23,27 @@ fn get(path: impl Into<String>) -> Request {
         path: path.into(),
         ..Request::default()
     }
+}
+
+fn post(path: &str, body: Value) -> Request {
+    Request {
+        path: path.to_owned(),
+        body: Some(body),
+        ..Request::default()
+    }
+}
+
+/// Chemin d'une version récente de l'app, et celui d'avant, essayé quand le premier répond 404.
+fn get_or(path: &str, older: &'static str) -> Request {
+    Request {
+        fallback: Some(older),
+        ..get(path)
+    }
+}
+
+/// Un widget de type liste n'a que des lignes (`lists::rows`).
+fn no_stats(_: &[Value]) -> Option<Vec<Stat>> {
+    Some(Vec::new())
 }
 
 /// Glances 5 sert `/api/5` ; Glances 4, encore répandu, `/api/4`.
@@ -38,11 +61,7 @@ fn glances(latest: &'static str, older: &'static str, parse: Parser) -> Option<P
 /// Lecture par appel RPC en `POST` : seule la méthode écrite ici part vers l'application.
 fn rpc(path: &str, body: Value, parse: Parser) -> Option<Plan> {
     Some(Plan {
-        requests: vec![Request {
-            path: path.to_owned(),
-            body: Some(body),
-            ..Request::default()
-        }],
+        requests: vec![post(path, body)],
         parse,
     })
 }
@@ -87,11 +106,28 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
             format!("/calendar?start={}&end={}", ymd(ctx.today), ymd(ctx.today + 7)),
             arr_calendar,
         ),
+        ("sonarr" | "radarr" | "lidarr", "upcoming") => {
+            let include = match app {
+                "sonarr" => "&includeSeries=true",
+                "lidarr" => "&includeArtist=true",
+                _ => "",
+            };
+            one(
+                format!(
+                    "/calendar?start={}&end={}{include}",
+                    ymd(ctx.today),
+                    ymd(ctx.today + 14)
+                ),
+                no_stats,
+            )
+        }
         ("sonarr" | "radarr" | "lidarr", "missing") => one("/wanted/missing?pageSize=1&monitored=true", arr_missing),
         ("sonarr" | "radarr" | "prowlarr" | "lidarr", "health") => one("/health", arr_health),
         ("bazarr", "missing") => one("/badges", bazarr_missing),
         ("bazarr", "health") => one("/badges", bazarr_health),
         ("tautulli", "activity") => one("?cmd=get_activity", tautulli_activity),
+        ("tautulli", "sessions") => one("?cmd=get_activity", no_stats),
+        ("emby", "sessions") => one("/Sessions", no_stats),
         ("emby", "now_playing") => one("/Sessions", jellyfin_now_playing),
         ("emby", "library") => one("/Items/Counts", jellyfin_library),
         ("navidrome", "now_playing") => one(subsonic("getNowPlaying"), navidrome_now_playing),
@@ -122,6 +158,11 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("opnsense", "memory") => one("/diagnostics/system/system_resources", opnsense_memory),
         ("transmission", "transfer") => rpc("/rpc", json!({ "method": "session-stats" }), transmission_transfer),
         ("transmission", "torrents") => rpc("/rpc", json!({ "method": "session-stats" }), transmission_torrents),
+        ("transmission", "downloads") => rpc(
+            "/rpc",
+            json!({ "method": "torrent-get", "arguments": { "fields": ["name", "status", "percentDone"] } }),
+            no_stats,
+        ),
         ("deluge", "transfer") => rpc("", deluge_update(), deluge_transfer),
         ("deluge", "torrents") => rpc("", deluge_update(), deluge_torrents),
         ("nzbget", "queue") => one("/status", nzbget_queue),
@@ -131,8 +172,10 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
             parse: prowlarr_indexers,
         }),
         ("jellyfin", "now_playing") => one("/Sessions?activeWithinSeconds=60", jellyfin_now_playing),
+        ("jellyfin", "sessions") => one("/Sessions?activeWithinSeconds=60", no_stats),
         ("jellyfin", "library") => one("/Items/Counts", jellyfin_library),
         ("plex", "now_playing") => one("/status/sessions", plex_now_playing),
+        ("plex", "sessions") => one("/status/sessions", no_stats),
         ("pihole", "summary") => Some(Plan {
             requests: vec![get("/stats/summary"), get("/dns/blocking")],
             parse: pihole_summary,
@@ -148,6 +191,7 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("sabnzbd", "volume") => one("?mode=server_stats&output=json", sabnzbd_volume),
         ("qbittorrent", "transfer") => one("/transfer/info", qbittorrent_transfer),
         ("qbittorrent", "downloading") => one("/torrents/info?filter=downloading", qbittorrent_downloading),
+        ("qbittorrent", "downloads") => one("/torrents/info?filter=downloading", no_stats),
         ("proxmox", "overview") => one("/cluster/resources", proxmox_overview),
         ("proxmox", "node") => one("/cluster/resources?type=node", proxmox_node),
         ("proxmox", "storage") => one("/cluster/resources?type=storage", proxmox_storage),
@@ -171,6 +215,7 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
             "/repos/issues/search?type=pulls&state=open&limit=50",
             forge_pull_requests,
         ),
+        ("forgejo" | "gitea", "workflow") => repo_plan(ctx, "/actions/runs?limit=1", forge_workflow),
         ("github", "notifications") => one(format!("/notifications?per_page={GITHUB_PAGE}"), github_notifications),
         ("github", "pull_requests") => Some(Plan {
             requests: vec![
@@ -180,8 +225,8 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
             parse: github_pull_requests,
         }),
         ("github", "issues") => one(github_search("is:issue is:open assignee:@me"), github_issues),
-        ("github", "workflow") => github_repo(ctx, "/actions/runs?per_page=1", github_workflow),
-        ("github", "repository") => github_repo(ctx, "", github_repository),
+        ("github", "workflow") => repo_plan(ctx, "/actions/runs?per_page=1", github_workflow),
+        ("github", "repository") => repo_plan(ctx, "", github_repository),
         ("mailcow", "containers") => one("/get/status/containers", mailcow_containers),
         ("mailcow", "queue") => one("/get/mailq/all", mailcow_queue),
         ("mailcow", "quarantine") => one("/get/quarantine/all", mailcow_quarantine),
@@ -217,6 +262,71 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("unraid", "notifications") => graphql(UNRAID_NOTIFICATIONS, unraid_notifications),
         ("unraid", "parity") => graphql(UNRAID_PARITY, unraid_parity),
         ("unraid", "system") => graphql(UNRAID_SYSTEM, unraid_system),
+        ("unraid", "ups") => graphql(UNRAID_UPS, unraid_ups),
+        ("slskd", "status") => one("/application", slskd_status),
+        ("slskd", "transfers") => Some(Plan {
+            requests: vec![get("/transfers/downloads"), get("/transfers/uploads")],
+            parse: slskd_transfers,
+        }),
+        ("dockhand", "containers") => one("/dashboard/stats", dockhand_containers),
+        ("arcane", "containers") => Some(Plan {
+            requests: vec![
+                get_or("/agents/0/containers/counts", "/environments/0/containers/counts"),
+                get_or(
+                    "/agents/0/images/updates/summary",
+                    "/environments/0/image-updates/summary",
+                ),
+            ],
+            parse: arcane_containers,
+        }),
+        ("komodo", "containers") => komodo("GetDockerContainersSummary", komodo_containers),
+        ("komodo", "stacks") => komodo("GetStacksSummary", komodo_stacks),
+        ("komodo", "servers") => komodo("GetServersSummary", komodo_servers),
+        ("freshrss", "unread") => Some(Plan {
+            requests: vec![
+                get("/reader/api/0/unread-count?output=json"),
+                get("/reader/api/0/subscription/list?output=json"),
+            ],
+            parse: freshrss_unread,
+        }),
+        ("miniflux", "unread") => one("/feeds/counters", miniflux_unread),
+        ("karakeep", "bookmarks") => one("/users/me/stats", karakeep_bookmarks),
+        ("komga", "library") => Some(Plan {
+            requests: vec![
+                get("/libraries"),
+                post("/series/list?size=1", json!({})),
+                post("/books/list?size=1", json!({})),
+            ],
+            parse: komga_library,
+        }),
+        ("kavita", "library") => one("/Stats/server/stats", kavita_library),
+        ("ntfy", "latest") => Some(Plan {
+            requests: topic(ctx)
+                .map(|t| get(format!("/{t}/json?poll=1&since=latest")))
+                .into_iter()
+                .collect(),
+            parse: no_stats,
+        }),
+        ("healthchecks", "checks") => one("/checks/", healthchecks_checks),
+        ("gatus", "endpoints") => one("/endpoints/statuses", gatus_endpoints),
+        ("backrest", "plans") => rpc("/GetSummaryDashboard", json!({}), backrest_plans),
+        ("gluetun", "vpn") => Some(Plan {
+            requests: vec![get_or("/vpn/status", "/openvpn/status"), get("/publicip/ip")],
+            parse: gluetun_vpn,
+        }),
+        ("vikunja", "tasks") => Some(Plan {
+            requests: vec![get_or(
+                "/tasks?filter=done%3Dfalse&sort_by=due_date&order_by=asc&per_page=50",
+                "/tasks/all?filter=done%3Dfalse&sort_by=due_date&order_by=asc&per_page=50",
+            )],
+            parse: no_stats,
+        }),
+        ("romm", "library") => one("/stats", romm_library),
+        ("changedetection", "changes") => one("/watch", changedetection_changes),
+        ("n8n", "executions") => one("/executions?limit=50", n8n_executions),
+        ("n8n", "workflows") => one("/workflows?active=true&limit=250", n8n_workflows),
+        ("ollama", "models") => one("/tags", ollama_models),
+        ("ollama", "running") => one("/ps", no_stats),
         _ => None,
     }
 }
@@ -246,8 +356,19 @@ fn github_search(query: &str) -> String {
     format!("/search/issues?q={}&per_page=1", query.replace(' ', "+"))
 }
 
-/// Sans dépôt suivi valable, le widget le signale au lieu d'interroger GitHub.
-fn github_repo(ctx: &Ctx, path: &str, parse: Parser) -> Option<Plan> {
+fn komodo(read: &str, parse: Parser) -> Option<Plan> {
+    rpc("/read", json!({ "type": read, "params": {} }), parse)
+}
+
+/// Sujet ntfy saisi par l'administrateur, validé avant de composer un chemin.
+fn topic<'a>(ctx: &'a Ctx) -> Option<&'a str> {
+    let topic = ctx.fields.get("topic")?.trim();
+    let valid = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_');
+    ((1..=64).contains(&topic.len()) && topic.bytes().all(valid)).then_some(topic)
+}
+
+/// Sans dépôt suivi valable, le widget le signale au lieu d'interroger la forge.
+fn repo_plan(ctx: &Ctx, path: &str, parse: Parser) -> Option<Plan> {
     match repository(ctx) {
         Some(repo) => one(format!("/repos/{repo}{path}"), parse),
         None => Some(Plan {
@@ -257,12 +378,16 @@ fn github_repo(ctx: &Ctx, path: &str, parse: Parser) -> Option<Plan> {
     }
 }
 
-/// Dépôt `propriétaire/nom`, ou son adresse github.com, validé avant de composer un chemin.
+/// Dépôt `propriétaire/nom`, ou son adresse complète, validé avant de composer un chemin.
 fn repository(ctx: &Ctx) -> Option<String> {
     let raw = ctx.fields.get("repository")?.trim().trim_end_matches('/');
     let raw = raw.strip_suffix(".git").unwrap_or(raw);
-    let raw = raw.split_once("github.com/").map_or(raw, |(_, r)| r);
-    let (owner, name) = raw.split_once('/')?;
+    let (owner, name) = if raw.contains("://") {
+        let (rest, name) = raw.rsplit_once('/')?;
+        (rest.rsplit_once('/')?.1, name)
+    } else {
+        raw.split_once("github.com/").map_or(raw, |(_, r)| r).split_once('/')?
+    };
     let valid = |part: &str| {
         !part.is_empty()
             && part != "."
@@ -1494,6 +1619,324 @@ fn unraid_system(r: &[Value]) -> Option<Vec<Stat>> {
 
 /// Réponses enregistrées d'après la documentation de chaque app (les formes exactes restent à confirmer sur des
 /// instances réelles, voir le catalogue).
+/// Forgejo donne l'issue dans `status` ; Gitea, comme GitHub, dans `conclusion`.
+fn forge_workflow(r: &[Value]) -> Option<Vec<Stat>> {
+    let Some(run) = r[0].pointer("/workflow_runs/0") else {
+        return Some(vec![state("Actions", "Actions", "aucune exécution", "no run")]);
+    };
+    let status = text(run, "/conclusion")
+        .filter(|c| !c.is_empty())
+        .or_else(|| text(run, "/status"))?;
+    let (fr, en, tone) = match status {
+        "success" => ("réussie", "passed", Some(Tone::Good)),
+        "failure" => ("échouée", "failed", Some(Tone::Bad)),
+        "blocked" => ("à valider", "awaiting approval", Some(Tone::Warn)),
+        "cancelled" => ("annulée", "cancelled", None),
+        "skipped" => ("ignorée", "skipped", None),
+        _ => ("en cours", "running", None),
+    };
+    let branch = text(run, "/prettyref").or_else(|| text(run, "/head_branch"));
+    let branch = branch.unwrap_or_default();
+    Some(vec![Stat {
+        label: Label::Text(format!("CI {branch}").trim_end().to_owned()),
+        value: json!({ "fr": fr, "en": en }),
+        unit: Unit::Text,
+        tone,
+    }])
+}
+
+fn unraid_ups(r: &[Value]) -> Option<Vec<Stat>> {
+    let Some(ups) = r[0].pointer("/data/upsDevices")?.as_array()?.first() else {
+        return Some(vec![state("Onduleur", "UPS", "absent", "none")]);
+    };
+    let status = text(ups, "/status")?;
+    let lower = status.to_lowercase();
+    let (fr, en, tone) = match lower.as_str() {
+        "online" => ("sur secteur", "on mains", Tone::Good),
+        "on battery" => ("sur batterie", "on battery", Tone::Bad),
+        "low battery" => ("batterie faible", "low battery", Tone::Bad),
+        _ => (status, status, Tone::Warn),
+    };
+    let mut stats = vec![state("Onduleur", "UPS", fr, en).tone(tone)];
+    if let Some(charge) = num(ups, "/battery/chargeLevel") {
+        stats.push(Stat::new("Batterie", "Battery", charge, Unit::Percent).tone_if(charge < 50.0, Tone::Warn));
+    }
+    if let Some(runtime) = num(ups, "/battery/estimatedRuntime").filter(|s| *s > 0.0) {
+        stats.push(Stat::text(
+            "Autonomie",
+            "Runtime",
+            format!("{} min", (runtime / 60.0).round()),
+        ));
+    }
+    if let Some(load) = num(ups, "/power/loadPercentage") {
+        stats.push(Stat::new("Charge", "Load", load, Unit::Percent).tone_if(load >= 80.0, Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn slskd_status(r: &[Value]) -> Option<Vec<Stat>> {
+    let app = &r[0];
+    let online = app.pointer("/server/isLoggedIn")?.as_bool()?;
+    let (fr, en, tone) = if online {
+        ("connecté", "connected", Tone::Good)
+    } else {
+        ("déconnecté", "disconnected", Tone::Bad)
+    };
+    let mut stats = vec![state("Soulseek", "Soulseek", fr, en).tone(tone)];
+    if let Some(files) = num(app, "/shares/files") {
+        stats.push(Stat::count("Fichiers partagés", "Shared files", files));
+    }
+    if app.pointer("/version/isUpdateAvailable") == Some(&Value::Bool(true)) {
+        stats.push(state("Mise à jour", "Update", "disponible", "available").tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+/// Transferts groupés par utilisateur puis par dossier ; `state` combine plusieurs mots (« Completed, Succeeded »).
+fn slskd_transfers(r: &[Value]) -> Option<Vec<Stat>> {
+    let files = |v: &Value| -> Option<Vec<(String, f64)>> {
+        let mut all = Vec::new();
+        for user in v.as_array()? {
+            for directory in user["directories"].as_array().into_iter().flatten() {
+                for file in directory["files"].as_array().into_iter().flatten() {
+                    let state = text(file, "/state").unwrap_or_default().to_owned();
+                    all.push((state, num(file, "/averageSpeed").unwrap_or(0.0)));
+                }
+            }
+        }
+        Some(all)
+    };
+    let (down, up) = (files(&r[0])?, files(&r[1])?);
+    let active = |list: &[(String, f64)]| list.iter().filter(|(s, _)| s.contains("InProgress")).count() as f64;
+    let queued = down
+        .iter()
+        .filter(|(s, _)| s.contains("Queued") || s.contains("Requested"))
+        .count() as f64;
+    let speed: f64 = down
+        .iter()
+        .filter(|(s, _)| s.contains("InProgress"))
+        .map(|(_, v)| v)
+        .sum();
+    let mut stats = vec![
+        Stat::count("Téléchargements", "Downloads", active(&down)),
+        Stat::count("Envois", "Uploads", active(&up)),
+    ];
+    if queued > 0.0 {
+        stats.push(Stat::count("En attente", "Queued", queued));
+    }
+    if speed > 0.0 {
+        stats.push(Stat::new("Réception", "Download", speed, Unit::BytesPerSecond));
+    }
+    Some(stats)
+}
+
+fn updates(count: f64) -> Stat {
+    Stat::count("Mises à jour", "Updates", count).tone_if(count > 0.0, Tone::Warn)
+}
+
+fn running(up: f64, total: f64) -> Stat {
+    Stat::text("En marche", "Running", format!("{up}/{total}"))
+}
+
+fn dockhand_containers(r: &[Value]) -> Option<Vec<Stat>> {
+    let environments = r[0].as_array()?;
+    let sum = |ptr| environments.iter().filter_map(|e| num(e, ptr)).sum::<f64>();
+    Some(vec![
+        running(sum("/containers/running"), sum("/containers/total")),
+        updates(sum("/containers/pendingUpdates")),
+    ])
+}
+
+fn arcane_containers(r: &[Value]) -> Option<Vec<Stat>> {
+    let containers = &r[0]["data"];
+    Some(vec![
+        running(
+            num(containers, "/runningContainers")?,
+            num(containers, "/totalContainers")?,
+        ),
+        updates(num(&r[1], "/data/imagesWithUpdates").unwrap_or(0.0)),
+    ])
+}
+
+fn komodo_containers(r: &[Value]) -> Option<Vec<Stat>> {
+    let unhealthy = num(&r[0], "/unhealthy").unwrap_or(0.0);
+    let mut stats = vec![running(num(&r[0], "/running")?, num(&r[0], "/total")?)];
+    if unhealthy > 0.0 {
+        stats.push(Stat::count("En mauvaise santé", "Unhealthy", unhealthy).tone(Tone::Bad));
+    }
+    Some(stats)
+}
+
+fn komodo_stacks(r: &[Value]) -> Option<Vec<Stat>> {
+    let (up, total) = (num(&r[0], "/running")?, num(&r[0], "/total")?);
+    let bad = num(&r[0], "/unhealthy").unwrap_or(0.0);
+    Some(vec![
+        Stat::text("Stacks", "Stacks", format!("{up}/{total}")).tone_if(bad > 0.0, Tone::Bad),
+    ])
+}
+
+fn komodo_servers(r: &[Value]) -> Option<Vec<Stat>> {
+    let total = num(&r[0], "/total")? - num(&r[0], "/disabled").unwrap_or(0.0);
+    let bad = num(&r[0], "/unhealthy").unwrap_or(0.0);
+    Some(vec![
+        Stat::text("Serveurs", "Servers", format!("{}/{total}", total - bad)).tone_if(bad > 0.0, Tone::Bad),
+    ])
+}
+
+fn unread(count: f64) -> Stat {
+    Stat::count("Non lus", "Unread", count)
+}
+
+fn freshrss_unread(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        unread(num(&r[0], "/max")?),
+        Stat::count("Flux", "Feeds", len(&r[1], "/subscriptions")?),
+    ])
+}
+
+fn miniflux_unread(r: &[Value]) -> Option<Vec<Stat>> {
+    let feeds = r[0].get("unreads")?.as_object()?;
+    Some(vec![unread(feeds.values().filter_map(Value::as_f64).sum())])
+}
+
+fn karakeep_bookmarks(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Favoris", "Bookmarks", num(&r[0], "/numBookmarks")?),
+        Stat::count("Préférés", "Favourites", num(&r[0], "/numFavorites").unwrap_or(0.0)),
+    ])
+}
+
+fn komga_library(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Bibliothèques", "Libraries", len(&r[0], "")?),
+        Stat::count("Séries", "Series", num(&r[1], "/totalElements")?),
+        Stat::count("Livres", "Books", num(&r[2], "/totalElements")?),
+    ])
+}
+
+fn kavita_library(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Séries", "Series", num(&r[0], "/seriesCount")?),
+        Stat::count("Fichiers", "Files", num(&r[0], "/totalFiles")?),
+    ])
+}
+
+fn healthchecks_checks(r: &[Value]) -> Option<Vec<Stat>> {
+    let checks = r[0]["checks"].as_array()?;
+    let count = |status: &str| checks.iter().filter(|c| c["status"] == status).count() as f64;
+    let (down, late) = (count("down"), count("grace"));
+    let mut stats = vec![
+        Stat::count("À l'heure", "Up", count("up")),
+        Stat::count("En échec", "Down", down).tone_if(down > 0.0, Tone::Bad),
+    ];
+    if late > 0.0 {
+        stats.push(Stat::count("En retard", "Late", late).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn gatus_endpoints(r: &[Value]) -> Option<Vec<Stat>> {
+    let endpoints = r[0].as_array()?;
+    let up = endpoints
+        .iter()
+        .filter(|e| {
+            let last = e["results"].as_array().and_then(|results| results.last());
+            last.is_some_and(|result| result["success"] == true)
+        })
+        .count();
+    Some(vec![ratio("En ligne", "Up", up, endpoints.len())])
+}
+
+/// Les entiers 64 bits arrivent en chaînes (protobuf en JSON) ; `status` commence par la dernière sauvegarde.
+fn backrest_plans(r: &[Value]) -> Option<Vec<Stat>> {
+    let Some(plans) = r[0].get("planSummaries") else {
+        return Some(vec![Stat::count("Plans", "Plans", 0.0)]);
+    };
+    let plans = plans.as_array()?;
+    let failing = plans
+        .iter()
+        .filter(|p| text(p, "/recentBackups/status/0") == Some("STATUS_ERROR"))
+        .count() as f64;
+    let sum = |ptr| plans.iter().filter_map(|p| num(p, ptr)).sum::<f64>();
+    let failed = sum("/backupsFailed30days");
+    Some(vec![
+        Stat::count("Plans en échec", "Failing plans", failing).tone_if(failing > 0.0, Tone::Bad),
+        Stat::count("Échecs (30 j)", "Failures (30 d)", failed).tone_if(failed > 0.0, Tone::Warn),
+        Stat::new(
+            "Ajoutés (30 j)",
+            "Added (30 d)",
+            sum("/bytesAddedLast30days"),
+            Unit::Bytes,
+        ),
+    ])
+}
+
+fn gluetun_vpn(r: &[Value]) -> Option<Vec<Stat>> {
+    let (fr, en, tone) = match text(&r[0], "/status")? {
+        "running" => ("connecté", "connected", Tone::Good),
+        _ => ("arrêté", "stopped", Tone::Bad),
+    };
+    let mut stats = vec![state("VPN", "VPN", fr, en).tone(tone)];
+    if let Some(country) = text(&r[1], "/country").filter(|c| !c.is_empty()) {
+        stats.push(Stat::text("Pays", "Country", country));
+    }
+    if let Some(ip) = text(&r[1], "/public_ip").filter(|ip| !ip.is_empty()) {
+        stats.push(Stat::text("IP", "IP", ip));
+    }
+    Some(stats)
+}
+
+fn romm_library(r: &[Value]) -> Option<Vec<Stat>> {
+    let mut stats = vec![
+        Stat::count("Jeux", "Games", num(&r[0], "/ROMS")?),
+        Stat::count("Plateformes", "Platforms", num(&r[0], "/PLATFORMS")?),
+    ];
+    if let Some(size) = num(&r[0], "/TOTAL_FILESIZE_BYTES").or_else(|| num(&r[0], "/FILESIZE")) {
+        stats.push(Stat::new("Taille", "Size", size, Unit::Bytes));
+    }
+    Some(stats)
+}
+
+fn changedetection_changes(r: &[Value]) -> Option<Vec<Stat>> {
+    let watches = r[0].as_object()?;
+    let changed = watches
+        .values()
+        .filter(|w| num(w, "/last_changed").is_some_and(|t| t > 0.0) && w["viewed"] != true)
+        .count() as f64;
+    Some(vec![
+        Stat::count("Changements", "Changes", changed).tone_if(changed > 0.0, Tone::Warn),
+        Stat::count("Pages suivies", "Watched pages", watches.len() as f64),
+    ])
+}
+
+fn n8n_executions(r: &[Value]) -> Option<Vec<Stat>> {
+    let executions = r[0]["data"].as_array()?;
+    let failed = executions
+        .iter()
+        .filter(|e| matches!(text(e, "/status"), Some("error" | "crashed")))
+        .count() as f64;
+    Some(vec![
+        Stat::count("Échecs (50 dernières)", "Failures (last 50)", failed).tone_if(failed > 0.0, Tone::Bad),
+    ])
+}
+
+fn n8n_workflows(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![Stat::count(
+        "Workflows actifs",
+        "Active workflows",
+        len(&r[0], "/data")?,
+    )])
+}
+
+fn ollama_models(r: &[Value]) -> Option<Vec<Stat>> {
+    let models = r[0]["models"].as_array()?;
+    let size: f64 = models.iter().filter_map(|m| num(m, "/size")).sum();
+    Some(vec![
+        Stat::count("Modèles", "Models", models.len() as f64),
+        Stat::new("Taille", "Size", size, Unit::Bytes),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -2196,5 +2639,138 @@ mod tests {
         )
         .unwrap();
         assert_eq!((missing.parse)(&[]).unwrap()[0].tone, Some(Tone::Warn));
+    }
+
+    #[test]
+    fn repositories_are_read_from_a_name_or_an_address() {
+        let repo = |raw: &str| {
+            let fields = HashMap::from([("repository".to_owned(), raw.to_owned())]);
+            repository(&Ctx {
+                fields: &fields,
+                today: 0,
+            })
+        };
+        for raw in [
+            "octo/hello",
+            "https://github.com/octo/hello.git",
+            "github.com/octo/hello/",
+            "https://git.exemple.fr/forge/octo/hello",
+        ] {
+            assert_eq!(repo(raw).as_deref(), Some("octo/hello"), "{raw}");
+        }
+        assert_eq!(repo("octo"), None);
+        assert_eq!(repo("octo/../admin"), None);
+        assert_eq!(repo("https://git.exemple.fr/octo/.."), None);
+    }
+
+    #[test]
+    fn forge_runs_and_ups() {
+        let body = json!({ "workflow_runs": [{ "status": "failure", "prettyref": "dev" }] });
+        let forgejo = run("forgejo", "workflow", &[body]);
+        assert_eq!(value(&forgejo, "CI dev"), json!({ "fr": "échouée", "en": "failed" }));
+        let body = json!({ "workflow_runs": [{ "status": "completed", "conclusion": "success", "head_branch": "main" }] });
+        let gitea = run("gitea", "workflow", &[body]);
+        assert_eq!(value(&gitea, "CI main"), json!({ "fr": "réussie", "en": "passed" }));
+
+        let body = json!({ "data": { "upsDevices": [{
+            "status": "On Battery", "battery": { "chargeLevel": 80, "estimatedRuntime": 1500 },
+            "power": { "loadPercentage": 25 }
+        }] } });
+        let ups = run("unraid", "ups", &[body]);
+        assert_eq!(value(&ups, "UPS"), json!({ "fr": "sur batterie", "en": "on battery" }));
+        assert_eq!(value(&ups, "Runtime"), "25 min");
+        let none = json!({ "data": { "upsDevices": [] } });
+        assert_eq!(run("unraid", "ups", &[none]).len(), 1);
+    }
+
+    #[test]
+    fn slskd_counts_active_transfers() {
+        let app = json!({
+            "server": { "isConnected": true, "isLoggedIn": true }, "version": { "isUpdateAvailable": true },
+            "shares": { "files": 1200 }
+        });
+        let status = run("slskd", "status", &[app]);
+        assert_eq!(value(&status, "Shared files"), 1200.0);
+        assert_eq!(value(&status, "Update")["en"], "available");
+        let down = json!([{ "username": "a", "directories": [{ "files": [
+            { "state": "InProgress", "averageSpeed": 1000.0 },
+            { "state": "Queued, Remotely", "averageSpeed": 0 },
+            { "state": "Completed, Succeeded", "averageSpeed": 5000.0 }
+        ] }] }]);
+        let transfers = run("slskd", "transfers", &[down, json!([])]);
+        assert_eq!(value(&transfers, "Downloads"), 1.0);
+        assert_eq!(value(&transfers, "Uploads"), 0.0);
+        assert_eq!(value(&transfers, "Queued"), 1.0);
+        assert_eq!(value(&transfers, "Download"), 1000.0);
+    }
+
+    #[test]
+    fn container_managers() {
+        let body = json!([
+            { "containers": { "running": 3, "total": 4, "pendingUpdates": 1 } },
+            { "containers": { "running": 2, "total": 2 } }
+        ]);
+        let dockhand = run("dockhand", "containers", &[body]);
+        assert_eq!(value(&dockhand, "Running"), "5/6");
+        assert_eq!(value(&dockhand, "Updates"), 1.0);
+        let counts = json!({ "success": true, "data": { "runningContainers": 7, "totalContainers": 9 } });
+        let updates = json!({ "success": true, "data": { "imagesWithUpdates": 2 } });
+        let arcane = run("arcane", "containers", &[counts, updates]);
+        assert_eq!(value(&arcane, "Running"), "7/9");
+        assert_eq!(value(&arcane, "Updates"), 2.0);
+        let body = json!({ "total": 5, "healthy": 3, "unhealthy": 1, "disabled": 1 });
+        assert_eq!(value(&run("komodo", "servers", &[body]), "Servers"), "3/4");
+        let body = json!({ "total": 5, "running": 4, "unhealthy": 1 });
+        assert_eq!(value(&run("komodo", "stacks", &[body.clone()]), "Stacks"), "4/5");
+        assert_eq!(value(&run("komodo", "containers", &[body]), "Unhealthy"), 1.0);
+    }
+
+    #[test]
+    fn reading_apps() {
+        let feeds = json!({ "subscriptions": [{}, {}] });
+        let freshrss = run("freshrss", "unread", &[json!({ "max": "42" }), feeds]);
+        assert_eq!(value(&freshrss, "Unread"), 42.0);
+        assert_eq!(value(&freshrss, "Feeds"), 2.0);
+        let body = json!({ "reads": { "1": 9 }, "unreads": { "1": 3, "2": 4 } });
+        assert_eq!(value(&run("miniflux", "unread", &[body]), "Unread"), 7.0);
+        let body = json!({ "numBookmarks": 10, "numFavorites": 2 });
+        assert_eq!(value(&run("karakeep", "bookmarks", &[body]), "Bookmarks"), 10.0);
+        let page = |total: u32| json!({ "totalElements": total });
+        let komga = run("komga", "library", &[json!([{}, {}]), page(30), page(400)]);
+        assert_eq!(value(&komga, "Books"), 400.0);
+        let body = json!({ "seriesCount": 12, "totalFiles": 340 });
+        assert_eq!(value(&run("kavita", "library", &[body]), "Files"), 340.0);
+        let body = json!({ "PLATFORMS": 4, "ROMS": 90, "TOTAL_FILESIZE_BYTES": 1024 });
+        assert_eq!(value(&run("romm", "library", &[body]), "Games"), 90.0);
+    }
+
+    #[test]
+    fn alerts_and_backups() {
+        let body = json!({ "checks": [{ "status": "up" }, { "status": "down" }, { "status": "grace" }] });
+        let checks = run("healthchecks", "checks", &[body]);
+        assert_eq!(value(&checks, "Down"), 1.0);
+        assert_eq!(value(&checks, "Late"), 1.0);
+        let body = json!([
+            { "results": [{ "success": false }, { "success": true }] },
+            { "results": [{ "success": true }, { "success": false }] }
+        ]);
+        assert_eq!(value(&run("gatus", "endpoints", &[body]), "Up"), "1/2");
+        let body = json!({ "planSummaries": [{
+            "backupsFailed30days": "2", "bytesAddedLast30days": "2048",
+            "recentBackups": { "status": ["STATUS_ERROR", "STATUS_SUCCESS"] }
+        }] });
+        let backrest = run("backrest", "plans", &[body]);
+        assert_eq!(value(&backrest, "Failing plans"), 1.0);
+        assert_eq!(value(&backrest, "Added (30 d)"), 2048.0);
+        assert_eq!(run("backrest", "plans", &[json!({})]).len(), 1);
+        let ip = json!({ "public_ip": "203.0.113.7", "country": "Suisse" });
+        let gluetun = run("gluetun", "vpn", &[json!({ "status": "running" }), ip]);
+        assert_eq!(value(&gluetun, "Country"), "Suisse");
+        let body = json!({ "a": { "last_changed": 1, "viewed": false }, "b": { "last_changed": 0 } });
+        assert_eq!(value(&run("changedetection", "changes", &[body]), "Changes"), 1.0);
+        let body = json!({ "data": [{ "status": "success" }, { "status": "error" }] });
+        assert_eq!(value(&run("n8n", "executions", &[body]), "Failures (last 50)"), 1.0);
+        let body = json!({ "models": [{ "size": 100 }, { "size": 50 }] });
+        assert_eq!(value(&run("ollama", "models", &[body]), "Size"), 150.0);
     }
 }

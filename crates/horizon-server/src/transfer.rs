@@ -598,6 +598,7 @@ fn import_tile(
             widgets: i.widgets,
             actions: i.actions,
             self_signed: i.self_signed,
+            forget: Vec::new(),
         }),
     };
     let valid = dashboard::validate_tile(request, catalog)?;

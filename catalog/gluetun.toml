@@ -1,0 +1,38 @@
+id = "gluetun"
+name = "Gluetun"
+category = "network"
+website = "https://github.com/qdm12/gluetun"
+icon = "gluetun"
+keywords = ["vpn", "wireguard", "openvpn"]
+description = { fr = "Client VPN pour conteneurs", en = "VPN client for containers" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+hint = { fr = "Gluetun n'a pas d'interface web : cette adresse est celle de son serveur de contrôle.", en = "Gluetun has no web interface: this is the address of its control server." }
+
+[health]
+kind = "http"
+path = "/v1/publicip/ip"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/v1"
+docs = "https://github.com/qdm12/gluetun-wiki/blob/main/setup/advanced/control-server.md"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans /gluetun/auth/config.toml, ajoutez un rôle « horizon » avec auth = \"apikey\", une clé, et les routes « GET /v1/vpn/status », « GET /v1/openvpn/status » et « GET /v1/publicip/ip ». Publiez le port 8000.", en = "In /gluetun/auth/config.toml, add a \"horizon\" role with auth = \"apikey\", a key, and the routes \"GET /v1/vpn/status\", \"GET /v1/openvpn/status\" and \"GET /v1/publicip/ip\". Publish port 8000." }
+least_privilege = { fr = "Ces trois routes en GET suffisent : la clé ne pourra pas arrêter le VPN.", en = "These three GET routes are enough: the key will not be able to stop the VPN." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "vpn"
+name = { fr = "Connexion VPN", en = "VPN connection" }

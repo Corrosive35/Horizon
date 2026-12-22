@@ -1,10 +1,12 @@
-//! Panneau des apps et actions : réservés aux administrateurs. Chaque action est notée dans `action_log`.
+//! Panneau des apps et actions : réservés aux administrateurs. Chaque action est notée dans `action_log`. Les affiches
+//! suivent la visibilité de leur tuile.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use reqwest::{Client, Url};
@@ -12,11 +14,11 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::actions::{self, Item, Kind, Toggle};
-use crate::api::{AdminUser, ApiError, JsonBody};
+use crate::actions::{self, Item, Kind, LogLine, Toggle};
+use crate::api::{AdminUser, ApiError, JsonBody, Viewer};
 use crate::app::AppState;
 use crate::catalog::App;
-use crate::dashboard::secret_context;
+use crate::dashboard::{self, secret_context};
 use crate::db::now_ms;
 use crate::live::{self, Caller, Problem};
 use crate::net::{self, Pin, Trust};
@@ -28,15 +30,18 @@ const LOG_SHOWN: i64 = 20;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/tiles/{id}/lists/{list}", get(get_list))
+        .route("/tiles/{id}/lists/{list}/{item}/logs", get(get_logs))
+        .route("/tiles/{id}/poster/{key}", get(get_poster))
+        .route("/tiles/{id}/suggestions", get(crate::discover::suggestions))
         .route("/tiles/{id}/actions", get(action_log))
         .route("/tiles/{id}/actions/{action}", post(run_action))
         .route("/tiles/{id}/favorites", put(set_favorites))
 }
 
 /// Connexion à l'app d'une tuile, ouverte pour une requête du panneau ou une action.
-struct Link {
-    app: App,
-    root: Url,
+pub(crate) struct Link {
+    pub(crate) app: App,
+    pub(crate) root: Url,
     fields: HashMap<String, String>,
     key: String,
     client: Client,
@@ -47,7 +52,7 @@ struct Link {
 }
 
 impl Link {
-    fn caller<'a>(&'a self, state: &'a AppState, tile: i64, action: bool) -> Caller<'a> {
+    pub(crate) fn caller<'a>(&'a self, state: &'a AppState, tile: i64, action: bool) -> Caller<'a> {
         Caller {
             live: &state.live,
             client: self.client.clone(),
@@ -66,7 +71,7 @@ impl Link {
         }
     }
 
-    async fn finish(&self, state: &AppState, tile: i64) {
+    pub(crate) async fn finish(&self, state: &AppState, tile: i64) {
         if let Some(seen) = self.pin.as_ref().filter(|p| p.is_new()).and_then(|p| p.seen()) {
             live::save_pins(state, vec![(tile, self.updated_ms, seen)]).await;
         }
@@ -81,7 +86,7 @@ fn not_connected() -> ApiError {
     )
 }
 
-fn app_error(problem: &Problem) -> ApiError {
+pub(crate) fn app_error(problem: &Problem) -> ApiError {
     ApiError::new(
         StatusCode::BAD_GATEWAY,
         problem.error,
@@ -89,7 +94,7 @@ fn app_error(problem: &Problem) -> ApiError {
     )
 }
 
-async fn open(state: &AppState, tile: i64) -> Result<Link, ApiError> {
+pub(crate) async fn open(state: &AppState, tile: i64) -> Result<Link, ApiError> {
     type Row = (
         String,
         Option<String>,
@@ -206,6 +211,51 @@ async fn get_list(
     let view = read_list(&state, &link, tile, &list).await;
     link.finish(&state, tile).await;
     view.map(Json)
+}
+
+/// Dernières lignes du journal d'un conteneur. Elles peuvent contenir des secrets : administrateurs seulement.
+async fn get_logs(
+    _: AdminUser,
+    State(state): State<AppState>,
+    Path((tile, list, item)): Path<(i64, String, String)>,
+) -> Result<Json<Vec<LogLine>>, ApiError> {
+    let link = open(&state, tile).await?;
+    let request = actions::logs(&link.app.id, &list, &item).ok_or_else(not_connected)?;
+    let body = link.caller(&state, tile, false).fetch(&request).await;
+    link.finish(&state, tile).await;
+    let lines = actions::unraid_logs(&body.map_err(|p| app_error(&p))?);
+    lines.map(Json).ok_or_else(|| app_error(&Problem::new("bad_response")))
+}
+
+async fn get_poster(
+    viewer: Viewer,
+    State(state): State<AppState>,
+    Path((tile, key)): Path<(i64, String)>,
+) -> Result<Response, ApiError> {
+    let visible = state
+        .db
+        .call(move |conn| {
+            let boards = dashboard::load(conn, &viewer.audience)?.boards;
+            let mut tiles = boards.iter().flat_map(|b| &b.sections).flat_map(|s| &s.tiles);
+            Ok(tiles.any(|t| t.id == tile))
+        })
+        .await?;
+    let path = state
+        .live
+        .poster(tile, &key)
+        .filter(|_| visible)
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "not_found", "Affiche introuvable."))?;
+    let link = open(&state, tile).await?;
+    let (mime, data) = link
+        .caller(&state, tile, false)
+        .image(&path)
+        .await
+        .map_err(|p| app_error(&p))?;
+    let headers = [
+        (header::CONTENT_TYPE, mime),
+        (header::CACHE_CONTROL, "private, max-age=86400, immutable"),
+    ];
+    Ok((headers, data).into_response())
 }
 
 #[derive(Debug, Deserialize)]

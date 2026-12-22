@@ -1,0 +1,19 @@
+id = "pocket-id"
+name = "Pocket ID"
+category = "security"
+website = "https://pocket-id.org"
+icon = "pocket-id"
+keywords = ["oidc", "sso", "passkeys", "connexion", "login"]
+description = { fr = "Connexion unique par passkey (OIDC)", en = "Passkey single sign-on (OIDC)" }
+studied = "2026-12-22"
+level = 2
+
+[access]
+scheme = "http"
+port = 1411
+path = "/"
+
+[health]
+kind = "http"
+path = "/healthz"
+expect = "status:200"

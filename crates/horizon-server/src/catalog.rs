@@ -94,6 +94,12 @@ pub struct Session {
     /// Chemin du jeton dans la réponse JSON, séparé par des points.
     #[serde(default)]
     pub token: String,
+    /// Début de la ligne qui porte le jeton, quand la réponse est un texte (`Auth=` pour FreshRSS).
+    #[serde(default)]
+    pub line: Option<String>,
+    /// Le corps est un formulaire `application/x-www-form-urlencoded`, pas du JSON.
+    #[serde(default)]
+    pub form: bool,
     /// Cookie qui porte la session, quand le jeton n'est pas dans la réponse (Deluge).
     #[serde(default)]
     pub cookie: Option<String>,
@@ -104,6 +110,12 @@ pub struct Session {
     /// les listes reviennent vides au lieu d'un 401 qui déclencherait la reconnexion.
     #[serde(default)]
     pub renew_after: Option<u64>,
+}
+
+impl Session {
+    fn finds_token(&self) -> bool {
+        !self.token.is_empty() || self.cookie.is_some() || self.line.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -118,6 +130,19 @@ pub struct Field {
     pub basic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
+    /// `multiline`, `date` ou `choice` ; absent : une ligne de texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<Localized>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Choice {
+    pub id: String,
+    pub label: Localized,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -138,6 +163,8 @@ pub enum Refresh {
     Normal,
     /// Bibliothèques, stockage, calendriers, certificats.
     Slow,
+    /// Sites publics : flux RSS, agendas en ligne, calendriers officiels.
+    Rare,
 }
 
 impl Refresh {
@@ -146,6 +173,7 @@ impl Refresh {
             Self::Fast => 10,
             Self::Normal => 60,
             Self::Slow => 300,
+            Self::Rare => 900,
         })
     }
 }
@@ -173,8 +201,17 @@ pub struct ListDef {
 pub struct App {
     pub id: String,
     pub name: String,
+    /// Nom traduit, pour un widget sans application.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<Localized>,
     pub category: String,
     pub icon: String,
+    /// Widget sans application (`builtin`) : la tuile n'a ni adresse ni statut.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub builtin: bool,
+    /// Un utilisateur peut l'ajouter dans ses sections : le serveur n'y lit aucune adresse saisie.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub member: bool,
     pub keywords: Vec<String>,
     pub description: Localized,
     pub access: Access,
@@ -330,7 +367,11 @@ fn check(app: &App) -> Result<(), String> {
         };
     };
     if !api.base.starts_with('/')
-        || !matches!(api.kind.as_str(), "rest" | "graphql" | "prometheus" | "websocket")
+        || !matches!(
+            api.kind.as_str(),
+            "rest" | "graphql" | "prometheus" | "websocket" | "builtin"
+        )
+        || (api.kind == "builtin") != app.builtin
         || (api.kind == "websocket") != (api.auth == "login")
     {
         return Err("[api] : kind ou base invalide".to_owned());
@@ -343,11 +384,19 @@ fn check(app: &App) -> Result<(), String> {
     if !app.access.url.as_deref().is_none_or(https) || !api.public.as_ref().is_none_or(|p| https(&p.url)) {
         return Err("adresse https:// attendue".to_owned());
     }
+    let inputs_ok = api.fields.iter().all(|f| match f.input.as_deref() {
+        None | Some("multiline" | "date") => f.choices.is_empty(),
+        Some("choice") => !f.choices.is_empty() && !f.secret,
+        Some(_) => false,
+    });
+    if !inputs_ok {
+        return Err("[api] : saisie d'un champ invalide".to_owned());
+    }
     if api.auth != "none" && !api.fields.iter().any(|f| f.secret) {
         return Err("[api] : aucun champ secret".to_owned());
     }
     let declared = match api.auth.as_str() {
-        "none" => api.fields.is_empty(),
+        "none" => api.fields.is_empty() || app.builtin,
         "header" => api.header.is_some(),
         "bearer" => true,
         "authorization" => api.format.is_some(),
@@ -357,14 +406,19 @@ fn check(app: &App) -> Result<(), String> {
         "session" => api
             .session
             .as_ref()
-            .is_some_and(|s| s.login.split_once(' ').is_some() && (!s.token.is_empty() || s.cookie.is_some())),
+            .is_some_and(|s| s.login.split_once(' ').is_some() && s.finds_token()),
         _ => false,
     };
     if !declared {
         return Err(format!("[api] : authentification « {} » incomplète", api.auth));
     }
     for widget in &app.widgets {
-        if !crate::widgets::supported(&app.id, &widget.id) {
+        let supported = if app.builtin {
+            crate::builtin::exists(&app.id) && widget.id == crate::builtin::WIDGET
+        } else {
+            crate::widgets::supported(&app.id, &widget.id)
+        };
+        if !supported {
             return Err(format!("widget « {} » non implémenté", widget.id));
         }
     }

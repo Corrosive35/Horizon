@@ -1,6 +1,16 @@
 <script lang="ts">
-  import { api, type CatalogApp, type CatalogSite, type GroupRef, type LogEntry, type Tile, type TileInput } from './api';
-  import { logLine } from './actions';
+  import {
+    api,
+    type CatalogApp,
+    type CatalogField,
+    type CatalogSite,
+    type GroupRef,
+    type LogEntry,
+    type Suggestion,
+    type Tile,
+    type TileInput,
+  } from './api';
+  import { actionError, logLine } from './actions';
   import Dialog from './Dialog.svelte';
   import PasswordInput from './PasswordInput.svelte';
   import TileIcon from './TileIcon.svelte';
@@ -16,11 +26,13 @@
     groups,
     sectionId,
     tile,
+    servers = [],
     onsave,
+    onadd,
     ondelete,
     onclose,
   }: {
-    /** Un utilisateur n'ajoute que des liens : ni statut, ni connexion à une API, ni visibilité, ni favicon. */
+    /** Un utilisateur n'ajoute que des liens et quelques widgets : ni statut, ni connexion à une API, ni favicon. */
     admin: boolean;
     catalog: CatalogApp[];
     sites: CatalogSite[];
@@ -28,7 +40,11 @@
     groups: GroupRef[];
     sectionId: number;
     tile?: Tile;
+    /** Tuiles Unraid connectées, dont les conteneurs peuvent devenir des tuiles. */
+    servers?: Tile[];
     onsave: (input: TileInput) => Promise<void>;
+    /** Ajoute une tuile sans fermer la fenêtre ; renvoie sa section. */
+    onadd?: (input: TileInput) => Promise<number>;
     ondelete?: () => Promise<void>;
     onclose: () => void;
   } = $props();
@@ -39,7 +55,7 @@
 
   // L'état du formulaire part des props à l'ouverture, puis vit sa vie.
   // svelte-ignore state_referenced_locally
-  let step = $state<'pick' | 'form'>(tile ? 'form' : 'pick');
+  let step = $state<'pick' | 'suggest' | 'form'>(tile ? 'form' : 'pick');
   let query = $state('');
   // svelte-ignore state_referenced_locally
   let form = $state<TileInput>({
@@ -72,6 +88,10 @@
   // svelte-ignore state_referenced_locally
   let advancedOpen = $state(!!tile?.probe_url);
   let hint = $state('');
+  // Clés facultatives à effacer à l'enregistrement.
+  let forget = $state<string[]>([]);
+  let suggestions = $state<Suggestion[] | null>(null);
+  let added = $state<string[]>([]);
   let error = $state('');
   let busy = $state(false);
   let faviconStatus = $state<'' | 'loading' | 'none'>('');
@@ -84,20 +104,24 @@
   );
   const https = $derived(/^https:/i.test(form.probe_url?.trim() || form.url));
   const candidateUrl = $derived(toUrl(query.trim()));
-  const matches = $derived(filter(catalog));
+  const builtin = $derived(!!app?.builtin);
+  const widgetMatches = $derived(filter(catalog.filter((a) => a.builtin && (admin || a.member))));
+  const matches = $derived(filter(catalog.filter((a) => !a.builtin)));
   const siteMatches = $derived(filter(sites));
 
-  function filter<T extends { name: string; category: string; keywords: string[] }>(list: T[]): T[] {
+  function filter<T extends { name: string; category: string; keywords: string[]; description: CatalogApp['description'] }>(
+    list: T[],
+  ): T[] {
     const q = normalize(query.trim());
     if (!q) return list;
     return list.filter((a) =>
-      [a.name, a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
+      [a.name, a.description[locale], a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
     );
   }
 
   function emptyFields(appId: string | null | undefined): Record<string, string> {
     const api = catalog.find((a) => a.id === appId)?.api;
-    return Object.fromEntries((api?.fields ?? []).map((f) => [f.id, '']));
+    return Object.fromEntries((api?.fields ?? []).map((f) => [f.id, f.choices?.[0]?.id ?? '']));
   }
 
   function toUrl(q: string): string | null {
@@ -116,6 +140,68 @@
     return `${scheme}://${host}${defaultPort ? '' : `:${port}`}${path}`;
   }
 
+  function pickWidget(a: CatalogApp) {
+    form.name = a.label?.[locale] ?? a.name;
+    form.url = '';
+    form.description = '';
+    form.app_id = a.id;
+    form.icon = `catalog:${a.icon}`;
+    form.status = false;
+    hint = '';
+    widgets = a.widgets.map((w) => w.id);
+    fields = emptyFields(a.id);
+    dataEnabled = true;
+    step = 'form';
+  }
+
+  async function openSuggestions(server: Tile) {
+    step = 'suggest';
+    suggestions = null;
+    error = '';
+    try {
+      suggestions = await api.suggestions(server.id);
+    } catch (e) {
+      error = actionError(e);
+    }
+  }
+
+  function pickSuggestion(s: Suggestion) {
+    const known = catalog.find((a) => a.id === s.app_id);
+    if (known) {
+      pickApp(known);
+      form.url = s.url;
+      hint = '';
+    } else {
+      pickUrl(s.url, s.name);
+    }
+  }
+
+  async function quickAdd(s: Suggestion) {
+    if (!onadd) return;
+    const known = catalog.find((a) => a.id === s.app_id);
+    busy = true;
+    error = '';
+    try {
+      const icon = known ? `catalog:${known.icon}` : (await api.favicon(s.url).catch(() => null))?.icon;
+      form.section_id = await onadd({
+        ...form,
+        name: known?.name ?? s.name,
+        url: s.url,
+        description: known?.description[locale] ?? '',
+        app_id: known?.id ?? null,
+        icon: icon ?? null,
+        status: true,
+        probe_url: null,
+        integration: null,
+      });
+      added = [...added, s.url];
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
   function pickApp(a: CatalogApp) {
     form.name = a.name;
     form.url = appUrl(a);
@@ -124,7 +210,12 @@
     form.icon = `catalog:${a.icon}`;
     form.status = admin && !a.access.url;
     hint = a.access.hint?.[locale] ?? (a.access.url ? '' : t.urlPrefilled);
-    widgets = a.widgets.slice(0, 2).map((w) => w.id);
+    // Les titres en cours de lecture et les personnes ne s'affichent que si on le demande.
+    widgets = a.widgets
+      .filter((w) => w.id !== 'sessions')
+      .slice(0, 2)
+      .map((w) => w.id);
+    dataEnabled = false;
     fields = emptyFields(a.id);
     selfSigned = a.access.self_signed;
     step = 'form';
@@ -142,8 +233,13 @@
     if (!s.icon && admin) void fetchFavicon();
   }
 
-  function pickUrl(url: string | null) {
+  function pickUrl(url: string | null, name = '') {
+    form.name = name;
     form.url = url ?? '';
+    form.app_id = null;
+    form.icon = null;
+    dataEnabled = false;
+    hint = '';
     form.status = admin && !!url && looksLocal(url);
     step = 'form';
     if (url && admin) void fetchFavicon();
@@ -226,6 +322,7 @@
               widgets: app!.widgets.map((w) => w.id).filter((id) => widgets.includes(id)),
               actions: app!.actions.map((a) => a.id).filter((id) => actions.includes(id)),
               self_signed: https && selfSigned,
+              forget: savedIntegration ? forget.filter((id) => !fields[id]) : [],
             }
           : null;
       await onsave({
@@ -255,14 +352,15 @@
     event.preventDefault();
     if (candidateUrl) pickUrl(candidateUrl);
     else if (matches.length) pickApp(matches[0]!);
+    else if (widgetMatches.length) pickWidget(widgetMatches[0]!);
     else if (siteMatches.length) pickSite(siteMatches[0]!);
   }
 </script>
 
 <Dialog
-  title={tile ? t.editTileTitle : t.newTileTitle}
+  title={tile ? t.editTileTitle : builtin && step === 'form' ? t.newWidgetTitle : t.newTileTitle}
   {onclose}
-  wide={step === 'pick'}
+  wide={step !== 'form'}
   footer={step === 'form' ? formFooter : undefined}
 >
   {#if step === 'pick'}
@@ -288,7 +386,26 @@
         <span class="plus" aria-hidden="true">+</span>
         <span><strong>{t.customLink}</strong><small>{t.customLinkLead}</small></span>
       </button>
+      {#if onadd && !query.trim()}
+        {#each servers as server (server.id)}
+          <button class="choice" type="button" onclick={() => openSuggestions(server)}>
+            <TileIcon icon={server.icon} name={server.name} size={36} />
+            <span><strong>{t.suggestTitle(server.name)}</strong><small>{t.suggestLead}</small></span>
+          </button>
+        {/each}
+      {/if}
     </div>
+    {#if widgetMatches.length}
+      <h3 class="group">{t.pickWidgets}</h3>
+      <div class="choices">
+        {#each widgetMatches as a (a.id)}
+          <button class="choice" type="button" onclick={() => pickWidget(a)}>
+            <TileIcon icon="catalog:{a.icon}" name={a.name} size={36} />
+            <span><strong>{a.label?.[locale] ?? a.name}</strong><small>{a.description[locale]}</small></span>
+          </button>
+        {/each}
+      </div>
+    {/if}
     {#if matches.length}
       <h3 class="group">{t.pickApps}</h3>
       <div class="choices">
@@ -311,8 +428,31 @@
         {/each}
       </div>
     {/if}
-    {#if query.trim() && !candidateUrl && !matches.length && !siteMatches.length}
+    {#if query.trim() && !candidateUrl && !matches.length && !siteMatches.length && !widgetMatches.length}
       <p class="none">{t.noResults}</p>
+    {/if}
+  {:else if step === 'suggest'}
+    {#if error}<p class="alert" role="alert">{error}</p>{/if}
+    {#if !suggestions && !error}
+      <p class="none">{t.loading}</p>
+    {:else if suggestions && !suggestions.length}
+      <p class="none">{t.suggestNone}</p>
+    {:else if suggestions}
+      <ul class="suggestions">
+        {#each suggestions as s (s.name)}
+          {@const known = catalog.find((a) => a.id === s.app_id)}
+          <li>
+            <TileIcon icon={known ? `catalog:${known.icon}` : null} name={s.name} size={32} />
+            <span class="what"><strong>{known?.name ?? s.name}</strong><small>{s.url}</small></span>
+            {#if added.includes(s.url)}
+              <span class="hint" role="status">{t.suggestAdded}</span>
+            {:else}
+              <button class="btn btn-ghost small" type="button" onclick={() => pickSuggestion(s)}>{t.configure}</button>
+              <button class="btn btn-primary small" type="button" disabled={busy} onclick={() => quickAdd(s)}>{t.add}</button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
     {/if}
   {:else}
     <form id="tile-form" onsubmit={submit} novalidate>
@@ -358,24 +498,26 @@
         <label for="tile-name">{t.name}</label>
         <input id="tile-name" class="input" bind:value={form.name} required maxlength="80" />
       </div>
-      <div class="field">
-        <label for="tile-url">{t.url}</label>
-        <input
-          id="tile-url"
-          class="input"
-          type="url"
-          bind:value={form.url}
-          required
-          spellcheck="false"
-          autocapitalize="none"
-          aria-describedby={hint ? 'tile-url-hint' : undefined}
-        />
-        {#if hint}<span class="hint" id="tile-url-hint">{hint}</span>{/if}
-      </div>
-      <div class="field">
-        <label for="tile-description">{t.description} <span class="optional">({t.optional})</span></label>
-        <input id="tile-description" class="input" bind:value={form.description} maxlength="200" />
-      </div>
+      {#if !builtin}
+        <div class="field">
+          <label for="tile-url">{t.url}</label>
+          <input
+            id="tile-url"
+            class="input"
+            type="url"
+            bind:value={form.url}
+            required
+            spellcheck="false"
+            autocapitalize="none"
+            aria-describedby={hint ? 'tile-url-hint' : undefined}
+          />
+          {#if hint}<span class="hint" id="tile-url-hint">{hint}</span>{/if}
+        </div>
+        <div class="field">
+          <label for="tile-description">{t.description} <span class="optional">({t.optional})</span></label>
+          <input id="tile-description" class="input" bind:value={form.description} maxlength="200" />
+        </div>
+      {/if}
       {#if sections.length > 1}
         <div class="field">
           <label for="tile-section">{t.section}</label>
@@ -384,12 +526,21 @@
           </select>
         </div>
       {/if}
-      <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
-      {#if admin}
-        <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
+      {#if !builtin}
+        <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
+        {#if admin}
+          <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
+        {/if}
       {/if}
 
-      {#if admin && app && appApi}
+      {#if builtin && appApi}
+        <fieldset class="data">
+          <legend>{t.widgetSettings}</legend>
+          <p class="hint">{appApi.key_help[locale]}</p>
+          {#if appApi.least_privilege[locale]}<p class="hint">{appApi.least_privilege[locale]}</p>{/if}
+          {#each appApi.fields as field (field.id)}{@render fieldInput(field)}{/each}
+        </fieldset>
+      {:else if admin && app && appApi}
         <fieldset class="data">
           <legend>{t.appData}</legend>
           <label class="check">
@@ -404,41 +555,7 @@
               <dd>{appApi.least_privilege[locale]}</dd>
             </dl>
             {#if appApi.min_version}<p class="hint">{t.minVersion(appApi.min_version)}</p>{/if}
-            {#each appApi.fields as field (field.id)}
-              <div class="field">
-                <label for="api-{field.id}">
-                  {field.label[locale]}
-                  {#if field.optional}<span class="optional">({t.optional})</span>{/if}
-                </label>
-                {#if field.secret && generated !== field.id}
-                  <div class="with-action">
-                    <PasswordInput
-                      id="api-{field.id}"
-                      bind:value={fields[field.id]}
-                      autocomplete="new-password"
-                      required={!savedIntegration && !field.optional}
-                      placeholder={savedIntegration ? t.keptSecret : undefined}
-                    />
-                    {#if appApi.generated_token}
-                      <button class="btn btn-ghost small" type="button" onclick={() => generateToken(field.id)}
-                        >{t.generate}</button
-                      >
-                    {/if}
-                  </div>
-                {:else}
-                  <input
-                    id="api-{field.id}"
-                    class="input"
-                    bind:value={fields[field.id]}
-                    placeholder={field.placeholder}
-                    autocomplete="off"
-                    spellcheck="false"
-                    autocapitalize="none"
-                  />
-                  {#if generated === field.id}<span class="hint">{t.generatedHint}</span>{/if}
-                {/if}
-              </div>
-            {/each}
+            {#each appApi.fields as field (field.id)}{@render fieldInput(field)}{/each}
             <fieldset class="widgets">
               <legend>{t.widgetsToShow}</legend>
               {#each app.widgets as w (w.id)}
@@ -499,7 +616,7 @@
         </fieldset>
       {/if}
 
-      {#if admin}
+      {#if admin && !builtin}
         <details bind:open={advancedOpen}>
           <summary>{t.advanced}</summary>
           <div class="field">
@@ -517,12 +634,70 @@
             <span class="hint" id="tile-probe-hint">{t.probeUrlHint}</span>
           </div>
         </details>
+      {/if}
+      {#if admin}
         <VisibilityPicker bind:visibility={form.visibility} bind:selected={form.groups} {groups} />
       {/if}
       {#if error}<p class="alert" role="alert">{error}</p>{/if}
     </form>
   {/if}
 </Dialog>
+
+{#snippet fieldInput(field: CatalogField)}
+  <div class="field">
+    <label for="api-{field.id}">
+      {field.label[locale]}
+      {#if field.optional}<span class="optional">({t.optional})</span>{/if}
+    </label>
+    {#if field.secret && generated !== field.id}
+      <div class="with-action">
+        <PasswordInput
+          id="api-{field.id}"
+          bind:value={fields[field.id]}
+          autocomplete="new-password"
+          required={!savedIntegration && !field.optional}
+          placeholder={savedIntegration ? t.keptSecret : field.placeholder}
+        />
+        {#if appApi?.generated_token}
+          <button class="btn btn-ghost small" type="button" onclick={() => generateToken(field.id)}>{t.generate}</button>
+        {/if}
+      </div>
+      {#if savedIntegration && field.optional}
+        <label class="check hint">
+          <input type="checkbox" bind:group={forget} value={field.id} />
+          {t.forgetSecret}
+        </label>
+      {/if}
+    {:else if field.input === 'multiline'}
+      <textarea
+        id="api-{field.id}"
+        class="input"
+        rows="5"
+        maxlength="2000"
+        bind:value={fields[field.id]}
+        placeholder={field.placeholder}
+        spellcheck={field.id === 'text'}
+      ></textarea>
+    {:else if field.input === 'choice'}
+      <select id="api-{field.id}" class="input" bind:value={fields[field.id]}>
+        {#each field.choices ?? [] as choice (choice.id)}<option value={choice.id}>{choice.label[locale]}</option>{/each}
+      </select>
+    {:else}
+      <input
+        id="api-{field.id}"
+        class="input"
+        type={field.input === 'date' ? 'date' : 'text'}
+        bind:value={fields[field.id]}
+        placeholder={field.placeholder}
+        autocomplete="off"
+        spellcheck="false"
+        autocapitalize="none"
+      />
+      {#if generated === field.id}<span class="hint">{t.generatedHint}</span>{/if}
+    {/if}
+    {#if field.hint}<span class="hint">{field.hint[locale]}</span>{/if}
+  </div>
+{/snippet}
 
 {#snippet formFooter()}
   {#if tile && ondelete}
@@ -556,6 +731,40 @@
   .choice:hover,
   .choice:focus-visible {
     border-color: var(--accent);
+  }
+  .suggestions {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .suggestions li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+  }
+  .suggestions li + li {
+    border-top: 1px solid var(--border);
+  }
+  .what {
+    flex: 1;
+    display: grid;
+    min-width: 0;
+  }
+  .what strong,
+  .what small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .what small {
+    color: var(--muted);
+  }
+  textarea {
+    resize: vertical;
+    min-height: 90px;
   }
   .choice.wide {
     grid-column: 1 / -1;

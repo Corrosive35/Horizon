@@ -1,0 +1,42 @@
+id = "n8n"
+name = "n8n"
+category = "dev"
+website = "https://n8n.io"
+icon = "n8n"
+keywords = ["automatisation", "automation", "workflows"]
+description = { fr = "Automatisation de tâches entre applications", en = "Workflow automation between apps" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 5678
+path = "/"
+
+[health]
+kind = "http"
+path = "/healthz"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://docs.n8n.io/api/"
+auth = "header"
+header = "X-N8N-API-KEY"
+key_help = { fr = "Dans n8n : Settings › n8n API › Create an API key.", en = "In n8n: Settings › n8n API › Create an API key." }
+least_privilege = { fr = "Portées execution:list et workflow:list, si votre édition permet de les choisir.", en = "Scopes execution:list and workflow:list, if your edition lets you choose them." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "executions"
+name = { fr = "Exécutions en échec", en = "Failed executions" }
+
+[[widgets]]
+id = "workflows"
+name = { fr = "Workflows actifs", en = "Active workflows" }
+refresh = "slow"

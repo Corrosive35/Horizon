@@ -1,0 +1,35 @@
+id = "note"
+name = "Note"
+label = { fr = "Note", en = "Note" }
+category = "widgets"
+icon = "widget-note"
+builtin = true
+member = true
+keywords = ["texte", "text", "mémo", "memo", "wifi", "post-it"]
+description = { fr = "Un texte toujours sous les yeux", en = "A text always in sight" }
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+path = "/"
+
+[api]
+kind = "builtin"
+base = "/"
+auth = "none"
+key_help = { fr = "Visible par toutes les personnes qui voient la tuile : n'y mettez pas de mot de passe sensible.", en = "Visible to everyone who can see the tile: do not put sensitive passwords in it." }
+least_privilege = { fr = "", en = "" }
+
+[[api.fields]]
+id = "text"
+label = { fr = "Texte", en = "Text" }
+input = "multiline"
+hint = { fr = "2 000 caractères au plus. Les adresses web deviennent des liens.", en = "2,000 characters at most. Web addresses become links." }
+
+[[widgets]]
+id = "main"
+name = { fr = "Note", en = "Note" }
+refresh = "slow"

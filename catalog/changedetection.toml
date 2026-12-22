@@ -1,0 +1,37 @@
+id = "changedetection"
+name = "changedetection.io"
+category = "monitoring"
+website = "https://changedetection.io"
+icon = "changedetection"
+keywords = ["pages web", "websites", "changements", "changes", "prix", "surveillance"]
+description = { fr = "Prévient quand une page web change", en = "Alerts you when a web page changes" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 5000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://changedetection.io/docs/api_v1/index.html"
+auth = "header"
+header = "x-api-key"
+key_help = { fr = "Dans changedetection.io : Settings › API, copiez la clé.", en = "In changedetection.io: Settings › API, copy the key." }
+least_privilege = { fr = "Une seule clé, à droits complets : Horizon ne lit que la liste des pages suivies.", en = "A single full-access key: Horizon only reads the list of watched pages." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "changes"
+name = { fr = "Pages modifiées", en = "Changed pages" }

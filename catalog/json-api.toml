@@ -1,0 +1,62 @@
+id = "json-api"
+name = "Donnée d'une API"
+label = { fr = "Donnée d'une API", en = "API value" }
+category = "widgets"
+icon = "widget-json"
+builtin = true
+keywords = ["json", "api", "rest", "personnalisé", "custom", "valeur"]
+description = { fr = "Une valeur lue dans une réponse JSON", en = "A value read from a JSON response" }
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+path = "/"
+
+[api]
+kind = "builtin"
+base = "/"
+auth = "none"
+key_help = { fr = "Pour une application absente du catalogue : Horizon lit l'adresse en GET, depuis le serveur, sans suivre de redirection.", en = "For an app missing from the catalog: Horizon reads the address with GET, from the server, without following redirects." }
+least_privilege = { fr = "", en = "" }
+
+[[api.fields]]
+id = "address"
+label = { fr = "Adresse", en = "Address" }
+placeholder = "https://exemple.fr/api/etat"
+
+[[api.fields]]
+id = "path"
+label = { fr = "Emplacement de la valeur", en = "Path to the value" }
+placeholder = "data.items.0.total"
+optional = true
+hint = { fr = "Noms séparés par des points ; un nombre désigne un élément de liste. Une liste donne son nombre d'éléments.", en = "Names separated by dots; a number selects a list item. A list gives its number of items." }
+
+[[api.fields]]
+id = "label"
+label = { fr = "Libellé", en = "Label" }
+optional = true
+
+[[api.fields]]
+id = "unit"
+label = { fr = "Format", en = "Format" }
+input = "choice"
+choices = [
+  { id = "number", label = { fr = "Nombre ou texte", en = "Number or text" } },
+  { id = "percent", label = { fr = "Pourcentage", en = "Percentage" } },
+  { id = "bytes", label = { fr = "Taille (octets)", en = "Size (bytes)" } },
+  { id = "celsius", label = { fr = "Température (°C)", en = "Temperature (°C)" } },
+]
+
+[[api.fields]]
+id = "header"
+label = { fr = "En-tête d'authentification", en = "Authentication header" }
+secret = true
+optional = true
+hint = { fr = "Sous la forme « X-Api-Key: votre-clé ».", en = "Written as \"X-Api-Key: your-key\"." }
+
+[[widgets]]
+id = "main"
+name = { fr = "Donnée d'une API", en = "API value" }

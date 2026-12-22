@@ -9,7 +9,21 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 
 ### Ajouts
 
-- Catalogue : QBDL.Web.
+- Widgets, des tuiles sans application : flux RSS, agenda (iCal), note, compte à rebours, infos du jour pour la France
+  (jours fériés, vacances scolaires, couleur Tempo), valeur lue dans une API. Un utilisateur peut ajouter les trois
+  qui ne lisent aucune adresse : note, compte à rebours, infos du jour.
+- Listes sur les tuiles : qui regarde quoi, avec l'affiche (Plex, Jellyfin, Emby, Tautulli, à cocher) ; prochaines
+  sorties (Sonarr, Radarr, Lidarr) ; téléchargements en cours (qBittorrent, Transmission).
+- Unraid : proposition de tuiles à partir de vos conteneurs, sans accès au socket Docker ; journal d'un conteneur dans
+  le panneau ; état de l'onduleur.
+- Météo : cliquez dessus pour les prochains jours, la pluie, le soleil, la qualité de l'air et les pollens.
+- Forgejo et Gitea : dernière exécution des Actions d'un dépôt suivi.
+- Recherche : le web en dernier recours, avec le moteur choisi dans Mon compte.
+- Horizon s'installe comme une application sur téléphone et ordinateur (HTTPS requis).
+- Une clé facultative enregistrée peut être effacée depuis la fenêtre de la tuile.
+- Catalogue : slskd, SaveSync-Server, Dockhand, Arcane, Komodo, FreshRSS, Miniflux, Karakeep, Komga, Kavita, ntfy,
+  Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID et
+  QBDL.Web.
 - Unraid : sur la tuile, durée de fonctionnement des conteneurs épinglés et température des disques épinglés.
 
 ### Changements

@@ -49,6 +49,10 @@ refresh = "fast"
 id = "downloading"
 name = { fr = "Téléchargements en cours", en = "Active downloads" }
 
+[[widgets]]
+id = "downloads"
+name = { fr = "Téléchargements : noms et progression", en = "Downloads: names and progress" }
+
 [[actions]]
 id = "alt_speed"
 name = { fr = "Basculer les limites de vitesse alternatives", en = "Toggle alternative speed limits" }

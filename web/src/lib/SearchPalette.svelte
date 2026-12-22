@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Board } from './api';
+  import type { Board, SearchEngine } from './api';
   import TileIcon from './TileIcon.svelte';
   import { dismissable } from './dismiss';
+  import { ENGINES } from './engines';
   import { normalize, t } from './i18n';
 
-  let { boards, onclose }: { boards: Board[]; onclose: () => void } = $props();
+  let { boards, engine, onclose }: { boards: Board[]; engine: SearchEngine | null; onclose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
   let query = $state('');
@@ -13,7 +14,9 @@
 
   const all = $derived(
     boards.flatMap((b) =>
-      b.sections.flatMap((s) => s.tiles.map((tile) => ({ tile, board: boards.length > 1 ? b.name : '' }))),
+      b.sections.flatMap((s) =>
+        s.tiles.filter((tile) => tile.url).map((tile) => ({ tile, board: boards.length > 1 ? b.name : '' })),
+      ),
     ),
   );
   const results = $derived.by(() => {
@@ -21,6 +24,12 @@
     if (!q) return all;
     return all.filter(({ tile }) => [tile.name, tile.description, tile.url].some((s) => normalize(s).includes(q)));
   });
+
+  const web = $derived(
+    engine && query.trim() && !results.length
+      ? { name: ENGINES[engine].name, url: ENGINES[engine].url + encodeURIComponent(query.trim()) }
+      : null,
+  );
 
   $effect(() => {
     void query;
@@ -31,6 +40,10 @@
 
   function open(index: number) {
     const item = results[index];
+    if (!item && web) {
+      window.open(web.url, '_blank', 'noopener,noreferrer');
+      dialog.close();
+    }
     if (!item) return;
     if (item.tile.new_tab) window.open(item.tile.url, '_blank', 'noopener,noreferrer');
     else location.href = item.tile.url;
@@ -80,7 +93,15 @@
         </a>
       </li>
     {:else}
-      <li class="empty">{t.noResults}</li>
+      {#if web}
+        <li id="result-0" role="option" aria-selected="true">
+          <a class="selected" href={web.url} target="_blank" rel="noopener noreferrer" tabindex="-1" onclick={() => dialog.close()}>
+            <span class="name">{t.searchWeb(query.trim(), web.name)}</span>
+          </a>
+        </li>
+      {:else}
+        <li class="empty">{t.noResults}</li>
+      {/if}
     {/each}
   </ul>
   <p class="hint">{t.searchHint}</p>

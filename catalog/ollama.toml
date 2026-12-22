@@ -1,0 +1,37 @@
+id = "ollama"
+name = "Ollama"
+category = "dev"
+website = "https://ollama.com"
+icon = "ollama"
+keywords = ["ia", "ai", "llm", "modèles", "models"]
+description = { fr = "Modèles d'IA en local", en = "Local AI models" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 11434
+path = "/"
+hint = { fr = "Ollama n'a pas d'interface web : cette adresse est celle de son API.", en = "Ollama has no web interface: this is the address of its API." }
+
+[health]
+kind = "http"
+path = "/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/ollama/ollama/blob/main/docs/api.md"
+auth = "none"
+key_help = { fr = "Rien à saisir : Ollama n'a pas de clé. S'il ne répond pas depuis un autre conteneur, réglez OLLAMA_HOST sur 0.0.0.0.", en = "Nothing to enter: Ollama has no key. If it does not answer from another container, set OLLAMA_HOST to 0.0.0.0." }
+least_privilege = { fr = "Horizon ne lit que la liste des modèles.", en = "Horizon only reads the list of models." }
+
+[[widgets]]
+id = "models"
+name = { fr = "Modèles installés", en = "Installed models" }
+refresh = "slow"
+
+[[widgets]]
+id = "running"
+name = { fr = "Modèles chargés en mémoire", en = "Models loaded in memory" }

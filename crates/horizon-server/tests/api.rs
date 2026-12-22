@@ -2764,3 +2764,226 @@ async fn a_locked_out_admin_gets_back_in_from_the_command_line() {
         "second"
     );
 }
+
+async fn live(app: &TestApp, cookie: Option<&str>) -> Value {
+    json_body(app.get("/api/live", cookie).await).await
+}
+
+/// Ajoute une tuile dans la première section et renvoie son identifiant.
+async fn add_tile(app: &TestApp, cookie: &str, tile: Value) -> i64 {
+    let response = app.post("/api/tiles", tile, Some(cookie)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let d = json_body(response).await;
+    let tiles = d["boards"][0]["sections"][0]["tiles"].as_array().unwrap();
+    tiles.last().unwrap()["id"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn builtin_widgets_have_no_address_and_follow_roles() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let note = json!({ "section_id": section, "name": "Wi-Fi", "url": "http://ignorée", "app_id": "note",
+        "status": true, "visibility": "everyone",
+        "integration": { "fields": { "text": "Réseau : Invités\r\nhttps://exemple.fr" }, "widgets": ["main"] } });
+    let id = add_tile(&app, &c, note.clone()).await;
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let tile = &d["boards"][0]["sections"][0]["tiles"][0];
+    assert_eq!(tile["url"], "");
+    assert_eq!(tile["status"], false);
+    let view = live(&app, Some(&c)).await;
+    let widget = &view["tiles"][id.to_string()]["widgets"][0];
+    assert_eq!(widget["text"], "Réseau : Invités\nhttps://exemple.fr");
+
+    let mut empty = note.clone();
+    empty["integration"]["fields"]["text"] = json!(" ");
+    let refused = app.post("/api/tiles", empty, Some(&c)).await;
+    assert_eq!(json_body(refused).await["error"], "field_required");
+    let countdown = |date: &str| {
+        let mut tile = note.clone();
+        tile["app_id"] = json!("countdown");
+        tile["integration"]["fields"] = json!({ "date": date });
+        tile
+    };
+    let refused = app.post("/api/tiles", countdown("2027-02-30"), Some(&c)).await;
+    assert_eq!(json_body(refused).await["error"], "field_invalid");
+    let id = add_tile(&app, &c, countdown("2027-02-28")).await;
+    let view = live(&app, Some(&c)).await;
+    let row = &view["tiles"][id.to_string()]["widgets"][0]["rows"][0];
+    assert_eq!(row["at"], "2027-02-28");
+
+    // Un utilisateur ajoute une note chez lui, mais aucun widget qui ferait lire une adresse au serveur.
+    let lea = invite(&app, &c, "lea", "motdepasse2").await;
+    let board = d["boards"][0]["id"].as_i64().unwrap();
+    let own = json!({ "board_id": board, "name": "À moi" });
+    let d = json_body(app.post("/api/sections", own, Some(&lea)).await).await;
+    let sections = d["boards"][0]["sections"].as_array().unwrap();
+    assert!(sections[0]["tiles"][0].get("integration").is_none());
+    let own = sections.last().unwrap()["id"].as_i64().unwrap();
+    let mut mine = note.clone();
+    mine["section_id"] = json!(own);
+    let response = app.post("/api/tiles", mine.clone(), Some(&lea)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let d = json_body(response).await;
+    let sections = d["boards"][0]["sections"].as_array().unwrap();
+    let tile = &sections.last().unwrap()["tiles"][0];
+    assert!(tile["integration"]["fields"]["text"].is_string());
+    mine["app_id"] = json!("rss");
+    mine["integration"]["fields"] = json!({ "feeds": "http://10.0.0.1/" });
+    let refused = app.post("/api/tiles", mine, Some(&lea)).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+
+    // L'export garde le widget et l'import le recrée.
+    let yaml = body_bytes(app.get("/api/config", Some(&c)).await).await;
+    let yaml = String::from_utf8(yaml).unwrap();
+    assert!(yaml.contains("Invités"));
+    let response = app
+        .yaml("/api/config?mode=replace", &yaml, "application/yaml", &c)
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn feeds_and_calendars_are_read_by_the_server() {
+    use axum::routing::get;
+    use horizon_server::widgets::ymd;
+
+    let tomorrow = horizon_server::db::now_ms().div_euclid(86_400_000) + 1;
+    let day = ymd(tomorrow).replace('-', "");
+    let ics = format!(
+        "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Famille\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Dentiste\r\n\
+         DTSTART;TZID=Europe/Paris:{day}T140000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    );
+    let rss = "<rss><channel><title>Journal</title><item><title>Une</title>\
+               <link>https://exemple.fr/une</link></item></channel></rss>";
+    let source = axum::Router::new()
+        .route("/flux", get(move || async move { rss }))
+        .route("/secret/agenda.ics", get(move || async move { ics }))
+        .route("/etat", get(|| async { r#"{"lampes":[{"on":3}]}"# }));
+    let url = fake_app(source).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = |app_id: &str, fields: Value| {
+        let mut tile = json!({ "section_id": section, "name": app_id, "url": "", "app_id": app_id });
+        tile["integration"] = json!({ "fields": fields, "widgets": ["main"] });
+        tile
+    };
+    let feeds = json!({ "feeds": format!("{url}flux\n{url}absent") });
+    let rss = add_tile(&app, &c, tile("rss", feeds)).await;
+    let calendar = json!({ "calendar_1": format!("{url}secret/agenda.ics") });
+    let agenda = add_tile(&app, &c, tile("agenda", calendar)).await;
+    let value = json!({ "address": format!("{url}etat"), "path": "lampes.0.on", "label": "Lampes", "unit": "number" });
+    let value = add_tile(&app, &c, tile("json-api", value)).await;
+
+    let view = live(&app, Some(&c)).await;
+    let widget = |id: i64| &view["tiles"][id.to_string()]["widgets"][0];
+    // Un flux en panne n'efface pas les autres.
+    assert_eq!(widget(rss)["rows"][0]["title"], "Une");
+    assert_eq!(widget(rss)["rows"][0]["url"], "https://exemple.fr/une");
+    let event = &widget(agenda)["rows"][0];
+    assert_eq!(event["title"], "Dentiste");
+    assert_eq!(event["tz"], "Europe/Paris");
+    assert_eq!(event["at"], format!("{}T14:00:00", ymd(tomorrow)));
+    assert_eq!(widget(value)["stats"][0]["value"], 3);
+
+    let d = app.get("/api/dashboard", Some(&c)).await;
+    let d = String::from_utf8(body_bytes(d).await).unwrap();
+    assert!(!d.contains("secret/agenda.ics"));
+}
+
+#[tokio::test]
+async fn sessions_show_posters_without_exposing_the_app() {
+    use axum::http::HeaderMap;
+    use axum::routing::get;
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\naffiche";
+    let playing = json!({ "MediaContainer": { "size": 1, "Metadata": [
+        { "type": "movie", "title": "Dune", "thumb": "/library/metadata/7/thumb/1",
+          "User": { "title": "Tom" }, "Player": { "state": "playing" } }
+    ] } });
+    // L'affiche passe par `/photo/:/transcode`, chemin qu'axum refuse comme route.
+    let plex = axum::Router::new()
+        .route("/status/sessions", get(move || async move { axum::Json(playing) }))
+        .fallback(|uri: axum::http::Uri, headers: HeaderMap| async move {
+            let known = headers.get("x-plex-token").is_some_and(|k| k == "jeton");
+            if known && uri.path() == "/photo/:/transcode" {
+                Ok(PNG)
+            } else {
+                Err(StatusCode::NOT_FOUND)
+            }
+        });
+    let url = fake_app(plex).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let tile = json!({ "section_id": section, "name": "Plex", "url": format!("{url}web"), "app_id": "plex",
+        "visibility": "everyone",
+        "integration": { "fields": { "api_key": "jeton" }, "widgets": ["sessions"] } });
+    let id = add_tile(&app, &c, tile).await;
+
+    let view = live(&app, Some(&c)).await;
+    let row = &view["tiles"][id.to_string()]["widgets"][0]["rows"][0];
+    assert_eq!((&row["title"], &row["detail"]), (&json!("Dune"), &json!("Tom")));
+    let poster = format!("/api/tiles/{id}/poster/{}", row["poster"].as_str().unwrap());
+    let served = app.get(&poster, Some(&c)).await;
+    assert_eq!(served.status(), StatusCode::OK);
+    assert_eq!(served.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(body_bytes(served).await, PNG);
+
+    let unknown = format!("/api/tiles/{id}/poster/0123456789abcdef");
+    assert_eq!(app.get(&unknown, Some(&c)).await.status(), StatusCode::NOT_FOUND);
+    let stranger = app.get(&poster, None).await;
+    assert_eq!(stranger.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn freshrss_signs_in_with_a_form() {
+    use axum::http::HeaderMap;
+    use axum::routing::{get, post};
+
+    let authorized = |headers: &HeaderMap| {
+        let sent = headers.get(header::AUTHORIZATION);
+        sent.is_some_and(|v| v == "GoogleLogin auth=lea/abc")
+    };
+    let freshrss = axum::Router::new()
+        .route(
+            "/api/greader.php/accounts/ClientLogin",
+            post(|body: String| async move {
+                if body == "Email=lea&Passwd=p%26ss%20mot" {
+                    Ok("SID=lea/abc\nLSID=null\nAuth=lea/abc\n")
+                } else {
+                    Err(StatusCode::UNAUTHORIZED)
+                }
+            }),
+        )
+        .route(
+            "/api/greader.php/reader/api/0/unread-count",
+            get(move |headers: HeaderMap| async move {
+                if authorized(&headers) {
+                    Ok(axum::Json(json!({ "max": 12 })))
+                } else {
+                    Err(StatusCode::UNAUTHORIZED)
+                }
+            }),
+        )
+        .route(
+            "/api/greader.php/reader/api/0/subscription/list",
+            get(|| async { axum::Json(json!({ "subscriptions": [{}] })) }),
+        );
+    let url = fake_app(freshrss).await;
+
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let section = first_section(&app, &c).await;
+    let mut tile = json!({ "section_id": section, "name": "FreshRSS", "url": url, "app_id": "freshrss" });
+    let fields = json!({ "username": "lea", "api_password": "p&ss mot" });
+    tile["integration"] = json!({ "fields": fields, "widgets": ["unread"] });
+    let id = add_tile(&app, &c, tile).await;
+    let view = live(&app, Some(&c)).await;
+    let stats = &view["tiles"][id.to_string()]["widgets"][0]["stats"];
+    assert_eq!(stats[0]["value"], 12.0);
+    assert_eq!(stats[1]["value"], 1.0);
+}

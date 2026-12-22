@@ -1,0 +1,44 @@
+id = "kavita"
+name = "Kavita"
+category = "media"
+website = "https://www.kavitareader.com"
+icon = "kavita"
+keywords = ["bd", "comics", "manga", "livres", "books", "epub", "lecture"]
+description = { fr = "Bibliothèque de mangas, BD et livres numériques", en = "Library for manga, comics and digital books" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 5000
+path = "/"
+
+[health]
+kind = "http"
+path = "/api/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://wiki.kavitareader.com"
+auth = "session"
+key_help = { fr = "Dans Kavita, dans les réglages de votre compte : créez une clé d'autorisation (« Auth Key ») pour Horizon.", en = "In Kavita, in your account settings: create an \"Auth Key\" for Horizon." }
+least_privilege = { fr = "Les statistiques du serveur demandent un compte administrateur. Horizon chiffre la clé et ne lit que ces statistiques.", en = "Server statistics require an administrator account. Horizon encrypts the key and only reads these statistics." }
+
+[api.session]
+login = "POST /api/Account/login"
+body = "{\"username\":\"\",\"password\":\"\",\"apiKey\":\"{api_key}\"}"
+token = "token"
+header = "Authorization"
+prefix = "Bearer "
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "library"
+name = { fr = "Bibliothèque", en = "Library" }
+refresh = "slow"

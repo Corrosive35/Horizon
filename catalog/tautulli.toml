@@ -37,6 +37,11 @@ id = "activity"
 name = { fr = "Lectures en cours", en = "Current activity" }
 refresh = "fast"
 
+[[widgets]]
+id = "sessions"
+name = { fr = "Qui regarde quoi : titre, personne et progression, visibles avec la tuile", en = "Who is watching what: title, person and progress, visible with the tile" }
+refresh = "fast"
+
 [[actions]]
 id = "terminate_session"
 name = { fr = "Arrêter une lecture", en = "Stop a stream" }

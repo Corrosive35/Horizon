@@ -17,6 +17,7 @@
   import AppearanceDialog from '../lib/AppearanceDialog.svelte';
   import BackupDialog from '../lib/BackupDialog.svelte';
   import BoardView from '../lib/BoardView.svelte';
+  import ForecastDialog from '../lib/ForecastDialog.svelte';
   import InfoBar from '../lib/InfoBar.svelte';
   import Logo from '../lib/Logo.svelte';
   import SearchPalette from '../lib/SearchPalette.svelte';
@@ -47,6 +48,7 @@
   let appearanceOpen = $state(false);
   let accountOpen = $state(false);
   let weatherOpen = $state(false);
+  let forecastOpen = $state(false);
   let usersOpen = $state(false);
   let backupOpen = $state(false);
   let boardVisibilityOpen = $state(false);
@@ -63,6 +65,11 @@
   const board = $derived(data?.boards.find((b) => b.id === activeId) ?? data?.boards[0]);
   const hasTiles = $derived(board?.sections.some((s) => s.tiles.length > 0) ?? false);
   const groups = $derived(data?.groups ?? []);
+  const unraidTiles = $derived(
+    (data?.boards ?? [])
+      .flatMap((b) => b.sections.flatMap((s) => s.tiles))
+      .filter((x) => x.app_id === 'unraid' && x.integration && !x.integration.missing_secret),
+  );
   const sectionChoices = $derived(
     (data?.boards ?? []).flatMap((b) =>
       b.sections.filter((s) => s.editable).map((s) => ({
@@ -76,6 +83,7 @@
       appearanceOpen ||
       accountOpen ||
       weatherOpen ||
+      forecastOpen ||
       usersOpen ||
       backupOpen ||
       boardVisibilityOpen ||
@@ -200,12 +208,21 @@
     }
   }
 
+  async function withSection(input: TileInput) {
+    if (input.section_id !== 0 || !board) return;
+    const d = await api.createSection(board.id, '');
+    setData(d);
+    input.section_id = d.boards.find((b) => b.id === board.id)!.sections.at(-1)!.id;
+  }
+
+  async function addSuggested(input: TileInput): Promise<number> {
+    await withSection(input);
+    setData(await api.createTile(input));
+    return input.section_id;
+  }
+
   async function saveTile(input: TileInput) {
-    if (input.section_id === 0 && board) {
-      const d = await api.createSection(board.id, '');
-      setData(d);
-      input.section_id = d.boards.find((b) => b.id === board.id)!.sections.at(-1)!.id;
-    }
+    await withSection(input);
     const editingTile = tileDialog?.tile;
     setData(editingTile ? await api.updateTile(editingTile.id, input) : await api.createTile(input));
     tileDialog = null;
@@ -367,6 +384,7 @@
             {live}
             place={user?.prefs.weather?.name}
             onweather={editing && user ? () => (weatherOpen = true) : undefined}
+            onforecast={() => (forecastOpen = true)}
           />
         {/if}
       </section>
@@ -451,7 +469,7 @@
 {/snippet}
 
 {#if searchOpen && data}
-  <SearchPalette boards={data.boards} onclose={() => (searchOpen = false)} />
+  <SearchPalette boards={data.boards} engine={user?.prefs.search ?? null} onclose={() => (searchOpen = false)} />
 {/if}
 
 {#if appearanceOpen && data}
@@ -492,6 +510,10 @@
   />
 {/if}
 
+{#if forecastOpen && live?.weather}
+  <ForecastDialog weather={live.weather} onclose={() => (forecastOpen = false)} />
+{/if}
+
 {#if usersOpen && user}
   <UsersDialog
     me={user.id}
@@ -525,7 +547,9 @@
     sections={tileDialog.sectionId === 0 ? [] : sectionChoices}
     sectionId={tileDialog.sectionId}
     tile={tileDialog.tile}
+    servers={user?.is_admin ? unraidTiles : []}
     onsave={saveTile}
+    onadd={user?.is_admin ? addSuggested : undefined}
     ondelete={tileDialog.tile ? deleteTile : undefined}
     onclose={() => (tileDialog = null)}
   />

@@ -44,9 +44,14 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 ## Usage
 
-- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (about sixty: Jellyfin, Unraid, Grafana, mailcow, Roundcube, Bitwarden…) or a
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (more than eighty: Jellyfin, Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) or a
   well-known website (YouTube, Gmail, Netflix… nearly seventy): name, icon and address are already filled in. For any
   other site, paste its address: Horizon fetches its name and icon.
+- **Suggest my containers**: once the Unraid tile is connected, "+" suggests your containers that have a web interface
+  and no tile yet, with their address. Horizon reads them through the Unraid API, without access to the Docker socket.
+- **Widgets**: tiles without an app, under "+". RSS feeds (up to eight per tile), calendar (iCal addresses from
+  Nextcloud, Google, Outlook… encrypted like keys), note, countdown, day info for France (next public holiday, school
+  breaks by zone, Tempo colour) and a value read from the API of your choice.
 - **Organise**: sections and boards (tabs). In "Edit" mode, drag a tile onto the cell of your choice, next to or
   below another one: the tiles in its way shift to make room. On a touch screen, drag its handle; with the keyboard,
   use the arrow keys on the handle.
@@ -62,30 +67,42 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   its useful figures (download queue, blocked queries, now playing…). Horizon queries the app from the server,
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum. Each figure has
   its own pace: transfer speeds, now playing and CPU load every 10 seconds, queues and alerts every minute,
-  libraries, storage and calendars every 5 minutes.
+  libraries, storage and calendars every 5 minutes, RSS feeds and online calendars every 15 minutes.
+- **Lists**: Plex, Jellyfin, Emby and Tautulli can show who is watching what (title, person, progress, poster); this
+  list has to be ticked, because everyone who sees the tile sees it too. Sonarr, Radarr and Lidarr: releases of the
+  next 14 days. qBittorrent and Transmission: downloads and progress. A tile with automatic height shows five lines;
+  enlarged, it shows them all.
 - **Monitoring**: What's Up Docker (images to update, failed checks), Beszel (servers online, busiest CPU, memory
-  and disk, triggered alerts), Gotify (pending messages, including high-priority ones); Dozzle with its status.
+  and disk, triggered alerts), Gotify (pending messages, including high-priority ones), ntfy (latest notification),
+  Healthchecks and Gatus (failing checks), Backrest (backups); Dozzle with its status.
+- **Containers**: Dockhand, Arcane and Komodo (running, updates, servers), Gluetun (VPN status and country).
+- **Reading and leisure**: FreshRSS and Miniflux (unread articles), Karakeep, Komga, Kavita, RomM, slskd (Soulseek
+  connection and transfers), Vikunja (tasks with a due date), n8n, changedetection.io, Ollama.
 - **Mail**: Mail-in-a-Box (status checks in error and warning), Mailpit (caught and unread messages); Roundcube,
   SnappyMail, SOGo, Stalwart and Mailu with their status. As websites: Fastmail, Tuta, Yahoo Mail, Zoho Mail,
   Orange, Free, SFR, laposte.net, GMX, OVHcloud, Infomaniak, mailbox.org and Posteo, besides Gmail, Outlook,
   Proton Mail and iCloud.
 - **GitHub**: with a personal access token, the GitHub tile shows your unread notifications, pull requests to review
   and the ones you opened, issues assigned to you, and for a followed repository, the result of the latest Actions
-  run and its stars.
+  run and its stars. Forgejo and Gitea also show the latest Actions run of a repository.
 - **Actions**: off by default, they are enabled tile by tile and reserved to administrators. Pi-hole: a switch on
   the tile pauses blocking for 5 min, 30 min, 1 h or until resumed. Unraid: "See all" opens the panel of containers,
   VMs and disks, with start, stop and restart (stopping asks for confirmation); a container with a new image is
   flagged, and "Update" installs it (an action enabled separately); the star pins as many containers, VMs or disks as you
   like on the tile, with how long each container has been running and each disk's temperature. The
-  Unraid tile can also show unread notifications and the parity check status. TrueNAS: the same panel for apps and VMs. For both systems, a second key reserved to actions leaves the
+  Unraid tile can also show unread notifications, the parity check status and the UPS; in the panel, "Logs" shows the
+  last lines of a container. TrueNAS: the same panel for apps and VMs. For both systems, a second key reserved to actions leaves the
   reading key read-only. qBittorrent and Transmission: a turtle mode switch; SABnzbd, Deluge and NZBGet: a pause
   switch. Sonarr, Radarr, Lidarr and Bazarr (missing search), Jellyfin, Plex, Emby and Navidrome (library scan),
   Speedtest Tracker (speed test): a button on the tile starts the command, at most once every 5 minutes.
   Every action is recorded in a log, shown in the tile dialog.
-- **Find**: press `/` (or Ctrl+K) to search all tiles.
+- **Find**: press `/` (or Ctrl+K) to search all tiles. When none matches, Horizon can offer to search the web: choose
+  the engine in My account.
+- **On your phone**: open Horizon over HTTPS, then "Install app" (Android, computer) or "Add to Home Screen" (iPhone)
+  in the browser menu.
 - **Customise**: account menu › Appearance (background, color, tile size, clock, server resources). The weather
   is chosen in My account, or in edit mode from the bar under the clock: each user has their own, guests have
-  none. It comes from [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the
+  none. Click it for the coming days, rain, sunrise and sunset, air quality and pollen. It comes from [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the
   chosen place.
 - **Share**: account menu › Users. Create an account and Horizon generates an invitation link (valid 7 days,
   single use) to send to the person: they choose their own password. Groups ("Family", "Media"…) let you restrict
@@ -93,7 +110,8 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   person. The "Administrators" group always holds the administrator accounts: a tile you add is reserved to it
   until you pick another visibility. Access without an account (off by default) only shows what you mark
   "Public".
-- **Each user's space**: in "Edit" mode, a user adds their own sections and links, visible to them alone. They can
+- **Each user's space**: in "Edit" mode, a user adds their own sections, links and widgets (note, countdown, day
+  info), visible to them alone. They can
   also move and resize the tiles shared with them: that layout only applies to them, yours does not change. They
   can neither edit nor delete what is shared.
 - **My account**: display name, password, light or dark theme, language, board shown at start.

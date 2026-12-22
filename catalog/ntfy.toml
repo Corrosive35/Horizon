@@ -1,0 +1,42 @@
+id = "ntfy"
+name = "ntfy"
+category = "monitoring"
+website = "https://ntfy.sh"
+icon = "ntfy"
+keywords = ["notifications", "alertes", "alerts", "push"]
+description = { fr = "Notifications par simple requête HTTP", en = "Notifications through simple HTTP requests" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/v1/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/"
+docs = "https://docs.ntfy.sh/subscribe/api/"
+auth = "bearer"
+key_help = { fr = "Pour un sujet public, laissez le jeton vide. Sinon : ntfy › Compte › Jetons d'accès, ou « ntfy token add <utilisateur> » sur le serveur.", en = "For a public topic, leave the token empty. Otherwise: ntfy › Account › Access tokens, or \"ntfy token add <user>\" on the server." }
+least_privilege = { fr = "Un utilisateur dédié avec un accès en lecture seule au sujet : « ntfy access horizon <sujet> ro ».", en = "A dedicated user with read-only access to the topic: \"ntfy access horizon <topic> ro\"." }
+
+[[api.fields]]
+id = "topic"
+label = { fr = "Sujet", en = "Topic" }
+placeholder = "alertes"
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'accès", en = "Access token" }
+secret = true
+optional = true
+
+[[widgets]]
+id = "latest"
+name = { fr = "Dernière notification", en = "Latest notification" }

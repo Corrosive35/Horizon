@@ -230,7 +230,11 @@ pub struct Prefs {
     pub language: String,
     pub home_board: Option<i64>,
     pub weather: Option<Place>,
+    /// Moteur proposé quand la recherche ne trouve aucune tuile ; absent : aucun.
+    pub search: Option<String>,
 }
+
+const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "qwant", "startpage", "brave", "ecosia"];
 
 impl Default for Prefs {
     fn default() -> Self {
@@ -239,6 +243,7 @@ impl Default for Prefs {
             language: "auto".to_owned(),
             home_board: None,
             weather: None,
+            search: None,
         }
     }
 }
@@ -249,9 +254,11 @@ impl Prefs {
     }
 
     pub fn is_valid(&self) -> bool {
+        let search = self.search.as_deref();
         matches!(self.theme.as_str(), "auto" | "light" | "dark")
             && matches!(self.language.as_str(), "auto" | "fr" | "en")
             && self.weather.as_ref().is_none_or(Place::is_valid)
+            && search.is_none_or(|engine| SEARCH_ENGINES.contains(&engine))
     }
 }
 

@@ -1,0 +1,51 @@
+id = "komodo"
+name = "Komodo"
+category = "server"
+website = "https://komo.do"
+icon = "komodo"
+keywords = ["docker", "conteneurs", "containers", "stacks", "compose", "serveurs", "servers"]
+description = { fr = "Déploiement et suivi de conteneurs sur plusieurs serveurs", en = "Container deployment and monitoring across servers" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 9120
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/"
+docs = "https://docs.rs/komodo_client/latest/komodo_client/api/read/"
+auth = "header"
+header = "X-API-Key"
+extra_headers = { "X-API-Secret" = "{api_secret}" }
+key_help = { fr = "Dans Komodo, sur la page Profile : créez une clé d'API (« API key », pas « Signing key »). La clé et le secret ne s'affichent qu'une fois.", en = "In Komodo, on the Profile page: create an \"API key\" (not a \"Signing key\"). The key and secret are shown only once." }
+least_privilege = { fr = "Créez la clé avec un utilisateur de service qui n'a que la permission Read : Horizon ne lit que des totaux.", en = "Create the key with a service user that only has the Read permission: Horizon only reads totals." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé (K-…)", en = "Key (K-…)" }
+secret = true
+
+[[api.fields]]
+id = "api_secret"
+label = { fr = "Secret (S-…)", en = "Secret (S-…)" }
+secret = true
+
+[[widgets]]
+id = "containers"
+name = { fr = "Conteneurs", en = "Containers" }
+
+[[widgets]]
+id = "stacks"
+name = { fr = "Stacks", en = "Stacks" }
+
+[[widgets]]
+id = "servers"
+name = { fr = "Serveurs", en = "Servers" }

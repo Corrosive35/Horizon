@@ -1,0 +1,50 @@
+id = "day-info"
+name = "Infos du jour (France)"
+label = { fr = "Infos du jour (France)", en = "Day info (France)" }
+category = "widgets"
+icon = "widget-day"
+builtin = true
+member = true
+keywords = ["jours fériés", "vacances scolaires", "tempo", "edf", "école", "school", "holidays"]
+description = { fr = "Jours fériés, vacances scolaires et couleur Tempo", en = "French public holidays, school breaks and Tempo colour" }
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+path = "/"
+
+[api]
+kind = "builtin"
+base = "/"
+auth = "none"
+key_help = { fr = "Le prochain jour férié est toujours affiché. Sources : calendrier.api.gouv.fr, data.education.gouv.fr et api-couleur-tempo.fr, un service indépendant d'EDF.", en = "The next public holiday is always shown. Sources: calendrier.api.gouv.fr, data.education.gouv.fr and api-couleur-tempo.fr, a service independent from EDF." }
+least_privilege = { fr = "", en = "" }
+
+[[api.fields]]
+id = "zone"
+label = { fr = "Vacances scolaires", en = "School breaks" }
+input = "choice"
+choices = [
+  { id = "none", label = { fr = "Ne pas afficher", en = "Do not show" } },
+  { id = "a", label = { fr = "Zone A", en = "Zone A" } },
+  { id = "b", label = { fr = "Zone B", en = "Zone B" } },
+  { id = "c", label = { fr = "Zone C", en = "Zone C" } },
+  { id = "corse", label = { fr = "Corse", en = "Corsica" } },
+]
+
+[[api.fields]]
+id = "tempo"
+label = { fr = "Couleur Tempo (EDF)", en = "Tempo colour (EDF)" }
+input = "choice"
+choices = [
+  { id = "no", label = { fr = "Ne pas afficher", en = "Do not show" } },
+  { id = "yes", label = { fr = "Afficher", en = "Show" } },
+]
+
+[[widgets]]
+id = "main"
+name = { fr = "Infos du jour (France)", en = "Day info (France)" }
+refresh = "rare"

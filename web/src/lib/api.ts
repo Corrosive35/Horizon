@@ -3,7 +3,11 @@ export interface Prefs {
   language: 'auto' | 'fr' | 'en';
   home_board: number | null;
   weather: Place | null;
+  /** Moteur de recherche proposé quand aucune tuile ne correspond. */
+  search: SearchEngine | null;
 }
+
+export type SearchEngine = 'duckduckgo' | 'google' | 'bing' | 'qwant' | 'startpage' | 'brave' | 'ecosia';
 
 export interface User {
   id: number;
@@ -39,6 +43,7 @@ export interface GroupRef {
 export interface Tile {
   id: number;
   name: string;
+  /** Vide pour un widget sans application. */
   url: string;
   description: string;
   app_id: string | null;
@@ -199,6 +204,12 @@ export interface Localized {
 export interface CatalogApp {
   id: string;
   name: string;
+  /** Nom traduit d'un widget sans application. */
+  label?: Localized;
+  /** Widget sans application : ni adresse ni statut. */
+  builtin?: boolean;
+  /** Un utilisateur peut l'ajouter dans ses sections. */
+  member?: boolean;
   category: string;
   icon: string;
   keywords: string[];
@@ -294,7 +305,18 @@ export interface CatalogApi {
   min_version: string | null;
   key_help: Localized;
   least_privilege: Localized;
-  fields: { id: string; label: Localized; secret: boolean; optional: boolean; placeholder?: string }[];
+  fields: CatalogField[];
+}
+
+export interface CatalogField {
+  id: string;
+  label: Localized;
+  secret: boolean;
+  optional: boolean;
+  placeholder?: string;
+  input?: 'multiline' | 'date' | 'choice';
+  choices?: { id: string; label: Localized }[];
+  hint?: Localized;
 }
 
 export interface IntegrationInput {
@@ -302,6 +324,8 @@ export interface IntegrationInput {
   widgets: string[];
   actions: string[];
   self_signed: boolean;
+  /** Clés facultatives à effacer. */
+  forget?: string[];
 }
 
 export interface TileInput {
@@ -340,9 +364,31 @@ export interface TileStatus {
   error?: string;
 }
 
+/** Ligne d'une liste : lecture en cours, article, événement… */
+export interface Row {
+  title: string;
+  detail?: string;
+  kind?: string;
+  progress?: number;
+  url?: string;
+  at?: string;
+  until?: string;
+  tz?: string;
+  all_day?: boolean;
+  poster?: string;
+}
+
+export interface WidgetLive {
+  id: string;
+  stats?: Stat[];
+  rows?: Row[];
+  text?: string;
+  error?: Problem;
+}
+
 export interface TileLive {
   status?: TileStatus;
-  widgets?: { id: string; stats?: Stat[]; error?: Problem }[];
+  widgets?: WidgetLive[];
   toggles?: ToggleState[];
   favorites?: { list: string; item: Item }[];
 }
@@ -352,10 +398,36 @@ export interface Usage {
   total: number;
 }
 
+export interface Weather {
+  place: string;
+  temperature: number;
+  code: number;
+  is_day: boolean;
+  min: number;
+  max: number;
+  days: { date: string; code: number; min: number; max: number; rain?: number }[];
+  sunrise?: string;
+  sunset?: string;
+  air?: { aqi?: number; pollens: Record<string, number> };
+}
+
+/** Conteneur d'un serveur Unraid qui n'a pas encore de tuile. */
+export interface Suggestion {
+  name: string;
+  image: string;
+  app_id: string | null;
+  url: string;
+}
+
+export interface LogLine {
+  at: string;
+  text: string;
+}
+
 export interface LiveData {
   tiles: Record<string, TileLive>;
   resources?: { cpu?: number; memory?: Usage; disk?: Usage; uptime_s?: number };
-  weather?: { place: string; temperature: number; code: number; is_day: boolean; min: number; max: number };
+  weather?: Weather;
   /** Délai avant le prochain appel utile : plus court quand un widget rapide (débits…) est affiché. */
   next_ms: number;
 }
@@ -478,6 +550,9 @@ export const api = {
   list: (tile: number, list: string) => request<ListData>('GET', `api/tiles/${tile}/lists/${list}`),
   runAction: (tile: number, action: string, body: ActionBody) =>
     request<ActionResult>('POST', `api/tiles/${tile}/actions/${action}`, body),
+  itemLogs: (tile: number, list: string, item: string) =>
+    request<LogLine[]>('GET', `api/tiles/${tile}/lists/${list}/${encodeURIComponent(item)}/logs`),
+  suggestions: (tile: number) => request<Suggestion[]>('GET', `api/tiles/${tile}/suggestions`),
   actionLog: (tile: number) => request<LogEntry[]>('GET', `api/tiles/${tile}/actions`),
   setFavorites: (tile: number, favorites: string[]) =>
     request<{ favorites: string[] }>('PUT', `api/tiles/${tile}/favorites`, { favorites }),

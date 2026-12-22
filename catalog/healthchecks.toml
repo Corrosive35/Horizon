@@ -1,0 +1,37 @@
+id = "healthchecks"
+name = "Healthchecks"
+category = "monitoring"
+website = "https://healthchecks.io"
+icon = "healthchecks"
+keywords = ["cron", "sauvegardes", "backups", "tâches", "jobs", "surveillance"]
+description = { fr = "Surveille vos tâches planifiées et vos sauvegardes", en = "Monitors your scheduled jobs and backups" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v3"
+docs = "https://healthchecks.io/docs/api/"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Dans Healthchecks : votre projet › Settings › API Access › Create API keys, puis copiez la clé « read-only ».", en = "In Healthchecks: your project › Settings › API Access › Create API keys, then copy the \"read-only\" key." }
+least_privilege = { fr = "La clé en lecture seule du projet suffit.", en = "The project's read-only key is enough." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé en lecture seule", en = "Read-only key" }
+secret = true
+
+[[widgets]]
+id = "checks"
+name = { fr = "État des tâches", en = "Job status" }

@@ -46,10 +46,15 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 ## Utilisation
 
 - **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
-  (une soixantaine : Jellyfin, Unraid, Grafana, mailcow, Roundcube, Bitwarden…) ou un site connu (YouTube, Gmail,
+  (plus de quatre-vingts : Jellyfin, Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) ou un site connu (YouTube, Gmail,
   Mail Orange, Netflix, impots.gouv.fr… près de soixante-dix) : nom,
   icône et adresse sont déjà remplis. Pour n'importe quel autre site, collez son adresse : Horizon récupère son nom
   et son icône.
+- **Proposer mes conteneurs** : une fois la tuile Unraid connectée, « + » propose vos conteneurs qui ont une interface
+  web et pas encore de tuile, avec leur adresse. Horizon les lit par l'API d'Unraid, sans accès au socket Docker.
+- **Widgets** : des tuiles sans application, dans « + ». Flux RSS (jusqu'à huit par tuile), agenda (adresses iCal de
+  Nextcloud, Google, Outlook… chiffrées comme des clés), note, compte à rebours, infos du jour pour la France (prochain
+  jour férié, vacances scolaires par zone, couleur Tempo) et valeur lue dans l'API de votre choix.
 - **Organiser** : sections et tableaux (onglets). En mode « Modifier », glissez une tuile sur la case de votre choix,
   à côté ou en dessous d'une autre : celles qu'elle rencontre se décalent pour lui laisser la place. Sur écran
   tactile, glissez sa poignée ; au clavier, utilisez les flèches sur la poignée.
@@ -68,34 +73,48 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   bloquées, lectures en cours…). Horizon interroge l'application depuis le serveur, en lecture seule ; la fenêtre
   indique où trouver la clé et comment la limiter au strict nécessaire. Chaque donnée a son rythme : débits, lectures
   en cours et charge du processeur toutes les 10 secondes, files et alertes chaque minute, bibliothèques, stockage et
-  calendriers toutes les 5 minutes.
+  calendriers toutes les 5 minutes, flux RSS et agendas toutes les 15 minutes.
+- **Listes** : Plex, Jellyfin, Emby et Tautulli peuvent montrer qui regarde quoi (titre, personne, progression,
+  affiche) ; cette liste est à cocher, car toutes les personnes qui voient la tuile la voient aussi. Sonarr, Radarr et
+  Lidarr : sorties des 14 prochains jours. qBittorrent et Transmission : téléchargements et progression. Une tuile en
+  hauteur automatique montre cinq lignes ; agrandie, elle les montre toutes.
 - **Supervision** : What's Up Docker (images à mettre à jour, vérifications en échec), Beszel (serveurs en ligne,
   processeur, mémoire et disque les plus chargés, alertes déclenchées), Gotify (messages en attente, dont ceux de
-  priorité haute) ; Dozzle avec son statut.
+  priorité haute), ntfy (dernière notification), Healthchecks et Gatus (contrôles en échec), Backrest (sauvegardes) ;
+  Dozzle avec son statut.
+- **Conteneurs** : Dockhand, Arcane et Komodo (en marche, mises à jour, serveurs), Gluetun (état et pays du VPN).
+- **Lecture et loisirs** : FreshRSS et Miniflux (articles non lus), Karakeep, Komga, Kavita, RomM, slskd (connexion à
+  Soulseek et transferts), Vikunja (tâches à échéance), n8n, changedetection.io, Ollama.
 - **Messagerie** : Mail-in-a-Box (vérifications d'état en erreur et en avertissement), Mailpit (messages captés et
   non lus) ; Roundcube, SnappyMail, SOGo, Stalwart et Mailu avec leur statut. Côté sites : Fastmail, Tuta, Yahoo
   Mail, Zoho Mail, Mail Orange, Free, SFR, laposte.net, GMX, OVHcloud, Infomaniak, mailbox.org et Posteo, en plus
   de Gmail, Outlook, Proton Mail et iCloud.
 - **GitHub** : avec un jeton d'accès personnel, la tuile GitHub affiche vos notifications non lues, les pull requests
   à relire et celles que vous avez ouvertes, les tickets qui vous sont assignés, et pour un dépôt suivi, le résultat
-  de la dernière exécution des Actions et ses étoiles.
+  de la dernière exécution des Actions et ses étoiles. Forgejo et Gitea affichent aussi la dernière exécution des
+  Actions d'un dépôt.
 - **Actions** : désactivées par défaut, elles s'activent tuile par tuile et sont réservées aux administrateurs.
   Pi-hole : un interrupteur sur la tuile suspend le blocage 5 min, 30 min, 1 h ou jusqu'à réactivation. Unraid :
   « Tout voir » ouvre le panneau des conteneurs, des VM et des disques, avec démarrer, arrêter et redémarrer
   (confirmation pour arrêter) ; un conteneur qui a une nouvelle image est signalé, et « Mettre à jour » l'installe
   (action à activer à part) ; l'étoile épingle sur la tuile autant de conteneurs, de VM ou de disques que vous le souhaitez,
   avec la durée de fonctionnement des conteneurs et la température des disques. La tuile Unraid peut aussi afficher les
-  notifications non lues et l'état du contrôle de parité. TrueNAS : le même panneau pour les
+  notifications non lues, l'état du contrôle de parité et celui de l'onduleur ; dans le panneau, « Journal » montre les
+  dernières lignes d'un conteneur. TrueNAS : le même panneau pour les
   applications et les VM. Pour ces deux systèmes, une seconde clé réservée aux actions laisse la clé de lecture en
   lecture seule. qBittorrent et Transmission : interrupteur de vitesse réduite ; SABnzbd, Deluge et NZBGet :
   interrupteur de pause. Sonarr, Radarr, Lidarr et Bazarr (recherche des manquants), Jellyfin, Plex, Emby et
   Navidrome (analyse de la bibliothèque), Speedtest Tracker (test de débit) : un bouton sur la tuile lance la
   commande, au plus une fois toutes les 5 minutes.
   Chaque action est notée dans un journal, visible dans la fenêtre de la tuile.
-- **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles.
+- **Retrouver** : touche `/` (ou Ctrl+K) pour chercher parmi toutes les tuiles. Si aucune ne correspond, Horizon peut
+  proposer de chercher sur le web : choisissez le moteur dans Mon compte.
+- **Sur votre téléphone** : ouvrez Horizon en HTTPS, puis « Installer l'application » (Android, ordinateur) ou
+  « Sur l'écran d'accueil » (iPhone) dans le menu du navigateur.
 - **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, ressources du
   serveur). La météo se choisit dans Mon compte, ou en mode Modifier depuis la barre sous l'horloge : chaque
-  utilisateur a la sienne, les visiteurs n'en ont pas. Elle vient d'[Open-Meteo](https://open-meteo.com),
+  utilisateur a la sienne, les visiteurs n'en ont pas. Cliquez dessus pour les prochains jours, la pluie, le lever et
+  le coucher du soleil, la qualité de l'air et les pollens. Elle vient d'[Open-Meteo](https://open-meteo.com),
   interrogé par le serveur avec les coordonnées du lieu choisi.
 - **Partager** : menu du compte › Utilisateurs. Créez un compte, Horizon génère un lien d'invitation (valable
   7 jours, utilisable une fois) que vous envoyez à la personne : elle choisit elle-même son mot de passe. Les
@@ -104,8 +123,8 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   « Administrateurs » réunit d'office les comptes administrateurs : une tuile que vous ajoutez lui est réservée
   tant que vous ne choisissez pas une autre visibilité. Un accès sans compte (désactivé par défaut) affiche
   uniquement ce que vous marquez « Public ».
-- **Espace de chaque utilisateur** : en mode « Modifier », un utilisateur ajoute ses propres sections et liens,
-  visibles de lui seul. Il peut aussi déplacer et redimensionner les tuiles qui lui sont partagées : cette
+- **Espace de chaque utilisateur** : en mode « Modifier », un utilisateur ajoute ses propres sections, liens et
+  widgets (note, compte à rebours, infos du jour), visibles de lui seul. Il peut aussi déplacer et redimensionner les tuiles qui lui sont partagées : cette
   disposition ne vaut que pour lui, la vôtre ne change pas. Il ne peut ni modifier ni supprimer ce qui est partagé.
 - **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue, tableau affiché à l'ouverture.
 - **Sécuriser la connexion** : menu du compte › Mon compte › Sécurité de la connexion.

@@ -49,6 +49,10 @@ refresh = "fast"
 id = "torrents"
 name = { fr = "Torrents", en = "Torrents" }
 
+[[widgets]]
+id = "downloads"
+name = { fr = "Téléchargements : noms et progression", en = "Downloads: names and progress" }
+
 [[actions]]
 id = "alt_speed"
 name = { fr = "Basculer la vitesse réduite", en = "Toggle turtle mode" }

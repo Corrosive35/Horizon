@@ -1,0 +1,42 @@
+id = "slskd"
+name = "slskd"
+category = "downloads"
+website = "https://github.com/slskd/slskd"
+icon = "slskd"
+keywords = ["soulseek", "musique", "music", "p2p", "partage", "sharing"]
+description = { fr = "Client Soulseek dans le navigateur", en = "Soulseek client in the browser" }
+studied = "2026-12-22"
+level = 3
+
+[access]
+scheme = "http"
+port = 5030
+path = "/"
+
+[health]
+kind = "http"
+path = "/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api/v0"
+docs = "https://github.com/slskd/slskd/blob/master/docs/config.md#api-keys"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans slskd.yml, sous web › authentication › api_keys, ajoutez une entrée « horizon » avec key (16 caractères au moins) et role: ReadOnly, puis redémarrez slskd. « slskd --generate-secret 32 » produit une clé.", en = "In slskd.yml, under web › authentication › api_keys, add a \"horizon\" entry with key (at least 16 characters) and role: ReadOnly, then restart slskd. \"slskd --generate-secret 32\" produces a key." }
+least_privilege = { fr = "Rôle ReadOnly : la clé ne peut ni lancer ni annuler un transfert. Le champ cidr peut la réserver à l'adresse du serveur Horizon.", en = "ReadOnly role: the key cannot start or cancel a transfer. The cidr field can restrict it to the address of the Horizon server." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "status"
+name = { fr = "Connexion à Soulseek", en = "Soulseek connection" }
+
+[[widgets]]
+id = "transfers"
+name = { fr = "Transferts en cours", en = "Active transfers" }
+refresh = "fast"

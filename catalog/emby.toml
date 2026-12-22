@@ -42,6 +42,11 @@ id = "library"
 name = { fr = "Bibliothèque", en = "Library" }
 refresh = "slow"
 
+[[widgets]]
+id = "sessions"
+name = { fr = "Qui regarde quoi : titre, personne et progression, visibles avec la tuile", en = "Who is watching what: title, person and progress, visible with the tile" }
+refresh = "fast"
+
 [[actions]]
 id = "library_scan"
 name = { fr = "Analyser les bibliothèques", en = "Scan libraries" }

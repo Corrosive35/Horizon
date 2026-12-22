@@ -1,0 +1,45 @@
+id = "agenda"
+name = "Agenda"
+label = { fr = "Agenda", en = "Calendar" }
+category = "widgets"
+icon = "widget-agenda"
+builtin = true
+keywords = ["calendrier", "calendar", "ical", "ics", "nextcloud", "google", "événements", "events"]
+description = { fr = "Prochains événements de vos agendas", en = "Upcoming events from your calendars" }
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+path = "/"
+
+[api]
+kind = "builtin"
+base = "/"
+auth = "none"
+key_help = { fr = "Nextcloud : partagez l'agenda par un lien, puis ⋯ › « Copier le lien d'abonnement ». Google Agenda : Paramètres de l'agenda › « Adresse secrète au format iCal ». Sonarr et Radarr proposent aussi un lien iCal dans leur calendrier.", en = "Nextcloud: share the calendar by link, then ⋯ › \"Copy subscription link\". Google Calendar: calendar settings › \"Secret address in iCal format\". Sonarr and Radarr also offer an iCal link in their calendar." }
+least_privilege = { fr = "Ces adresses donnent accès à votre agenda : Horizon les chiffre et ne les renvoie jamais au navigateur.", en = "These addresses give access to your calendar: Horizon encrypts them and never sends them back to the browser." }
+
+[[api.fields]]
+id = "calendar_1"
+label = { fr = "Adresse iCal", en = "iCal address" }
+secret = true
+
+[[api.fields]]
+id = "calendar_2"
+label = { fr = "Deuxième agenda", en = "Second calendar" }
+secret = true
+optional = true
+
+[[api.fields]]
+id = "calendar_3"
+label = { fr = "Troisième agenda", en = "Third calendar" }
+secret = true
+optional = true
+
+[[widgets]]
+id = "main"
+name = { fr = "Agenda", en = "Calendar" }
+refresh = "rare"

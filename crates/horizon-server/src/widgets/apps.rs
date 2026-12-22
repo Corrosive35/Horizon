@@ -2721,9 +2721,9 @@ mod tests {
         assert_eq!(value(&arcane, "Updates"), 2.0);
         let body = json!({ "total": 5, "healthy": 3, "unhealthy": 1, "disabled": 1 });
         assert_eq!(value(&run("komodo", "servers", &[body]), "Servers"), "3/4");
-        let body = json!({ "total": 5, "running": 4, "unhealthy": 1 });
-        assert_eq!(value(&run("komodo", "stacks", &[body.clone()]), "Stacks"), "4/5");
-        assert_eq!(value(&run("komodo", "containers", &[body]), "Unhealthy"), 1.0);
+        let summary = [json!({ "total": 5, "running": 4, "unhealthy": 1 })];
+        assert_eq!(value(&run("komodo", "stacks", &summary), "Stacks"), "4/5");
+        assert_eq!(value(&run("komodo", "containers", &summary), "Unhealthy"), 1.0);
     }
 
     #[test]

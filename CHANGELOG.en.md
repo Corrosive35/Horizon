@@ -22,8 +22,8 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 - Horizon can be installed as an app on phones and computers (HTTPS required).
 - A saved optional key can be cleared from the tile dialog.
 - Catalog: slskd, SaveSync-Server, Dockhand, Arcane, Komodo, FreshRSS, Miniflux, Karakeep, Komga, Kavita, ntfy,
-  Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID and
-  QBDL.Web.
+  Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID,
+  QBDL.Web, C411, UNIT3D (tracker account), autobrr, qui, Tdarr and Maintainerr.
 - Unraid: on the tile, how long pinned containers have been running and the temperature of pinned disks.
 
 ### Changed

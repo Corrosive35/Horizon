@@ -22,8 +22,8 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 - Horizon s'installe comme une application sur téléphone et ordinateur (HTTPS requis).
 - Une clé facultative enregistrée peut être effacée depuis la fenêtre de la tuile.
 - Catalogue : slskd, SaveSync-Server, Dockhand, Arcane, Komodo, FreshRSS, Miniflux, Karakeep, Komga, Kavita, ntfy,
-  Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID et
-  QBDL.Web.
+  Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID,
+  QBDL.Web, C411, UNIT3D (compte sur un tracker), autobrr, qui, Tdarr et Maintainerr.
 - Unraid : sur la tuile, durée de fonctionnement des conteneurs épinglés et température des disques épinglés.
 
 ### Changements

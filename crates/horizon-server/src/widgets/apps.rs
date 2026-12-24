@@ -5,6 +5,7 @@ use super::{Ctx, Label, Parser, Plan, Request, Stat, Tone, Unit, len, num, perce
 const ENTITIES_MAX: usize = 6;
 const CERT_WARNING_DAYS: i64 = 14;
 const NAMED_MAX: usize = 3;
+const BINARY_UNITS: [&str; 6] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 /// Notifications lues en une page : au-delà, la tuile affiche « 50+ ».
 const GITHUB_PAGE: usize = 50;
 
@@ -327,6 +328,23 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("n8n", "workflows") => one("/workflows?active=true&limit=250", n8n_workflows),
         ("ollama", "models") => one("/tags", ollama_models),
         ("ollama", "running") => one("/ps", no_stats),
+        ("unit3d", "ratio") => one("/user", unit3d_ratio),
+        ("unit3d", "transfer") => one("/user", unit3d_transfer),
+        ("unit3d", "torrents") => one("/user", unit3d_torrents),
+        ("unit3d", "account") => one("/user", unit3d_account),
+        ("autobrr", "releases") => one("/release/stats", autobrr_releases),
+        ("autobrr", "irc") => one("/irc", autobrr_irc),
+        ("qui", "transfer") => one("/torrents/cross-instance?limit=1", qui_transfer),
+        ("qui", "torrents") => one("/torrents/cross-instance?limit=1", qui_torrents),
+        ("qui", "instances") => one("/instances", qui_instances),
+        ("tdarr", "queue") => rpc("/cruddb", tdarr_statistics(), tdarr_queue),
+        ("tdarr", "savings") => rpc("/cruddb", tdarr_statistics(), tdarr_savings),
+        ("maintainerr", "reclaimable") => one("/storage-metrics", maintainerr_reclaimable),
+        ("maintainerr", "cleaned") => one("/storage-metrics", maintainerr_cleaned),
+        ("c411", "ratio") => one("/user/profile", c411_ratio),
+        ("c411", "transfer") => one("/user/profile", c411_transfer),
+        ("c411", "freeleech") => one("/user/profile", c411_freeleech),
+        ("c411", "account") => one("/user/profile", c411_account),
         _ => None,
     }
 }
@@ -404,6 +422,16 @@ fn state(fr: &'static str, en: &'static str, value_fr: &str, value_en: &str) -> 
         value: json!({ "fr": value_fr, "en": value_en }),
         ..Stat::text(fr, en, "")
     }
+}
+
+/// Deux décimales, avec la virgule en français ; une division par zéro donne « ∞ ».
+fn decimal(fr: &'static str, en: &'static str, value: f64) -> Stat {
+    let value = if value.is_finite() {
+        format!("{value:.2}")
+    } else {
+        "∞".to_owned()
+    };
+    state(fr, en, &value.replace('.', ","), &value)
 }
 
 fn named(label: &str, value: f64, unit: Unit) -> Stat {
@@ -1307,6 +1335,170 @@ fn github_no_repository(_: &[Value]) -> Option<Vec<Stat>> {
     Some(vec![
         state("Dépôt", "Repository", "à indiquer", "not set").tone(Tone::Warn),
     ])
+}
+
+/// UNIT3D écrit ses volumes en toutes lettres : « 1.5 TiB ».
+fn unit3d_size(v: &Value, ptr: &str) -> Option<f64> {
+    let (number, unit) = text(v, ptr)?.split_once([' ', '\u{a0}'])?;
+    let power = BINARY_UNITS.iter().position(|u| *u == unit)?;
+    Some(number.parse::<f64>().ok()? * 1024_f64.powi(power as i32))
+}
+
+fn unit3d_ratio(r: &[Value]) -> Option<Vec<Stat>> {
+    let ratio = text(&r[0], "/ratio")?.parse().unwrap_or(f64::INFINITY);
+    let mut stats = vec![decimal("Ratio", "Ratio", ratio)];
+    if let Some(left) = unit3d_size(&r[0], "/buffer") {
+        stats.push(Stat::new("Marge", "Buffer", left, Unit::Bytes).tone_if(left < 0.0, Tone::Bad));
+    }
+    Some(stats)
+}
+
+fn unit3d_transfer(r: &[Value]) -> Option<Vec<Stat>> {
+    let up = unit3d_size(&r[0], "/uploaded")?;
+    let down = unit3d_size(&r[0], "/downloaded")?;
+    Some(vec![
+        Stat::new("Envoyé", "Uploaded", up, Unit::Bytes),
+        Stat::new("Reçu", "Downloaded", down, Unit::Bytes),
+    ])
+}
+
+fn unit3d_torrents(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("En partage", "Seeding", num(&r[0], "/seeding")?),
+        Stat::count("En cours", "Leeching", num(&r[0], "/leeching")?),
+    ])
+}
+
+fn unit3d_account(r: &[Value]) -> Option<Vec<Stat>> {
+    let warned = num(&r[0], "/hit_and_runs")?;
+    Some(vec![
+        Stat::count("Points bonus", "Bonus points", num(&r[0], "/seedbonus")?),
+        Stat::count("Hit and run", "Hit and runs", warned).tone_if(warned > 0.0, Tone::Warn),
+    ])
+}
+
+fn autobrr_releases(r: &[Value]) -> Option<Vec<Stat>> {
+    let v = &r[0];
+    Some(vec![
+        Stat::count("Retenues", "Matched", num(v, "/filtered_count")?),
+        Stat::count("Envoyées", "Pushed", num(v, "/push_approved_count")?),
+        Stat::count("Refusées", "Rejected", num(v, "/push_rejected_count")?),
+    ])
+}
+
+fn autobrr_irc(r: &[Value]) -> Option<Vec<Stat>> {
+    let all = r[0].as_array()?.iter();
+    let networks: Vec<&Value> = all.filter(|n| n["enabled"] == true).collect();
+    let up = networks.iter().filter(|n| n["connected"] == true).count();
+    Some(vec![ratio("Réseaux IRC", "IRC networks", up, networks.len())])
+}
+
+fn qui_transfer(r: &[Value]) -> Option<Vec<Stat>> {
+    let down = num(&r[0], "/stats/totalDownloadSpeed")?;
+    let up = num(&r[0], "/stats/totalUploadSpeed")?;
+    Some(vec![
+        Stat::new("Réception", "Down", down, Unit::BytesPerSecond),
+        Stat::new("Envoi", "Up", up, Unit::BytesPerSecond),
+    ])
+}
+
+fn qui_torrents(r: &[Value]) -> Option<Vec<Stat>> {
+    let v = r[0].get("stats")?;
+    let errors = num(v, "/error")?;
+    Some(vec![
+        Stat::count("En cours", "Downloading", num(v, "/downloading")?),
+        Stat::count("En partage", "Seeding", num(v, "/seeding")?),
+        Stat::count("En erreur", "Errors", errors).tone_if(errors > 0.0, Tone::Bad),
+    ])
+}
+
+fn qui_instances(r: &[Value]) -> Option<Vec<Stat>> {
+    let all = r[0].as_array()?.iter();
+    let active: Vec<&Value> = all.filter(|i| i["isActive"] != false).collect();
+    let up = active.iter().filter(|i| i["connected"] == true).count();
+    Some(vec![ratio("Instances", "Instances", up, active.len())])
+}
+
+fn tdarr_statistics() -> Value {
+    json!({ "data": { "collection": "StatisticsJSONDB", "mode": "getById", "docID": "statistics" } })
+}
+
+/// Somme de deux tableaux de Tdarr, l'un pour les conversions, l'autre pour les contrôles. Le compte « Viewable », sans
+/// les bibliothèques désactivées, n'existe que dans les versions récentes.
+fn tdarr_count(v: &Value, tables: [u8; 2]) -> Option<f64> {
+    let count = |n: u8| {
+        let visible = num(v, &format!("/table{n}ViewableCount")).filter(|c| *c > 0.0);
+        visible.or_else(|| num(v, &format!("/table{n}Count")))
+    };
+    Some(count(tables[0])? + count(tables[1])?)
+}
+
+fn tdarr_queue(r: &[Value]) -> Option<Vec<Stat>> {
+    let errors = tdarr_count(&r[0], [3, 6])?;
+    Some(vec![
+        Stat::count("En file", "Queued", tdarr_count(&r[0], [1, 4])?),
+        Stat::count("En erreur", "Errors", errors).tone_if(errors > 0.0, Tone::Bad),
+    ])
+}
+
+fn tdarr_savings(r: &[Value]) -> Option<Vec<Stat>> {
+    let saved = num(&r[0], "/sizeDiff")? * 1e9;
+    Some(vec![
+        Stat::count("Traités", "Processed", tdarr_count(&r[0], [2, 5])?),
+        Stat::new("Espace gagné", "Space saved", saved, Unit::Bytes),
+    ])
+}
+
+fn maintainerr_reclaimable(r: &[Value]) -> Option<Vec<Stat>> {
+    let size = num(&r[0], "/collectionSummary/activeSizeBytes")?;
+    Some(vec![Stat::new("À libérer", "Reclaimable", size, Unit::Bytes)])
+}
+
+fn maintainerr_cleaned(r: &[Value]) -> Option<Vec<Stat>> {
+    let handled = num(&r[0], "/cleanupTotals/itemsHandled")?;
+    let mut stats = vec![Stat::count("Médias traités", "Items handled", handled)];
+    if let Some(freed) = num(&r[0], "/cleanupTotals/bytesHandled") {
+        stats.push(Stat::new("Espace libéré", "Space freed", freed, Unit::Bytes));
+    }
+    Some(stats)
+}
+
+fn c411_ratio(r: &[Value]) -> Option<Vec<Stat>> {
+    let up = num(&r[0], "/transfer/uploaded/total")?;
+    let down = num(&r[0], "/transfer/downloaded/total")?;
+    let blocked = r[0].pointer("/download/allowed") == Some(&Value::Bool(false));
+    let mut stats = vec![decimal("Ratio", "Ratio", up / down).tone_if(blocked, Tone::Bad)];
+    if blocked {
+        stats.push(state("Téléchargement", "Download", "bloqué", "blocked").tone(Tone::Bad));
+    }
+    Some(stats)
+}
+
+fn c411_transfer(r: &[Value]) -> Option<Vec<Stat>> {
+    let up = num(&r[0], "/transfer/uploaded/total")?;
+    let down = num(&r[0], "/transfer/downloaded/total")?;
+    Some(vec![
+        Stat::new("Envoyé", "Uploaded", up, Unit::Bytes),
+        Stat::new("Reçu", "Downloaded", down, Unit::Bytes),
+    ])
+}
+
+fn c411_freeleech(r: &[Value]) -> Option<Vec<Stat>> {
+    let active = r[0].pointer("/freeleech/active")?.as_bool()?;
+    let (fr, en) = if active {
+        ("actif", "active")
+    } else {
+        ("inactif", "inactive")
+    };
+    let stat = state("Freeleech", "Freeleech", fr, en).tone_if(active, Tone::Good);
+    Some(vec![stat])
+}
+
+fn c411_account(r: &[Value]) -> Option<Vec<Stat>> {
+    let level = num(&r[0], "/level/level").map(|v| Stat::count("Niveau", "Level", v));
+    let zen = num(&r[0], "/zen/balance").map(|v| Stat::count("Zen", "Zen", v));
+    let stats: Vec<_> = level.into_iter().chain(zen).collect();
+    (!stats.is_empty()).then_some(stats)
 }
 
 fn mailcow_containers(r: &[Value]) -> Option<Vec<Stat>> {
@@ -2639,6 +2831,90 @@ mod tests {
         )
         .unwrap();
         assert_eq!((missing.parse)(&[]).unwrap()[0].tone, Some(Tone::Warn));
+    }
+
+    #[test]
+    fn unit3d_account_is_read_from_texts() {
+        let user = [json!({
+            "uploaded": "1.5 TiB", "downloaded": "512 GiB", "ratio": "3", "buffer": "-2 GiB",
+            "seeding": 42, "leeching": 1, "seedbonus": "1234.00", "hit_and_runs": 2,
+        })];
+        let ratio = run("unit3d", "ratio", &user);
+        assert_eq!(value(&ratio, "Ratio")["fr"], "3,00");
+        assert_eq!(value(&ratio, "Buffer"), -2_147_483_648.0);
+        let transfer = run("unit3d", "transfer", &user);
+        assert_eq!(value(&transfer, "Uploaded"), 1_649_267_441_664.0);
+        assert_eq!(value(&run("unit3d", "torrents", &user), "Seeding"), 42.0);
+        assert_eq!(value(&run("unit3d", "account", &user), "Bonus points"), 1234.0);
+        let unlimited = run("unit3d", "ratio", &[json!({ "ratio": "∞", "buffer": "∞" })]);
+        assert_eq!((unlimited.len(), &unlimited[0].1["en"]), (1, &json!("∞")));
+    }
+
+    #[test]
+    fn download_and_cleanup_tools() {
+        let stats = json!({ "filtered_count": 9, "push_approved_count": 5, "push_rejected_count": 4 });
+        assert_eq!(value(&run("autobrr", "releases", &[stats]), "Pushed"), 5.0);
+        let networks = json!([
+            { "enabled": true, "connected": true },
+            { "enabled": true, "connected": false },
+            { "enabled": false, "connected": false },
+        ]);
+        assert_eq!(value(&run("autobrr", "irc", &[networks]), "IRC networks"), "1/2");
+
+        let torrents = json!({ "stats": {
+            "downloading": 2, "seeding": 30, "error": 1, "totalDownloadSpeed": 1000, "totalUploadSpeed": 500,
+        } });
+        let transfer = run("qui", "transfer", std::slice::from_ref(&torrents));
+        assert_eq!(value(&transfer, "Up"), 500.0);
+        assert_eq!(value(&run("qui", "torrents", &[torrents]), "Seeding"), 30.0);
+        let instances = json!([{ "isActive": true, "connected": true }, { "isActive": false, "connected": false }]);
+        assert_eq!(value(&run("qui", "instances", &[instances]), "Instances"), "1/1");
+
+        let statistics = json!({
+            "table1Count": "10", "table1ViewableCount": 4, "table4Count": 1, "table2Count": 7, "table5Count": 3,
+            "table3Count": 0, "table6Count": 0, "sizeDiff": 12.5,
+        });
+        let queue = run("tdarr", "queue", std::slice::from_ref(&statistics));
+        assert_eq!(value(&queue, "Queued"), 5.0);
+        assert_eq!(value(&queue, "Errors"), 0.0);
+        let savings = run("tdarr", "savings", &[statistics]);
+        assert_eq!(value(&savings, "Space saved"), 12_500_000_000.0);
+
+        let metrics = json!({
+            "collectionSummary": { "activeSizeBytes": 2048 },
+            "cleanupTotals": { "itemsHandled": 3 },
+        });
+        let reclaimable = run("maintainerr", "reclaimable", std::slice::from_ref(&metrics));
+        assert_eq!(value(&reclaimable, "Reclaimable"), 2048.0);
+        assert_eq!(run("maintainerr", "cleaned", &[metrics]).len(), 1);
+    }
+
+    #[test]
+    fn c411_profile() {
+        let profile = |down: i64, allowed: bool| {
+            json!({
+                "transfer": { "uploaded": { "total": 150 }, "downloaded": { "total": down } },
+                "download": { "allowed": allowed },
+                "freeleech": { "active": true },
+                "level": { "level": 12 },
+                "zen": { "balance": 3400 },
+            })
+        };
+        let ratio = run("c411", "ratio", &[profile(100, true)]);
+        assert_eq!(ratio.len(), 1);
+        assert_eq!(value(&ratio, "Ratio"), json!({ "fr": "1,50", "en": "1.50" }));
+        assert_eq!(value(&run("c411", "ratio", &[profile(0, true)]), "Ratio")["fr"], "∞");
+        let blocked = run("c411", "ratio", &[profile(400, false)]);
+        assert_eq!(value(&blocked, "Download")["en"], "blocked");
+        let transfer = run("c411", "transfer", &[profile(100, true)]);
+        assert_eq!(value(&transfer, "Downloaded"), 100.0);
+        let freeleech = run("c411", "freeleech", &[profile(100, true)]);
+        assert_eq!(value(&freeleech, "Freeleech")["fr"], "actif");
+        let account = run("c411", "account", &[profile(100, true)]);
+        assert_eq!(
+            (value(&account, "Level"), value(&account, "Zen")),
+            (json!(12.0), json!(3400.0))
+        );
     }
 
     #[test]

@@ -1321,9 +1321,9 @@ impl Caller<'_> {
             b = b.header(name.as_str(), template(value, self.fields, false));
         }
         match api.auth.as_str() {
+            // Clé facultative laissée vide (ntfy, Tdarr) : un en-tête vide serait refusé.
+            "header" | "bearer" if self.key_value().is_empty() => b,
             "header" => b.header(api.header.as_deref().unwrap_or_default(), self.key_value()),
-            // Jeton facultatif laissé vide (ntfy) : un en-tête vide serait refusé.
-            "bearer" if self.key_value().is_empty() => b,
             "bearer" => b.bearer_auth(self.key_value()),
             "authorization" => b.header(
                 header::AUTHORIZATION,

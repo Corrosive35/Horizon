@@ -1,0 +1,47 @@
+id = "qui"
+name = "qui"
+category = "downloads"
+website = "https://getqui.com"
+icon = "qui"
+keywords = ["qbittorrent", "torrent", "autobrr", "cross-seed"]
+description = { fr = "Interface pour plusieurs qBittorrent", en = "Interface for several qBittorrent instances" }
+studied = "2026-12-24"
+level = 3
+
+[access]
+scheme = "http"
+port = 7476
+path = "/"
+
+[health]
+kind = "http"
+path = "/health"
+expect = "status:200"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://getqui.com"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans qui : Settings › API Keys › Create API Key. Laissez ce champ vide si l'authentification de qui est désactivée.", en = "In qui: Settings › API Keys › Create API Key. Leave this field empty if qui authentication is disabled." }
+least_privilege = { fr = "Si votre version propose des permissions : lecture seule sur Torrents et Instances, pour toutes les instances.", en = "If your version offers permissions: read only on Torrents and Instances, for all instances." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+optional = true
+
+[[widgets]]
+id = "transfer"
+name = { fr = "Débits, toutes instances confondues", en = "Transfer rates across all instances" }
+refresh = "fast"
+
+[[widgets]]
+id = "torrents"
+name = { fr = "Torrents en cours, en partage et en erreur", en = "Downloading, seeding and errored torrents" }
+
+[[widgets]]
+id = "instances"
+name = { fr = "Instances qBittorrent connectées", en = "Connected qBittorrent instances" }

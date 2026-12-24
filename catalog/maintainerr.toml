@@ -1,0 +1,38 @@
+id = "maintainerr"
+name = "Maintainerr"
+category = "media"
+website = "https://maintainerr.info"
+icon = "maintainerr"
+keywords = ["plex", "jellyfin", "nettoyage", "cleanup", "médiathèque", "library", "arr"]
+description = { fr = "Nettoyage de la médiathèque selon vos règles", en = "Rule-based media library cleanup" }
+studied = "2026-12-24"
+level = 3
+
+[access]
+scheme = "http"
+port = 6246
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.maintainerr.info"
+auth = "none"
+key_help = { fr = "Aucune clé : l'API de Maintainerr n'a pas d'authentification.", en = "No key: the Maintainerr API has no authentication." }
+least_privilege = { fr = "Horizon ne fait que des lectures. L'API de Maintainerr est ouverte à tout votre réseau : ne l'exposez pas sur internet.", en = "Horizon only reads. The Maintainerr API is open to your whole network: do not expose it to the internet." }
+fields = []
+
+[[widgets]]
+id = "reclaimable"
+name = { fr = "Espace bientôt libéré", en = "Space about to be reclaimed" }
+refresh = "slow"
+
+[[widgets]]
+id = "cleaned"
+name = { fr = "Médias traités et espace libéré", en = "Items handled and space freed" }
+refresh = "slow"

@@ -1,0 +1,52 @@
+id = "unit3d"
+name = "UNIT3D"
+category = "downloads"
+website = "https://github.com/HDInnovations/UNIT3D"
+icon = "unit3d"
+keywords = ["tracker", "torrent", "ratio", "hit and run", "bonus", "communauté", "community"]
+description = { fr = "Votre compte sur un tracker qui utilise UNIT3D", en = "Your account on a tracker powered by UNIT3D" }
+studied = "2026-12-24"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/HDInnovations/UNIT3D"
+auth = "bearer"
+key_help = { fr = "Sur le site du tracker : le menu de votre profil, puis « Clés API » (API keys). Ne donnez que l'adresse du site, sans rien après.", en = "On the tracker's site: your profile menu, then \"API keys\". Only enter the address of the site, with nothing after it." }
+least_privilege = { fr = "UNIT3D ne permet pas de limiter une clé : elle ouvre toute l'API de votre compte. Horizon la chiffre et ne lit que votre profil.", en = "UNIT3D cannot restrict a key: it opens the whole API of your account. Horizon encrypts it and only reads your profile." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "ratio"
+name = { fr = "Ratio et marge avant le ratio minimum", en = "Ratio and buffer before the minimum ratio" }
+refresh = "slow"
+
+[[widgets]]
+id = "transfer"
+name = { fr = "Volumes envoyé et reçu", en = "Uploaded and downloaded volumes" }
+refresh = "slow"
+
+[[widgets]]
+id = "torrents"
+name = { fr = "Torrents en partage et en cours", en = "Seeding and leeching torrents" }
+refresh = "slow"
+
+[[widgets]]
+id = "account"
+name = { fr = "Points bonus et « hit and run »", en = "Bonus points and hit and runs" }
+refresh = "slow"

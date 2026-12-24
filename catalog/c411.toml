@@ -1,0 +1,53 @@
+id = "c411"
+name = "C411"
+category = "downloads"
+website = "https://c411.org"
+icon = "c411"
+keywords = ["torrent", "tracker", "ratio", "freeleech", "communauté", "community", "411"]
+description = { fr = "Tracker communautaire francophone", en = "French-speaking community tracker" }
+studied = "2026-12-24"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+url = "https://c411.org/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://c411.org/user/integrations"
+auth = "bearer"
+key_help = { fr = "Sur C411 : page Intégrations de votre compte (c411.org/user/integrations). Créez une clé avec le droit « Profil (lecture) » ; les droits d'une clé ne se modifient plus ensuite.", en = "On C411: the Integrations page of your account (c411.org/user/integrations). Create a key with the \"Profil (lecture)\" permission; the permissions of a key cannot be changed afterwards." }
+least_privilege = { fr = "Une clé réservée à Horizon, avec le seul droit « Profil (lecture) ». Celle de Prowlarr ne convient pas : elle n'a en général que le droit Torznab.", en = "A key dedicated to Horizon, with only the \"Profil (lecture)\" permission. The one used by Prowlarr does not fit: it usually only has the Torznab permission." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "ratio"
+name = { fr = "Ratio, et alerte si le téléchargement est bloqué", en = "Ratio, with an alert when downloads are blocked" }
+refresh = "slow"
+
+[[widgets]]
+id = "transfer"
+name = { fr = "Volumes envoyé et reçu", en = "Uploaded and downloaded volumes" }
+refresh = "slow"
+
+[[widgets]]
+id = "freeleech"
+name = { fr = "Freeleech en cours", en = "Current freeleech" }
+refresh = "slow"
+
+[[widgets]]
+id = "account"
+name = { fr = "Niveau et Zen", en = "Level and Zen" }
+refresh = "slow"

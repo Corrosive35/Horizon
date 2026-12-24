@@ -1,0 +1,43 @@
+id = "tdarr"
+name = "Tdarr"
+category = "media"
+website = "https://tdarr.io"
+icon = "tdarr"
+keywords = ["transcodage", "transcoding", "conversion", "ffmpeg", "handbrake", "h265"]
+description = { fr = "Conversion automatique de la médiathèque", en = "Automatic media library transcoding" }
+studied = "2026-12-24"
+level = 3
+
+[access]
+scheme = "http"
+port = 8265
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v2"
+docs = "https://docs.tdarr.io/docs/api"
+auth = "header"
+header = "x-api-key"
+key_help = { fr = "Dans Tdarr : Tools › API Keys. Laissez ce champ vide si l'authentification de Tdarr est désactivée (elle est active par défaut depuis la version 3).", en = "In Tdarr: Tools › API Keys. Leave this field empty if Tdarr authentication is disabled (it is on by default since version 3)." }
+least_privilege = { fr = "Créez une clé réservée à Horizon : il ne lit que les statistiques.", en = "Create a key dedicated to Horizon: it only reads statistics." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+optional = true
+
+[[widgets]]
+id = "queue"
+name = { fr = "File d'attente et erreurs", en = "Queue and errors" }
+
+[[widgets]]
+id = "savings"
+name = { fr = "Fichiers traités et espace gagné", en = "Processed files and space saved" }
+refresh = "slow"

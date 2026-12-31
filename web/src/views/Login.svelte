@@ -4,13 +4,27 @@
   import PasskeyLogin from '../lib/PasskeyLogin.svelte';
   import PasswordInput from '../lib/PasswordInput.svelte';
   import SecondFactor from '../lib/SecondFactor.svelte';
+  import SsoButton from '../lib/SsoButton.svelte';
   import { errorText, t } from '../lib/i18n';
 
-  let { onDone, onCancel }: { onDone: (session: Session) => void; onCancel?: () => void } = $props();
+  let {
+    sso,
+    problem = '',
+    onDone,
+    onCancel,
+  }: {
+    /** Nom du fournisseur OpenID, s'il y en a un. */
+    sso: string | null;
+    /** Échec d'une connexion par ce fournisseur, au retour sur Horizon. */
+    problem?: string;
+    onDone: (session: Session) => void;
+    onCancel?: () => void;
+  } = $props();
 
   let username = $state('');
   let password = $state('');
-  let error = $state('');
+  // svelte-ignore state_referenced_locally
+  let error = $state(problem);
   let busy = $state(false);
   let secondFactor = $state<string | null>(null);
 
@@ -51,6 +65,10 @@
         <p class="alert" role="alert">{error}</p>
       {/if}
       <button class="btn btn-primary" type="submit" disabled={busy}>{t.loginSubmit}</button>
+      {#if sso}
+        <span class="or">{t.ssoOr}</span>
+        <SsoButton label={t.ssoLogin(sso)} />
+      {/if}
       <PasskeyLogin {onDone} />
       {#if onCancel}
         <button class="btn btn-ghost" type="button" onclick={onCancel}>{t.back}</button>
@@ -66,5 +84,10 @@
   }
   .btn {
     margin-top: 4px;
+  }
+  .or {
+    color: var(--muted);
+    font-size: 0.85rem;
+    text-align: center;
   }
 </style>

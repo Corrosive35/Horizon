@@ -2,6 +2,7 @@
   import type { LiveData, Usage } from './api';
   import { formatBytes, formatPercent } from './format';
   import { t } from './i18n';
+  import { formatDegrees } from './units.svelte';
   import WeatherIcon from './WeatherIcon.svelte';
 
   let {
@@ -11,7 +12,6 @@
     onforecast,
   }: { live: LiveData; place?: string; onweather?: () => void; onforecast: () => void } = $props();
 
-  const degrees = (v: number) => `${Math.round(v)}°`;
   const share = (u: Usage) => (u.total > 0 ? (u.used / u.total) * 100 : 0);
 
   const meters = $derived.by(() => {
@@ -34,8 +34,8 @@
 
 {#snippet weather(w: NonNullable<LiveData['weather']>)}
   <WeatherIcon code={w.code} day={w.is_day} />
-  <span class="temp">{degrees(w.temperature)}</span>
-  <span class="meta"><strong>{w.place}</strong><small>{t.weatherRange(degrees(w.min), degrees(w.max))}</small></span>
+  <span class="temp">{formatDegrees(w.temperature)}</span>
+  <span class="meta"><strong>{w.place}</strong><small>{t.weatherRange(formatDegrees(w.min), formatDegrees(w.max))}</small></span>
 {/snippet}
 
 {#if live.weather || meters.length || onweather}

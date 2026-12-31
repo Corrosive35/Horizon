@@ -115,8 +115,10 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   proposer de chercher sur le web : choisissez le moteur dans Mon compte.
 - **Sur votre téléphone** : ouvrez Horizon en HTTPS, puis « Installer l'application » (Android, ordinateur) ou
   « Sur l'écran d'accueil » (iPhone) dans le menu du navigateur.
-- **Personnaliser** : menu du compte › Apparence (fond, couleur, taille des tuiles, horloge, ressources du
-  serveur). La météo se choisit dans Mon compte, ou en mode Modifier depuis la barre sous l'horloge : chaque
+- **Personnaliser** : menu du compte › Apparence (nom et logo, fond, couleur, taille des tuiles, horloge, ressources du
+  serveur). Le nom et le logo remplacent ceux d'Horizon en haut de la page, dans l'onglet et sur la page de connexion. Le
+  fond peut être votre image : elle est réduite avant l'envoi, visible des seules personnes qui ont accès au tableau de
+  bord, et un voile réglable garde les textes lisibles. La météo se choisit dans Mon compte, ou en mode Modifier depuis la barre sous l'horloge : chaque
   utilisateur a la sienne, les visiteurs n'en ont pas. Cliquez dessus pour les prochains jours, la pluie, le lever et
   le coucher du soleil, la qualité de l'air et les pollens. Elle vient d'[Open-Meteo](https://open-meteo.com),
   interrogé par le serveur avec les coordonnées du lieu choisi.
@@ -130,7 +132,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 - **Espace de chaque utilisateur** : en mode « Modifier », un utilisateur ajoute ses propres sections et liens,
   visibles de lui seul. Il peut aussi déplacer et redimensionner les tuiles qui lui sont partagées : cette disposition
   ne vaut que pour lui, la vôtre ne change pas. Il ne peut ni modifier ni supprimer ce qui est partagé.
-- **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue, tableau affiché à l'ouverture.
+- **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue (français, anglais, allemand, espagnol,
+  italien, néerlandais, portugais), températures en °C ou en °F, tableau affiché à l'ouverture. Les descriptions du
+  catalogue et l'aide pour trouver les clés n'existent qu'en français et en anglais.
 - **Sécuriser la connexion** : menu du compte › Mon compte › Sécurité de la connexion.
   - Double authentification : après le mot de passe, Horizon demande le code à 6 chiffres d'une application
     (Aegis, 2FAS, Google Authenticator, Bitwarden…). Gardez les codes de secours en lieu sûr : chacun remplace
@@ -143,6 +147,30 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 
 Les icônes du catalogue viennent de [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0).
 Les logos restent des marques de leurs propriétaires et servent uniquement à identifier les applications.
+
+## Connexion par Pocket ID, authentik, Keycloak…
+
+Menu du compte › Connexion unique (SSO), réservé aux administrateurs. Horizon accepte un fournisseur OpenID Connect ;
+la connexion par mot de passe reste possible.
+
+1. Copiez l'adresse de retour affichée par Horizon (`https://horizon.exemple.fr/api/oidc/callback`).
+2. Chez le fournisseur, créez un client avec cette adresse. Pocket ID : page « Clients OIDC ». authentik : une
+   application et son fournisseur OAuth2/OpenID.
+3. Dans Horizon, indiquez l'adresse de l'émetteur, l'identifiant et le secret du client. Émetteur de Pocket ID : son
+   adresse ; d'authentik : `https://auth.exemple.fr/application/o/<application>/` ; de Keycloak :
+   `https://auth.exemple.fr/realms/<royaume>`. Horizon vérifie le fournisseur avant de l'activer.
+
+Un compte Horizon existant n'est jamais rattaché d'après son nom ou son adresse e-mail : chacun associe le sien dans Mon
+compte › Sécurité de la connexion, ou accepte son invitation avec le fournisseur. Trois options :
+
+- **Créer un compte à la première connexion** : toute personne autorisée par le fournisseur entre sans invitation.
+- **Suivre les groupes du fournisseur** : à chaque connexion, la personne rejoint les groupes Horizon qui portent le même
+  nom que les siens, et quitte ceux qu'elle n'a plus.
+- **Groupe des administrateurs** : ses membres administrent Horizon.
+
+Les deux dernières demandent que le fournisseur transmette la liste `groups`. Une session Horizon dure 30 jours :
+désactiver une personne chez le fournisseur ne la déconnecte pas. Pour lui fermer l'accès tout de suite, désactivez aussi
+son compte dans Utilisateurs.
 
 ## Derrière un reverse proxy
 
@@ -172,7 +200,7 @@ clé reçue sans chiffrement.
 Menu du compte › Sauvegarde (administrateurs).
 
 - **Configuration** : « Exporter » télécharge un fichier YAML lisible (tableaux, sections, tuiles, icônes,
-  apparence), à garder, à modifier ou à reprendre sur un autre Horizon. « Importer un fichier… » montre ce qu'il
+  apparence avec ses images), à garder, à modifier ou à reprendre sur un autre Horizon. « Importer un fichier… » montre ce qu'il
   contient, puis remplace les tableaux actuels ou les ajoute à côté. Les clés des applications et les comptes n'y
   figurent pas : après un import, les tuiles connectées à leur app attendent leur clé.
 - **Copies de la base** : chaque jour, Horizon copie toute sa base dans `/data/backups` et garde les 7 dernières,

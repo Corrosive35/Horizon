@@ -78,9 +78,28 @@
   --bg-glow-2: rgba(60, 140, 100, 0.14);
 }
 
-:root[data-bg='plain'] {
+:root[data-bg='plain'],
+:root[data-bg='image'] {
   --bg-glow: transparent;
   --bg-glow-2: transparent;
+}
+
+:root[data-bg='image'] {
+  --muted: color-mix(in srgb, var(--text) 78%, var(--bg));
+}
+
+/* Un calque fixe plutôt que `background-attachment: fixed`, qui saccade ou zoome l'image sur iPhone. */
+:root[data-bg='image'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--bg) var(--veil), transparent),
+      color-mix(in srgb, var(--bg) var(--veil), transparent)
+    ),
+    var(--wallpaper) center / cover no-repeat;
 }
 
 *,

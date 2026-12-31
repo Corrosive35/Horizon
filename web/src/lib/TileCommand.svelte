@@ -1,8 +1,7 @@
 <script lang="ts">
   import { api, type ActionDef } from './api';
   import { actionError } from './actions';
-  import { localized } from './format';
-  import { t } from './i18n';
+  import { localized, t } from './i18n';
 
   let {
     tile,

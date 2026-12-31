@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { TileLive } from './api';
-  import { formatStat, localized, problemText } from './format';
-  import { t } from './i18n';
+  import { formatStat, problemText } from './format';
+  import { localized, t } from './i18n';
 
   let { live, admin }: { live: TileLive | undefined; admin: boolean } = $props();
 

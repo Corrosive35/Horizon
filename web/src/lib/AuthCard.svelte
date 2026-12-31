@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { brand } from './brand.svelte';
   import Logo from './Logo.svelte';
 
   let { title, lead, children }: { title: string; lead: string; children: Snippet } = $props();
@@ -9,7 +10,7 @@
   <section class="card auth" aria-labelledby="auth-title">
     <div class="brand">
       <Logo size={40} />
-      <span>Horizon</span>
+      <span>{brand.name}</span>
     </div>
     <h1 id="auth-title">{title}</h1>
     <p class="lead">{lead}</p>

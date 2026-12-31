@@ -13,6 +13,7 @@ use crate::catalog::Catalog;
 use crate::config::Config;
 use crate::db::Db;
 use crate::live::Live;
+use crate::oidc;
 use crate::secrets::Secrets;
 use crate::security::Ceremonies;
 use crate::{api, icons, web};
@@ -28,6 +29,7 @@ pub struct AppState {
     pub secrets: Arc<Secrets>,
     pub live: Arc<Live>,
     pub ceremonies: Arc<Ceremonies>,
+    pub sso: Arc<oidc::Flows>,
 }
 
 impl AppState {
@@ -48,6 +50,7 @@ impl AppState {
             secrets: Arc::new(secrets),
             live: Arc::default(),
             ceremonies: Arc::default(),
+            sso: Arc::default(),
         }
     }
 }

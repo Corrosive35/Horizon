@@ -13,27 +13,37 @@
   import AccessBadge from '../lib/AccessBadge.svelte';
   import AccountDialog from '../lib/AccountDialog.svelte';
   import AppPanel from '../lib/AppPanel.svelte';
-  import { applyAppearance } from '../lib/appearance';
+  import { applyAppearance, clearWallpaper } from '../lib/appearance';
   import AppearanceDialog from '../lib/AppearanceDialog.svelte';
   import BackupDialog from '../lib/BackupDialog.svelte';
   import BoardView from '../lib/BoardView.svelte';
+  import { brand } from '../lib/brand.svelte';
   import ForecastDialog from '../lib/ForecastDialog.svelte';
   import InfoBar from '../lib/InfoBar.svelte';
   import Logo from '../lib/Logo.svelte';
   import SearchPalette from '../lib/SearchPalette.svelte';
+  import SsoDialog from '../lib/SsoDialog.svelte';
   import TileDialog from '../lib/TileDialog.svelte';
   import UsersDialog from '../lib/UsersDialog.svelte';
   import WeatherDialog from '../lib/WeatherDialog.svelte';
   import VisibilityDialog from '../lib/VisibilityDialog.svelte';
   import { ask } from '../lib/confirm.svelte';
-  import { errorText, greeting, locale, t } from '../lib/i18n';
+  import { errorText, greeting, region, t } from '../lib/i18n';
 
   let {
     session,
+    welcome = '',
     onLogout,
     onLogin,
     onSession,
-  }: { session: Session; onLogout: () => void; onLogin: () => void; onSession: (s: Session) => void } = $props();
+  }: {
+    session: Session;
+    /** Message à montrer à l'ouverture. */
+    welcome?: string;
+    onLogout: () => void;
+    onLogin: () => void;
+    onSession: (s: Session) => void;
+  } = $props();
   // Visiteur sans compte quand l'accès invité est ouvert.
   const user = $derived(session.user);
 
@@ -50,6 +60,7 @@
   let weatherOpen = $state(false);
   let forecastOpen = $state(false);
   let usersOpen = $state(false);
+  let ssoOpen = $state(false);
   let backupOpen = $state(false);
   let boardVisibilityOpen = $state(false);
   // sectionId 0 : le tableau est vide, une section sans titre sera créée à l'enregistrement.
@@ -85,13 +96,14 @@
       weatherOpen ||
       forecastOpen ||
       usersOpen ||
+      ssoOpen ||
       backupOpen ||
       boardVisibilityOpen ||
       tileDialog !== null ||
       panelTile !== null,
   );
-  const time = $derived(now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
-  const date = $derived(now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const time = $derived(now.toLocaleTimeString(region, { hour: '2-digit', minute: '2-digit' }));
+  const date = $derived(now.toLocaleDateString(region, { weekday: 'long', day: 'numeric', month: 'long' }));
   const initials = $derived(
     (user?.display_name ?? '')
       .split(/\s+/)
@@ -109,6 +121,7 @@
   function setData(d: DashboardData) {
     data = d;
     applyAppearance(d.appearance);
+    brand.set({ name: d.appearance.name, logo: d.appearance.logo?.replace('upload:', '') ?? null });
     clearTimeout(liveTimer);
     liveTimer = setTimeout(refreshLive, 300);
   }
@@ -152,6 +165,7 @@
 
   onMount(() => {
     void load();
+    if (welcome) notify(welcome);
     // Les administrateurs ont besoin du catalogue pour savoir quelles tuiles ont un panneau.
     if (session.user?.is_admin)
       api
@@ -166,6 +180,7 @@
     return () => {
       clearInterval(timer);
       clearTimeout(liveTimer);
+      clearWallpaper();
       document.removeEventListener('visibilitychange', onVisible);
     };
   });
@@ -269,7 +284,7 @@
   <header class="topbar">
     <div class="brand">
       <Logo size={30} />
-      <span>Horizon</span>
+      <span>{brand.name}</span>
     </div>
 
     {#if data && (data.boards.length > 1 || editing)}
@@ -348,6 +363,9 @@
               {#if user.is_admin}
                 <button class="menu-item" role="menuitem" type="button" onclick={() => openFromMenu(() => (usersOpen = true))}
                   >{t.users}</button
+                >
+                <button class="menu-item" role="menuitem" type="button" onclick={() => openFromMenu(() => (ssoOpen = true))}
+                  >{t.sso}</button
                 >
                 <button
                   class="menu-item"
@@ -490,6 +508,7 @@
 {#if accountOpen && user}
   <AccountDialog
     {user}
+    sso={session.sso}
     boards={data?.boards ?? []}
     onsaved={(s) => {
       onSession(s);
@@ -512,6 +531,13 @@
 
 {#if forecastOpen && live?.weather}
   <ForecastDialog weather={live.weather} onclose={() => (forecastOpen = false)} />
+{/if}
+
+{#if ssoOpen}
+  <SsoDialog
+    onsaved={() => api.session().then(onSession, () => {})}
+    onclose={() => (ssoOpen = false)}
+  />
 {/if}
 
 {#if usersOpen && user}

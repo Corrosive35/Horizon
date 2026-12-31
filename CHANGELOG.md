@@ -9,6 +9,11 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 
 ### Ajouts
 
+- Connexion par Pocket ID, authentik, Keycloak ou un autre fournisseur OpenID Connect : association d'un compte existant,
+  invitation, création de compte à la première connexion, groupes et administrateurs repris du fournisseur.
+- Apparence : nom et logo à votre image, y compris sur la page de connexion, et image de fond avec un voile réglable.
+- Interface en allemand, espagnol, italien, néerlandais et portugais.
+- Températures en °F, au choix dans Mon compte ou d'après la région de l'appareil.
 - Tuile RSS : les derniers articles de vos sites, jusqu'à huit flux par tuile.
 - Listes sur les tuiles : qui regarde quoi, avec l'affiche (Plex, Jellyfin, Emby, Tautulli, à cocher) ; prochaines
   sorties (Sonarr, Radarr, Lidarr) ; téléchargements en cours (qBittorrent, Transmission).

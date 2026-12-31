@@ -1,5 +1,5 @@
 import type { Row } from './api';
-import { locale, t } from './i18n';
+import { region, t } from './i18n';
 
 const DAY = 86_400_000;
 
@@ -17,10 +17,10 @@ function daysUntil(date: Date, now = new Date()): number {
   return Math.round((day(date) - day(now)) / DAY);
 }
 
-const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
-const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
-const short = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
-const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+const time = new Intl.DateTimeFormat(region, { hour: '2-digit', minute: '2-digit' });
+const weekday = new Intl.DateTimeFormat(region, { weekday: 'short' });
+const short = new Intl.DateTimeFormat(region, { day: 'numeric', month: 'short' });
+const relative = new Intl.RelativeTimeFormat(region, { numeric: 'auto', style: 'short' });
 
 /** Moment d'un événement à venir : « 19:30 », « demain 19:30 », « jeu. 19:30 », « 24 déc. ». */
 export function formatWhen(date: Date, allDay = false): string {

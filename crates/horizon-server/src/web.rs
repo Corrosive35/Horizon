@@ -5,6 +5,7 @@ use axum::response::{IntoResponse, Response};
 use rust_embed::Embed;
 
 use crate::app::AppState;
+use crate::brand::{self, Brand};
 
 #[derive(Embed)]
 #[folder = "../../web/dist"]
@@ -25,13 +26,31 @@ pub fn render_index(base_path: &str) -> Option<String> {
     Some(html.replacen(BASE_TAG, &format!(r#"<base href="{base_path}" />"#), 1))
 }
 
+async fn brand_of(state: &AppState) -> Brand {
+    let loaded = state.db.call(|conn| brand::load(conn)).await;
+    loaded
+        .inspect_err(|e| tracing::error!("Nom et logo illisibles : {e}"))
+        .unwrap_or_default()
+}
+
 pub async fn serve(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
+    let brand = match path {
+        "manifest.webmanifest" => brand_of(&state).await,
+        _ => Brand::default(),
+    };
 
     if !path.is_empty()
         && path != "index.html"
         && let Some(file) = Assets::get(path)
     {
+        if let Some(manifest) = brand.manifest(&file.data) {
+            let headers = [
+                (header::CONTENT_TYPE, "application/manifest+json"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ];
+            return (headers, manifest).into_response();
+        }
         let etag = format!("\"{}\"", hex::encode(file.metadata.sha256_hash()));
         let cache = if path.starts_with("assets/") {
             "public, max-age=31536000, immutable"
@@ -72,7 +91,7 @@ pub async fn serve(State(state): State<AppState>, uri: Uri, headers: HeaderMap) 
                 (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
                 (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP)),
             ],
-            html.to_string(),
+            brand_of(&state).await.render(html),
         )
             .into_response(),
         None => (

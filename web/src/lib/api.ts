@@ -1,8 +1,13 @@
+import type { Language } from './languages';
+
+export type TemperatureUnit = 'auto' | 'celsius' | 'fahrenheit';
+
 export interface Prefs {
   theme: 'auto' | 'light' | 'dark';
-  language: 'auto' | 'fr' | 'en';
+  language: 'auto' | Language;
   home_board: number | null;
   weather: Place | null;
+  temperature: TemperatureUnit;
   /** Moteur de recherche proposé quand aucune tuile ne correspond. */
   search: SearchEngine | null;
 }
@@ -14,6 +19,8 @@ export interface User {
   username: string;
   display_name: string;
   is_admin: boolean;
+  /** Faux pour un compte qui ne se connecte que par le fournisseur OpenID. */
+  has_password: boolean;
   prefs: Prefs;
 }
 
@@ -21,7 +28,16 @@ export interface Session {
   version: string;
   needs_setup: boolean;
   guest_access: boolean;
+  brand: Brand;
+  /** Nom du fournisseur OpenID, quand la connexion par ce service est activée. */
+  sso: string | null;
   user: User | null;
+}
+
+export interface Brand {
+  name: string | null;
+  /** Identifiant de l'image (`api/brand/<id>`). */
+  logo: string | null;
 }
 
 export type Visibility = 'everyone' | 'public' | 'groups';
@@ -95,7 +111,7 @@ export interface Board {
   access?: Access;
 }
 
-export type Background = 'horizon' | 'dawn' | 'ocean' | 'forest' | 'plain';
+export type Background = 'horizon' | 'dawn' | 'ocean' | 'forest' | 'plain' | 'image';
 export type TileSize = 'small' | 'medium' | 'large';
 
 export interface Appearance {
@@ -105,6 +121,13 @@ export interface Appearance {
   show_clock: boolean;
   show_greeting: boolean;
   show_resources: boolean;
+  /** Nom affiché à la place d'« Horizon ». */
+  name: string | null;
+  /** Images envoyées (`upload:<id>`). */
+  logo: string | null;
+  wallpaper: string | null;
+  /** Voile posé sur l'image de fond, de 0 à 90 %. */
+  veil: number;
 }
 
 export interface Place {
@@ -128,6 +151,8 @@ export interface UserRow {
   has_password: boolean;
   two_factor: boolean;
   passkeys: number;
+  /** Associé à une identité du fournisseur OpenID. */
+  sso: boolean;
   last_login_ms: number | null;
   link_expires_ms: number | null;
   groups: number[];
@@ -148,9 +173,21 @@ export interface SecondFactor {
 export type LoginResult = Session | SecondFactor;
 
 export interface SecurityData {
+  sso_linked: boolean;
   totp: boolean;
   recovery_codes: number;
   passkeys: { id: number; name: string; created_ms: number; last_used_ms: number | null }[];
+}
+
+export interface SsoSettings {
+  enabled: boolean;
+  name: string;
+  issuer: string;
+  client_id: string;
+  create_accounts: boolean;
+  /** Vide : aucun. */
+  admin_group: string;
+  sync_groups: boolean;
 }
 
 export interface TotpSetup {
@@ -487,6 +524,11 @@ async function request<T>(
   return data as T;
 }
 
+function upload(path: string, file: Blob): Promise<{ icon: string }> {
+  const type = file.type.startsWith('image/') ? file.type : 'image/png';
+  return request('POST', path, undefined, { type, data: file });
+}
+
 export const api = {
   session: () => request<Session>('GET', 'api/session'),
   setup: (body: { username: string; display_name?: string; password: string }) =>
@@ -504,6 +546,14 @@ export const api = {
   totpEnable: (code: string) => request<RecoveryCodes>('POST', 'api/me/totp', { code }),
   totpDisable: (password: string) => request<SecurityData>('DELETE', 'api/me/totp', { password }),
   renewRecoveryCodes: (password: string) => request<RecoveryCodes>('POST', 'api/me/recovery-codes', { password }),
+  sso: () => request<SsoSettings & { has_secret: boolean }>('GET', 'api/oidc'),
+  /** `client_secret` absent : celui qui est enregistré est gardé. */
+  saveSso: (body: SsoSettings & { client_secret?: string }) =>
+    request<SsoSettings & { has_secret: boolean }>('PUT', 'api/oidc', body),
+  /** Adresse du fournisseur où envoyer la personne ; elle revient sur Horizon une fois identifiée. */
+  ssoStart: (invite?: string) => request<{ url: string }>('POST', 'api/oidc/start', { invite }),
+  ssoLink: (password: string) => request<{ url: string }>('POST', 'api/me/oidc', { password }),
+  ssoUnlink: (password: string) => request<SecurityData>('DELETE', 'api/me/oidc', { password }),
   logout: () => request<void>('POST', 'api/logout', {}),
 
   dashboard: () => request<DashboardData>('GET', 'api/dashboard'),
@@ -521,11 +571,8 @@ export const api = {
   updateTile: (id: number, input: TileInput) => request<DashboardData>('PATCH', `api/tiles/${id}`, input),
   deleteTile: (id: number) => request<DashboardData>('DELETE', `api/tiles/${id}`),
   setAppearance: (appearance: Appearance) => request<DashboardData>('PUT', 'api/appearance', appearance),
-  uploadIcon: (file: File) =>
-    request<{ icon: string }>('POST', 'api/icons', undefined, {
-      type: file.type.startsWith('image/') ? file.type : 'image/png',
-      data: file,
-    }),
+  uploadIcon: (file: Blob) => upload('api/icons', file),
+  uploadWallpaper: (file: Blob) => upload('api/wallpapers', file),
   importConfig: (yaml: string, mode: ImportMode, dryRun: boolean) =>
     request<{ summary: ImportSummary; dashboard?: DashboardData }>(
       'POST',
@@ -573,6 +620,10 @@ export const api = {
   changePassword: (current: string, next: string) =>
     request<void>('POST', 'api/me/password', { current, new: next }),
 };
+
+export function ssoCallbackUrl(): string {
+  return new URL('api/oidc/callback', document.baseURI).href;
+}
 
 export function inviteUrl(token: string): string {
   return new URL(`#invite=${token}`, document.baseURI).href;

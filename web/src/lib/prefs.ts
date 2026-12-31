@@ -1,4 +1,6 @@
 import type { Prefs } from './api';
+import { isLanguage, type Language } from './languages';
+import { setTemperature } from './units.svelte';
 
 const THEME_KEY = 'horizon-theme';
 const LANGUAGE_KEY = 'horizon-language';
@@ -21,9 +23,9 @@ function write(key: string, value: string | null) {
   }
 }
 
-export function storedLanguage(): 'fr' | 'en' | null {
+export function storedLanguage(): Language | null {
   const value = read(LANGUAGE_KEY);
-  return value === 'fr' || value === 'en' ? value : null;
+  return isLanguage(value) ? value : null;
 }
 
 export function applyTheme(theme: string) {
@@ -35,6 +37,7 @@ export function applyTheme(theme: string) {
 /** Applique les préférences du compte ; renvoie vrai s'il faut recharger la page pour changer de langue. */
 export function applyPrefs(prefs: Prefs): boolean {
   applyTheme(prefs.theme);
+  setTemperature(prefs.temperature);
   const before = storedLanguage();
   write(LANGUAGE_KEY, prefs.language === 'auto' ? null : prefs.language);
   const after = storedLanguage();

@@ -1,8 +1,15 @@
-import type { Appearance } from './api';
+import { iconUrl, type Appearance } from './api';
 
-export function applyAppearance(a: Appearance) {
+/** `preview` : image de fond choisie mais pas encore envoyée. */
+export function applyAppearance(a: Appearance, preview?: string) {
   const root = document.documentElement;
   root.dataset.bg = a.background;
+  const wallpaper = preview ?? iconUrl(a.wallpaper);
+  if (a.background === 'image' && wallpaper) {
+    // Absolue : dans une feuille de style, une adresse relative partirait du dossier de la feuille.
+    root.style.setProperty('--wallpaper', `url("${new URL(wallpaper, document.baseURI).href}")`);
+    root.style.setProperty('--veil', `${a.veil}%`);
+  } else clearWallpaper();
   if (a.accent) {
     root.style.setProperty('--accent', a.accent);
     root.style.setProperty('--accent-text', readableOn(a.accent));
@@ -10,6 +17,14 @@ export function applyAppearance(a: Appearance) {
     root.style.removeProperty('--accent');
     root.style.removeProperty('--accent-text');
   }
+}
+
+/** Réservée aux personnes qui ont accès au tableau de bord : elle ne reste pas derrière la page de connexion. */
+export function clearWallpaper() {
+  const root = document.documentElement;
+  if (root.dataset.bg === 'image') delete root.dataset.bg;
+  root.style.removeProperty('--wallpaper');
+  root.style.removeProperty('--veil');
 }
 
 function readableOn(hex: string): string {

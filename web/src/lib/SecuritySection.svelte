@@ -3,11 +3,14 @@
   import { api, type SecurityData, type TotpSetup } from './api';
   import PasswordInput from './PasswordInput.svelte';
   import { ask } from './confirm.svelte';
-  import { errorText, locale, t } from './i18n';
+  import { errorText, region, t } from './i18n';
   import { createPasskey, passkeyBlock, passkeyError } from './webauthn';
 
+  /** Nom du fournisseur OpenID, s'il y en a un. */
+  let { sso }: { sso: string | null } = $props();
+
   const block = passkeyBlock();
-  const when = (ms: number) => new Date(ms).toLocaleDateString(locale, { dateStyle: 'medium' });
+  const when = (ms: number) => new Date(ms).toLocaleDateString(region, { dateStyle: 'medium' });
   const device = ['iPhone', 'iPad', 'Android', 'Mac', 'Windows', 'Linux'].find((n) => navigator.userAgent.includes(n));
 
   let security = $state<SecurityData | null>(null);
@@ -49,6 +52,12 @@
 
   async function removePasskey(id: number, name: string) {
     if (await ask(t.confirmRemovePasskey(name))) void act(async () => void (security = await api.removePasskey(id, password)));
+  }
+
+  const linkSso = () => act(async () => location.assign((await api.ssoLink(password)).url));
+
+  async function unlinkSso(name: string) {
+    if (await ask(t.confirmSsoUnlink(name), t.ssoUnlink)) void act(async () => void (security = await api.ssoUnlink(password)));
   }
 
   const startTotp = () =>
@@ -106,6 +115,18 @@
     <PasswordInput id="sec-password" bind:value={password} autocomplete="current-password" required={false} describedby="sec-hint" />
     <span class="hint" id="sec-hint">{t.securityLead}</span>
   </div>
+
+  {#if sso && security}
+    <h4>{sso}</h4>
+    <p class="hint">{security.sso_linked ? t.ssoLinked(sso) : t.ssoLinkLead(sso)}</p>
+    <div class="row">
+      {#if security.sso_linked}
+        <button class="btn btn-ghost small" type="button" disabled={!password || busy} onclick={() => unlinkSso(sso)}>{t.ssoUnlink}</button>
+      {:else}
+        <button class="btn btn-ghost" type="button" disabled={!password || busy} onclick={linkSso}>{t.ssoLink(sso)}</button>
+      {/if}
+    </div>
+  {/if}
 
   <h4>{t.passkeys}</h4>
   <p class="hint">{t.passkeysLead}</p>

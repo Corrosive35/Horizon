@@ -1,12 +1,9 @@
-import type { Localized, Stat, TileStatus } from './api';
-import { locale, t } from './i18n';
+import type { Stat, TileStatus } from './api';
+import { locale, localized, region, t } from './i18n';
+import { formatTemperature } from './units.svelte';
 
-export function localized(value: string | Localized): string {
-  return typeof value === 'string' ? value : value[locale];
-}
-
-const integer = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
-const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+const integer = new Intl.NumberFormat(region, { maximumFractionDigits: 0 });
+const percent = new Intl.NumberFormat(region, { style: 'percent', maximumFractionDigits: 0 });
 
 export function formatBytes(bytes: number): string {
   const units = locale === 'fr' ? ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'] : ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
@@ -17,7 +14,7 @@ export function formatBytes(bytes: number): string {
     unit++;
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1;
-  return `${value.toLocaleString(locale, { maximumFractionDigits: digits })} ${units[unit]}`;
+  return `${value.toLocaleString(region, { maximumFractionDigits: digits })} ${units[unit]}`;
 }
 
 export function formatPercent(value: number): string {
@@ -35,7 +32,7 @@ export function formatStat(stat: Stat): string {
     case 'bytes_per_second':
       return `${formatBytes(v)}/s`;
     case 'celsius':
-      return `${integer.format(v)} °C`;
+      return formatTemperature(v);
     default:
       return integer.format(v);
   }

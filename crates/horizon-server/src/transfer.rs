@@ -237,6 +237,12 @@ fn build_export(conn: &mut Connection) -> Result<ConfigFile, DbError> {
             sections,
         });
     }
+    let look = [&d.appearance.logo, &d.appearance.wallpaper];
+    uploads.extend(
+        look.into_iter()
+            .flatten()
+            .filter_map(|i| i.strip_prefix("upload:").map(str::to_owned)),
+    );
     let mut icons = BTreeMap::new();
     for id in uploads {
         let data: Option<Vec<u8>> = conn
@@ -410,12 +416,15 @@ fn apply(
         let data = B64
             .decode(encoded)
             .map_err(|_| ApiError::invalid("icon_invalid", "Icône illisible.").at(&at))?;
-        if data.len() > icons::MAX_ICON_BYTES {
-            return Err(
-                ApiError::invalid("icon_too_large", "Image trop lourde (512 Ko au plus).")
-                    .at(at)
-                    .into(),
-            );
+        let look = file.appearance.as_ref();
+        let wallpaper = look.and_then(|a| a.wallpaper.as_deref()?.strip_prefix("upload:")) == Some(key);
+        let max = if wallpaper {
+            icons::MAX_WALLPAPER_BYTES
+        } else {
+            icons::MAX_ICON_BYTES
+        };
+        if data.len() > max {
+            return Err(ApiError::invalid("icon_too_large", "Image trop lourde.").at(at).into());
         }
         let content_type = icons::sniff(&data).ok_or_else(|| {
             ApiError::invalid(
@@ -468,8 +477,15 @@ fn apply(
             .query_map([], |r| r.get::<_, i64>(0))?
             .collect::<Result<_, _>>()?;
         tx.execute("DELETE FROM sections WHERE owner_id IS NULL", [])?;
-        if let Some(a) = &appearance {
-            dashboard::save_appearance(tx, a)?;
+        if let Some(mut a) = appearance {
+            for image in [&mut a.logo, &mut a.wallpaper] {
+                let id = image.as_deref().and_then(|i| uploads.get(i.strip_prefix("upload:")?));
+                *image = id.map(|id| format!("upload:{id}"));
+            }
+            if a.background == "image" && a.wallpaper.is_none() {
+                a.background = Appearance::default().background;
+            }
+            dashboard::save_appearance(tx, &a)?;
         }
     }
     let first_position: i64 = tx.query_row("SELECT COALESCE(MAX(position), -1) + 1 FROM boards", [], |r| r.get(0))?;

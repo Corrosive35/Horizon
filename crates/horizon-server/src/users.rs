@@ -8,7 +8,7 @@ use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-use crate::api::{self, AdminUser, ApiError, CurrentUser, JsonBody, Prefs, SessionView, UserView, VERSION};
+use crate::api::{self, AdminUser, ApiError, CurrentUser, JsonBody, Prefs, SessionView, Site, UserView, VERSION};
 use crate::app::AppState;
 use crate::auth::{self, SessionToken};
 use crate::db::{Db, DbError, now_ms};
@@ -105,6 +105,8 @@ struct UserRow {
     has_password: bool,
     two_factor: bool,
     passkeys: i64,
+    /// Compte associé à une identité du fournisseur OpenID.
+    sso: bool,
     last_login_ms: Option<i64>,
     link_expires_ms: Option<i64>,
     groups: Vec<i64>,
@@ -135,7 +137,8 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
                     u.last_login_ms,
                     (SELECT MAX(expires_ms) FROM password_links l WHERE l.user_id = u.id AND l.expires_ms > ?1),
                     u.totp_secret IS NOT NULL,
-                    (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id)
+                    (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id),
+                    EXISTS (SELECT 1 FROM oidc_identities o WHERE o.user_id = u.id)
              FROM users u ORDER BY u.username COLLATE NOCASE",
         )?
         .query_map([now_ms()], |r| {
@@ -148,6 +151,7 @@ fn load_users(conn: &Connection) -> Result<UsersView, DbError> {
                 has_password: r.get(5)?,
                 two_factor: r.get(8)?,
                 passkeys: r.get(9)?,
+                sso: r.get(10)?,
                 last_login_ms: r.get(6)?,
                 link_expires_ms: r.get(7)?,
                 groups: Vec::new(),
@@ -518,7 +522,7 @@ async fn accept_invite(
     let session = auth::new_session_token().map_err(ApiError::internal)?;
     let session_hash = session.hash;
 
-    let (user, guest, two_factor) = state
+    let (user, site, two_factor) = state
         .db
         .call(move |conn| {
             let tx = conn.transaction()?;
@@ -534,6 +538,7 @@ async fn accept_invite(
                             username: r.get(1)?,
                             display_name: r.get(2)?,
                             is_admin: r.get(3)?,
+                            has_password: true,
                             prefs: Prefs::parse(&r.get::<_, String>(4)?),
                         })
                     },
@@ -555,9 +560,9 @@ async fn accept_invite(
                 )?;
                 api::insert_session(&tx, &session_hash, user.id, now)?;
             }
-            let guest = guest_access(&tx)?;
+            let site = Site::load(&tx)?;
             tx.commit()?;
-            Ok(Some((user, guest, two_factor)))
+            Ok(Some((user, site, two_factor)))
         })
         .await?
         .ok_or_else(invalid_link)?;
@@ -567,7 +572,7 @@ async fn accept_invite(
         return security::second_factor(&state, user.id, &user.username);
     }
     state.limiter.succeeded(&user.username);
-    Ok(api::signed_in(&state, &headers, &session.cookie_value, user, guest))
+    Ok(api::signed_in(&state, &headers, &session.cookie_value, user, site))
 }
 
 #[derive(Debug, Deserialize)]
@@ -589,20 +594,20 @@ async fn update_me(
         place.name = place.name.trim().to_owned();
     }
     let prefs_json = serde_json::to_string(&req.prefs).map_err(ApiError::internal)?;
-    let guest = state
+    let site = state
         .db
         .call(move |conn| {
             conn.execute(
                 "UPDATE users SET display_name = ?1, prefs = ?2 WHERE id = ?3",
                 params![display_name, prefs_json, me.id],
             )?;
-            Ok(guest_access(conn)?)
+            Site::load(conn)
         })
         .await?;
     Ok(Json(SessionView {
         version: VERSION,
         needs_setup: false,
-        guest_access: guest,
+        site,
         user: Some(UserView {
             display_name: api::validate_display_name(Some(&req.display_name), &me.username)?,
             prefs: req.prefs,
@@ -693,7 +698,7 @@ fn target(tx: &Transaction, id: i64) -> rusqlite::Result<Option<Target>> {
 }
 
 /// Un administrateur invité qui n'a pas encore choisi son mot de passe ne compte pas : il ne peut pas se connecter.
-fn other_active_admins(tx: &Transaction, id: i64) -> rusqlite::Result<i64> {
+pub(crate) fn other_active_admins(tx: &Transaction, id: i64) -> rusqlite::Result<i64> {
     tx.query_row(
         "SELECT COUNT(*) FROM users WHERE is_admin = 1 AND disabled = 0 AND password_hash IS NOT NULL AND id != ?1",
         [id],
@@ -785,11 +790,16 @@ fn set_groups(tx: &Transaction, user_id: i64, groups: &[i64]) -> Result<Result<(
             return Ok(Err(group_not_found()));
         }
     }
+    // Un groupe donné par le fournisseur OpenID le reste : il partira avec lui.
+    let provided: HashSet<i64> = tx
+        .prepare("SELECT group_id FROM group_members WHERE user_id = ?1 AND oidc = 1")?
+        .query_map([user_id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
     tx.execute("DELETE FROM group_members WHERE user_id = ?1", [user_id])?;
     for group in groups.iter().collect::<HashSet<_>>() {
         tx.execute(
-            "INSERT INTO group_members (group_id, user_id) VALUES (?1, ?2)",
-            params![group, user_id],
+            "INSERT INTO group_members (group_id, user_id, oidc) VALUES (?1, ?2, ?3)",
+            params![group, user_id, provided.contains(group)],
         )?;
     }
     personal_group(tx, user_id)?;
@@ -866,7 +876,7 @@ fn group_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "not_found", "Groupe introuvable.")
 }
 
-fn invalid_link() -> ApiError {
+pub(crate) fn invalid_link() -> ApiError {
     ApiError::new(
         StatusCode::NOT_FOUND,
         "link_invalid",

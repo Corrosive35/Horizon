@@ -9,6 +9,11 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 
 ### Added
 
+- Sign in with Pocket ID, authentik, Keycloak or another OpenID Connect provider: linking an existing account,
+  invitations, account creation at first sign-in, groups and administrators taken from the provider.
+- Appearance: your own name and logo, including on the sign-in page, and a background picture with an adjustable veil.
+- Interface in German, Spanish, Italian, Dutch and Portuguese.
+- Temperatures in °F, chosen in My account or based on the device's region.
 - RSS tile: the latest articles from your sites, up to eight feeds per tile.
 - Lists on tiles: who is watching what, with the poster (Plex, Jellyfin, Emby, Tautulli, to be ticked); upcoming
   releases (Sonarr, Radarr, Lidarr); current downloads (qBittorrent, Transmission).

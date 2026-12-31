@@ -4,7 +4,7 @@
   import Dialog from './Dialog.svelte';
   import { formatBytes } from './format';
   import { ask } from './confirm.svelte';
-  import { errorText, locale, t } from './i18n';
+  import { errorText, region, t } from './i18n';
 
   let { onimported, onclose }: { onimported: (d: DashboardData) => void; onclose: () => void } = $props();
 
@@ -17,7 +17,7 @@
   let busy = $state(false);
   let input: HTMLInputElement | undefined = $state();
 
-  const when = (ms: number) => new Date(ms).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (ms: number) => new Date(ms).toLocaleString(region, { dateStyle: 'medium', timeStyle: 'short' });
 
   onMount(async () => {
     try {

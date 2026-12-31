@@ -2,6 +2,7 @@
   import { api, type ActionResult, type Item, type ItemOp } from './api';
   import { actionError } from './actions';
   import { t } from './i18n';
+  import { formatTemperature } from './units.svelte';
 
   let {
     tile,
@@ -58,8 +59,8 @@
       {#if compact && item.uptime_s != null}
         {@const span = t.runningFor(item.uptime_s)}
         <small title={t.runningForTitle(span)}>{t.upFor(span)}</small>
-      {:else if compact && item.temp_c != null}
-        <small title={t.temperature}>{item.temp_c} °C</small>
+      {:else if item.temp_c != null && (compact || !item.detail)}
+        <small title={t.temperature}>{formatTemperature(item.temp_c)}</small>
       {:else if item.detail && !compact}<small>{item.detail}</small>{/if}
       {#if item.update}<small class="update">{t.updateAvailable}</small>{/if}
     </span>

@@ -5,14 +5,23 @@
   import PasswordInput from './PasswordInput.svelte';
   import PlacePicker from './PlacePicker.svelte';
   import SecuritySection from './SecuritySection.svelte';
+  import { LANGUAGES } from './languages';
   import { errorText, t } from './i18n';
 
   let {
     user,
+    sso,
     boards,
     onsaved,
     onclose,
-  }: { user: User; boards: Board[]; onsaved: (session: Session) => void; onclose: () => void } = $props();
+  }: {
+    user: User;
+    /** Nom du fournisseur OpenID, s'il y en a un. */
+    sso: string | null;
+    boards: Board[];
+    onsaved: (session: Session) => void;
+    onclose: () => void;
+  } = $props();
 
   // svelte-ignore state_referenced_locally
   let name = $state(user.display_name);
@@ -72,8 +81,7 @@
       <label for="me-language">{t.language}</label>
       <select id="me-language" class="input" bind:value={prefs.language}>
         <option value="auto">{t.languageAuto}</option>
-        <option value="fr">Français</option>
-        <option value="en">English</option>
+        {#each Object.entries(LANGUAGES) as [id, name] (id)}<option value={id} lang={id}>{name}</option>{/each}
       </select>
     </div>
     {#if boards.length > 1}
@@ -87,6 +95,14 @@
     {/if}
     <PlacePicker bind:place={prefs.weather} />
     <div class="field">
+      <label for="me-temperature">{t.temperatureUnit}</label>
+      <select id="me-temperature" class="input" bind:value={prefs.temperature}>
+        <option value="auto">{t.temperatureAuto}</option>
+        <option value="celsius">{t.celsius}</option>
+        <option value="fahrenheit">{t.fahrenheit}</option>
+      </select>
+    </div>
+    <div class="field">
       <label for="me-search">{t.searchEngine}</label>
       <select id="me-search" class="input" bind:value={prefs.search} aria-describedby="me-search-hint">
         <option value={null}>{t.searchEngineNone}</option>
@@ -99,27 +115,31 @@
     <button class="btn btn-primary" type="submit">{t.save}</button>
   </form>
 
-  <form class="stack password" onsubmit={changePassword}>
-    <h3>{t.changePassword}</h3>
-    <div class="field">
-      <label for="me-current">{t.currentPassword}</label>
-      <PasswordInput id="me-current" bind:value={current} autocomplete="current-password" />
-    </div>
-    <div class="field">
-      <label for="me-new">{t.newPassword}</label>
-      <PasswordInput id="me-new" bind:value={next} autocomplete="new-password" describedby="me-new-hint" />
-      <span class="hint" id="me-new-hint">{t.passwordHint}</span>
-    </div>
-    <div class="field">
-      <label for="me-confirm">{t.passwordConfirm}</label>
-      <PasswordInput id="me-confirm" bind:value={confirmNext} autocomplete="new-password" />
-    </div>
-    {#if passwordError}<p class="alert" role="alert">{passwordError}</p>{/if}
-    {#if passwordMessage}<p class="ok" role="status">{passwordMessage}</p>{/if}
-    <button class="btn btn-ghost" type="submit" disabled={!current || !next}>{t.changePassword}</button>
-  </form>
+  {#if user.has_password}
+    <form class="stack password" onsubmit={changePassword}>
+      <h3>{t.changePassword}</h3>
+      <div class="field">
+        <label for="me-current">{t.currentPassword}</label>
+        <PasswordInput id="me-current" bind:value={current} autocomplete="current-password" />
+      </div>
+      <div class="field">
+        <label for="me-new">{t.newPassword}</label>
+        <PasswordInput id="me-new" bind:value={next} autocomplete="new-password" describedby="me-new-hint" />
+        <span class="hint" id="me-new-hint">{t.passwordHint}</span>
+      </div>
+      <div class="field">
+        <label for="me-confirm">{t.passwordConfirm}</label>
+        <PasswordInput id="me-confirm" bind:value={confirmNext} autocomplete="new-password" />
+      </div>
+      {#if passwordError}<p class="alert" role="alert">{passwordError}</p>{/if}
+      {#if passwordMessage}<p class="ok" role="status">{passwordMessage}</p>{/if}
+      <button class="btn btn-ghost" type="submit" disabled={!current || !next}>{t.changePassword}</button>
+    </form>
 
-  <SecuritySection />
+    <SecuritySection {sso} />
+  {:else}
+    <p class="hint password">{t.ssoOnly(sso ?? t.ssoTag)}</p>
+  {/if}
 </Dialog>
 
 <style>

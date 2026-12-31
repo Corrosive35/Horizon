@@ -16,7 +16,7 @@
   import TileIcon from './TileIcon.svelte';
   import VisibilityPicker from './VisibilityPicker.svelte';
   import { ask } from './confirm.svelte';
-  import { errorText, locale, normalize, t } from './i18n';
+  import { errorText, localized, normalize, region, t } from './i18n';
 
   let {
     admin,
@@ -115,7 +115,7 @@
   const categories = $derived(
     [...new Set([...catalog, ...sites].map((a) => a.category))]
       .map((id) => ({ id, label: t.categories[id] ?? id }))
-      .sort((a, b) => a.label.localeCompare(b.label, locale)),
+      .sort((a, b) => a.label.localeCompare(b.label, region)),
   );
 
   function filter<T extends { name: string; category: string; keywords: string[]; description: CatalogApp['description'] }>(
@@ -125,7 +125,7 @@
     const kept = category ? list.filter((a) => a.category === category) : list;
     if (!q) return kept;
     return kept.filter((a) =>
-      [a.name, a.description[locale], a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
+      [a.name, localized(a.description), a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
     );
   }
 
@@ -183,7 +183,7 @@
         ...form,
         name: known?.name ?? s.name,
         url: s.url,
-        description: known?.description[locale] ?? '',
+        description: known ? localized(known.description) : '',
         app_id: known?.id ?? null,
         icon: icon ?? null,
         status: true,
@@ -202,11 +202,12 @@
     const isFeed = a.id === FEED;
     form.name = a.name;
     form.url = isFeed ? '' : appUrl(a);
-    form.description = a.description[locale];
+    form.description = localized(a.description);
     form.app_id = a.id;
     form.icon = `catalog:${a.icon}`;
     form.status = admin && !isFeed && !a.access.url;
-    hint = a.access.hint?.[locale] ?? (a.access.url || isFeed ? '' : t.urlPrefilled);
+    const usual = a.access.url || isFeed ? '' : t.urlPrefilled;
+    hint = a.access.hint ? localized(a.access.hint) : usual;
     // Les titres en cours de lecture et les personnes ne s'affichent que si on le demande.
     widgets = a.widgets
       .filter((w) => w.id !== 'sessions')
@@ -221,7 +222,7 @@
   function pickSite(s: CatalogSite) {
     form.name = s.name;
     form.url = s.url;
-    form.description = s.description[locale];
+    form.description = localized(s.description);
     form.app_id = null;
     form.icon = s.icon ? `catalog:${s.icon}` : null;
     form.status = false;
@@ -523,7 +524,7 @@
       {#if admin && feed && appApi}
         <fieldset class="data">
           <legend>{t.feedSettings}</legend>
-          <p class="hint">{appApi.key_help[locale]}</p>
+          <p class="hint">{localized(appApi.key_help)}</p>
           {#each appApi.fields as field (field.id)}{@render fieldInput(field)}{/each}
         </fieldset>
       {:else if admin && app && appApi}
@@ -536,9 +537,9 @@
           {#if dataEnabled}
             <dl class="help">
               <dt>{t.whereKey}</dt>
-              <dd>{appApi.key_help[locale]}</dd>
+              <dd>{localized(appApi.key_help)}</dd>
               <dt>{t.leastPrivilege}</dt>
-              <dd>{appApi.least_privilege[locale]}</dd>
+              <dd>{localized(appApi.least_privilege)}</dd>
             </dl>
             {#if appApi.min_version}<p class="hint">{t.minVersion(appApi.min_version)}</p>{/if}
             {#each appApi.fields as field (field.id)}{@render fieldInput(field)}{/each}
@@ -551,7 +552,7 @@
                     checked={widgets.includes(w.id)}
                     onchange={(e) => toggleWidget(w.id, e.currentTarget.checked)}
                   />
-                  {w.name[locale]}
+                  {localized(w.name)}
                 </label>
               {/each}
             </fieldset>
@@ -565,7 +566,7 @@
                       checked={actions.includes(a.id)}
                       onchange={(e) => toggleAction(a.id, e.currentTarget.checked)}
                     />
-                    <span>{a.name[locale]} <span class="risk {a.risk}">{t.risks[a.risk]}</span></span>
+                    <span>{localized(a.name)} <span class="risk {a.risk}">{t.risks[a.risk]}</span></span>
                   </label>
                 {/each}
                 <span class="hint">{t.actionsHint}</span>
@@ -632,7 +633,7 @@
 {#snippet fieldInput(field: CatalogField)}
   <div class="field">
     <label for="api-{field.id}">
-      {field.label[locale]}
+      {localized(field.label)}
       {#if field.optional}<span class="optional">({t.optional})</span>{/if}
     </label>
     {#if field.secret && generated !== field.id}
@@ -677,7 +678,7 @@
       />
       {#if generated === field.id}<span class="hint">{t.generatedHint}</span>{/if}
     {/if}
-    {#if field.hint}<span class="hint">{field.hint[locale]}</span>{/if}
+    {#if field.hint}<span class="hint">{localized(field.hint)}</span>{/if}
   </div>
 {/snippet}
 

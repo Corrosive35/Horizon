@@ -3,7 +3,7 @@
   import { api, inviteUrl, type GroupRef, type UserRow, type UsersData } from './api';
   import Dialog from './Dialog.svelte';
   import { ask } from './confirm.svelte';
-  import { errorText, groupLabel, locale, t } from './i18n';
+  import { errorText, groupLabel, region, t } from './i18n';
 
   let { me, onclose }: { me: number; onclose: () => void } = $props();
 
@@ -18,7 +18,7 @@
   let link = $state<{ title: string; url: string; help: string } | null>(null);
   let copied = $state(false);
 
-  const when = (ms: number) => new Date(ms).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (ms: number) => new Date(ms).toLocaleString(region, { dateStyle: 'medium', timeStyle: 'short' });
 
   async function run(action: () => Promise<UsersData>): Promise<boolean> {
     error = '';
@@ -46,7 +46,7 @@
 
   function status(u: UserRow): string {
     if (u.disabled) return t.disabledBadge;
-    if (!u.has_password) return u.link_expires_ms ? t.pendingInvite : t.expiredInvite;
+    if (!u.has_password && !u.sso) return u.link_expires_ms ? t.pendingInvite : t.expiredInvite;
     return u.last_login_ms ? t.lastSignIn(when(u.last_login_ms)) : t.neverSignedIn;
   }
 
@@ -185,12 +185,15 @@
             <div class="row user">
               <span class="avatar" aria-hidden="true">{(u.display_name[0] ?? '?').toUpperCase()}</span>
               <span class="who">
-                <strong>{u.display_name}</strong>
+                <span class="title">
+                  <strong>{u.display_name}</strong>
+                  {#if u.is_admin}<span class="tag">{t.administrator}</span>{/if}
+                  {#if u.two_factor}<span class="tag">{t.twoFactorTag}</span>{/if}
+                  {#if u.sso}<span class="tag">{t.ssoTag}</span>{/if}
+                </span>
                 <small>@{u.username}{groupNames(u.groups, u.id) ? ` · ${groupNames(u.groups, u.id)}` : ''}</small>
+                <small class="status" class:warn={u.disabled || (!u.has_password && !u.sso)}>{status(u)}</small>
               </span>
-              {#if u.is_admin}<span class="tag">{t.administrator}</span>{/if}
-              {#if u.two_factor}<span class="tag">{t.twoFactorTag}</span>{/if}
-              <small class="status" class:warn={u.disabled || !u.has_password}>{status(u)}</small>
               <button
                 class="btn btn-ghost small"
                 type="button"
@@ -347,8 +350,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .status.warn {
+  .who .status.warn {
     color: var(--danger);
+  }
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
   }
   .tag {
     font-size: 0.75rem;

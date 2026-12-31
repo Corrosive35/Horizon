@@ -3,14 +3,14 @@
   import Dialog from './Dialog.svelte';
   import { formatPercent } from './format';
   import { parseDate } from './rows';
+  import { formatDegrees } from './units.svelte';
   import WeatherIcon from './WeatherIcon.svelte';
-  import { locale, t } from './i18n';
+  import { region, t } from './i18n';
 
   let { weather, onclose }: { weather: Weather; onclose: () => void } = $props();
 
-  const degrees = (v: number) => `${Math.round(v)}°`;
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long' });
-  const integer = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const weekday = new Intl.DateTimeFormat(region, { weekday: 'long' });
+  const integer = new Intl.NumberFormat(region, { maximumFractionDigits: 0 });
 
   // Bornes de l'indice européen de qualité de l'air.
   const air = $derived.by(() => {
@@ -36,7 +36,7 @@
       <li>
         <span class="day">{dayName(day.date, i)}</span>
         <WeatherIcon code={day.code} day={true} size={30} />
-        <span class="range"><strong>{degrees(day.max)}</strong> <span class="muted">{degrees(day.min)}</span></span>
+        <span class="range"><strong>{formatDegrees(day.max)}</strong> <span class="muted">{formatDegrees(day.min)}</span></span>
         <span class="muted rain">{day.rain === undefined ? '' : `${t.rain} ${formatPercent(day.rain)}`}</span>
       </li>
     {/each}

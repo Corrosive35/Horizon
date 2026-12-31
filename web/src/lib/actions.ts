@@ -1,6 +1,6 @@
 import { ApiError, type ItemState, type LogEntry } from './api';
 import { problemText } from './format';
-import { errorText, locale, t } from './i18n';
+import { errorText, region, t } from './i18n';
 
 /** Message d'une action refusée : erreur de l'app (clé, réseau…) ou d'Horizon (action désactivée…). */
 export function actionError(e: unknown): string {
@@ -15,7 +15,7 @@ export function opLabel(op: string): string {
 }
 
 export function logLine(entry: LogEntry): string {
-  const when = new Date(entry.at_ms).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
+  const when = new Date(entry.at_ms).toLocaleString(region, { dateStyle: 'short', timeStyle: 'short' });
   const what = [opLabel(entry.op), entry.target].filter(Boolean).join(' ');
   return `${when} · ${entry.user ?? '?'} · ${what}`;
 }

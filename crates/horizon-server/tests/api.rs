@@ -2938,3 +2938,383 @@ async fn freshrss_signs_in_with_a_form() {
     assert_eq!(stats[0]["value"], 12.0);
     assert_eq!(stats[1]["value"], 1.0);
 }
+
+#[tokio::test]
+async fn brand_is_public_but_the_wallpaper_is_not() {
+    const LOGO: &[u8] = b"\x89PNG\r\n\x1a\nlogo";
+    const PHOTO: &[u8] = b"\xFF\xD8\xFFphoto";
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let upload = async |uri: &str, data: &[u8]| {
+        let req = Request::post(uri)
+            .header(header::CONTENT_TYPE, "image/png")
+            .header(header::COOKIE, &c);
+        let response = app.send(req.body(Body::from(data.to_vec())).unwrap()).await;
+        json_body(response).await["icon"].as_str().unwrap().to_owned()
+    };
+    let logo = upload("/api/icons", LOGO).await;
+    let photo = upload("/api/wallpapers", PHOTO).await;
+    let mut look = json_body(app.get("/api/dashboard", Some(&c)).await).await["appearance"].clone();
+    look["background"] = json!("image");
+    let refused = app.json("PUT", "/api/appearance", look.clone(), Some(&c)).await;
+    assert_eq!(json_body(refused).await["error"], "appearance_invalid");
+    look["name"] = json!(" Maison <Dupont> ");
+    look["logo"] = json!(logo);
+    look["wallpaper"] = json!(photo);
+    look["veil"] = json!(25);
+    let d = json_body(app.json("PUT", "/api/appearance", look.clone(), Some(&c)).await).await;
+    assert_eq!(d["appearance"]["name"], "Maison <Dupont>");
+
+    let logo_id = logo.strip_prefix("upload:").unwrap();
+    let photo_id = photo.strip_prefix("upload:").unwrap();
+    let session = json_body(app.get("/api/session", None).await).await;
+    assert_eq!(session["brand"], json!({ "name": "Maison <Dupont>", "logo": logo_id }));
+    let served = app.get(&format!("/api/brand/{logo_id}"), None).await;
+    assert_eq!(body_bytes(served).await, LOGO);
+    for uri in [format!("/api/brand/{photo_id}"), format!("/api/icons/{photo_id}")] {
+        assert_ne!(app.get(&uri, None).await.status(), StatusCode::OK, "{uri}");
+    }
+    let photo_uri = format!("/api/icons/{photo_id}");
+    assert_eq!(app.get(&photo_uri, Some(&c)).await.status(), StatusCode::OK);
+
+    // L'export emporte les deux images, et un import les remet en service.
+    let yaml = body_bytes(app.get("/api/config", Some(&c)).await).await;
+    let yaml = String::from_utf8(yaml).unwrap();
+    look["background"] = json!("ocean");
+    look["logo"] = Value::Null;
+    look["wallpaper"] = Value::Null;
+    app.json("PUT", "/api/appearance", look, Some(&c)).await;
+    assert_eq!(app.get(&photo_uri, Some(&c)).await.status(), StatusCode::NOT_FOUND);
+    let response = app.yaml("/api/config?mode=replace", &yaml, YAML, &c).await;
+    let d = json_body(response).await;
+    assert_eq!(d["dashboard"]["appearance"]["background"], "image");
+    assert_eq!(d["dashboard"]["appearance"]["wallpaper"], photo);
+    assert_eq!(app.get(&photo_uri, Some(&c)).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn language_and_temperature_are_personal() {
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let me = json_body(app.get("/api/session", Some(&c)).await).await["user"].clone();
+    assert_eq!(me["prefs"]["temperature"], "auto");
+    let save = async |name: &str, value: &str| {
+        let mut prefs = me["prefs"].clone();
+        prefs[name] = json!(value);
+        let body = json!({ "display_name": "admin", "prefs": prefs });
+        app.json("PATCH", "/api/me", body, Some(&c)).await.status()
+    };
+    assert_eq!(save("language", "de").await, StatusCode::OK);
+    assert_eq!(save("temperature", "fahrenheit").await, StatusCode::OK);
+    assert_eq!(save("language", "xx").await, StatusCode::BAD_REQUEST);
+    assert_eq!(save("temperature", "kelvin").await, StatusCode::BAD_REQUEST);
+}
+
+/// Fournisseur OpenID de test : il signe de vrais jetons et contrôle le secret du client et la preuve PKCE.
+mod idp {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    use axum::Json;
+    use axum::extract::State;
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::routing::{get, post};
+    use base64::Engine;
+    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD as B64};
+    use reqwest::Url;
+    use ring::rand::SystemRandom;
+    use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING as SIGNING, EcdsaKeyPair, KeyPair};
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+
+    pub struct Idp {
+        key: EcdsaKeyPair,
+        pub issuer: Mutex<String>,
+        /// Personne qui se connecte : `sub`, nom, groupes…
+        pub person: Mutex<Value>,
+        nonce: Mutex<String>,
+        challenge: Mutex<String>,
+    }
+
+    impl Idp {
+        pub async fn start() -> Arc<Self> {
+            let rng = SystemRandom::new();
+            let pkcs8 = EcdsaKeyPair::generate_pkcs8(&SIGNING, &rng).unwrap();
+            let idp = Arc::new(Self {
+                key: EcdsaKeyPair::from_pkcs8(&SIGNING, pkcs8.as_ref(), &rng).unwrap(),
+                issuer: Mutex::default(),
+                person: Mutex::default(),
+                nonce: Mutex::default(),
+                challenge: Mutex::default(),
+            });
+            let router = axum::Router::new()
+                .route("/.well-known/openid-configuration", get(discovery))
+                .route("/keys", get(keys))
+                .route("/token", post(token))
+                .route("/userinfo", get(userinfo))
+                .with_state(Arc::clone(&idp));
+            let url = super::fake_app(router).await;
+            *idp.issuer.lock().unwrap() = url.trim_end_matches('/').to_owned();
+            idp
+        }
+
+        pub fn issuer(&self) -> String {
+            self.issuer.lock().unwrap().clone()
+        }
+
+        pub fn is(&self, person: Value) {
+            *self.person.lock().unwrap() = person;
+        }
+
+        /// La personne accepte de se connecter : adresse de retour, comme la composerait le fournisseur.
+        pub fn approve(&self, url: &str) -> String {
+            let url = Url::parse(url).unwrap();
+            let query: HashMap<_, _> = url.query_pairs().into_owned().collect();
+            assert_eq!(query["client_id"], "horizon");
+            assert_eq!(query["scope"], "openid profile groups");
+            assert_eq!(query["code_challenge_method"], "S256");
+            assert_eq!(query["redirect_uri"], "https://h.example.com/api/oidc/callback");
+            *self.nonce.lock().unwrap() = query["nonce"].clone();
+            *self.challenge.lock().unwrap() = query["code_challenge"].clone();
+            format!("/api/oidc/callback?code=abc&state={}", query["state"])
+        }
+
+        fn sign(&self, claims: &Value) -> String {
+            let part = |v: &Value| B64.encode(v.to_string());
+            let message = format!("{}.{}", part(&json!({ "alg": "ES256", "kid": "k1" })), part(claims));
+            let sig = self.key.sign(&SystemRandom::new(), message.as_bytes()).unwrap();
+            format!("{message}.{}", B64.encode(sig))
+        }
+    }
+
+    type Shared = State<Arc<Idp>>;
+
+    async fn discovery(State(idp): Shared) -> Json<Value> {
+        let url = idp.issuer();
+        Json(json!({
+            "issuer": url, "authorization_endpoint": format!("{url}/authorize?tenant=1"),
+            "token_endpoint": format!("{url}/token"), "jwks_uri": format!("{url}/keys"),
+            "userinfo_endpoint": format!("{url}/userinfo"), "scopes_supported": ["openid", "profile", "groups"],
+        }))
+    }
+
+    async fn keys(State(idp): Shared) -> Json<Value> {
+        let point = idp.key.public_key().as_ref();
+        let (x, y) = (B64.encode(&point[1..33]), B64.encode(&point[33..65]));
+        Json(json!({ "keys": [{ "kty": "EC", "crv": "P-256", "kid": "k1", "use": "sig", "x": x, "y": y }] }))
+    }
+
+    async fn token(State(idp): Shared, headers: HeaderMap, body: String) -> Result<Json<Value>, StatusCode> {
+        let form: HashMap<_, _> = Url::parse(&format!("http://x/?{body}"))
+            .unwrap()
+            .query_pairs()
+            .into_owned()
+            .collect();
+        let basic = format!("Basic {}", STANDARD.encode("horizon:s%26cret"));
+        let proof = B64.encode(Sha256::digest(form["code_verifier"].as_bytes()));
+        if headers["authorization"] != basic.as_str()
+            || proof != *idp.challenge.lock().unwrap()
+            || form["code"] != "abc"
+        {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        let now = horizon_server::db::now_ms() / 1000;
+        let person = idp.person.lock().unwrap().clone();
+        let nonce = idp.nonce.lock().unwrap().clone();
+        let claims =
+            json!({ "iss": idp.issuer(), "aud": "horizon", "exp": now + 60, "nonce": nonce, "sub": person["sub"] });
+        Ok(Json(json!({ "access_token": "acces", "id_token": idp.sign(&claims) })))
+    }
+
+    async fn userinfo(State(idp): Shared, headers: HeaderMap) -> Result<Json<Value>, StatusCode> {
+        if headers["authorization"] != "Bearer acces" {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        Ok(Json(idp.person.lock().unwrap().clone()))
+    }
+}
+
+const HORIZON: &str = "https://h.example.com";
+
+fn sso_settings(issuer: &str) -> Value {
+    json!({ "enabled": true, "name": "Pocket ID", "issuer": issuer, "client_id": "horizon", "client_secret": "s&cret" })
+}
+
+/// Va chez le fournisseur et en revient, dans un même navigateur : renvoie la réponse finale.
+async fn sso_round_trip(app: &TestApp, idp: &idp::Idp, uri: &str, body: Value, cookie: Option<&str>) -> Response {
+    let started = app.json_from(Some(HORIZON), "POST", uri, body, cookie).await;
+    assert_eq!(started.status(), StatusCode::OK);
+    let flow = cookie_named(&started, "horizon_sso").unwrap();
+    let url = json_body(started).await["url"].as_str().unwrap().to_owned();
+    let jar = [Some(flow.as_str()), cookie]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("; ");
+    app.get(&idp.approve(&url), Some(&jar)).await
+}
+
+fn cookie_named(response: &Response, name: &str) -> Option<String> {
+    let cookies = response.headers().get_all(header::SET_COOKIE).iter();
+    let pairs = cookies.filter_map(|v| v.to_str().ok()?.split(';').next().map(str::to_owned));
+    pairs
+        .into_iter()
+        .find(|p| p.split_once('=').is_some_and(|(n, v)| n == name && !v.is_empty()))
+}
+
+fn location(response: &Response) -> &str {
+    response.headers()[header::LOCATION].to_str().unwrap()
+}
+
+#[tokio::test]
+async fn an_account_is_linked_then_signs_in_with_the_provider() {
+    let idp = idp::Idp::start().await;
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let lea = invite(&app, &c, "lea", "motdepasse2").await;
+
+    // Réservé aux administrateurs ; un émetteur introuvable ou différent ne s'active pas.
+    assert_eq!(app.get("/api/oidc", Some(&lea)).await.status(), StatusCode::FORBIDDEN);
+    let save = async |body: Value| json_body(app.json("PUT", "/api/oidc", body, Some(&c)).await).await;
+    let nowhere = save(sso_settings(&format!("{}/ailleurs", idp.issuer()))).await;
+    assert_eq!(nowhere["error"], "sso_no_provider");
+    let off = app
+        .json_from(Some(HORIZON), "POST", "/api/oidc/start", json!({}), None)
+        .await;
+    assert_eq!(json_body(off).await["error"], "sso_off");
+    let saved = save(sso_settings(&format!("{}/", idp.issuer()))).await;
+    assert_eq!(saved["issuer"], idp.issuer());
+    assert_eq!(saved["has_secret"], true);
+    assert!(!saved.to_string().contains("s&cret"));
+    assert_eq!(json_body(app.get("/api/session", None).await).await["sso"], "Pocket ID");
+
+    idp.is(json!({ "sub": "u-lea", "preferred_username": "lea", "name": "Léa" }));
+    // Le même nom ne suffit pas : l'identité n'est pas associée.
+    let unknown = sso_round_trip(&app, &idp, "/api/oidc/start", json!({}), None).await;
+    assert_eq!(location(&unknown), "/#sso=sso_unknown");
+    assert!(cookie_named(&unknown, "horizon_session").is_none());
+
+    let wrong = json!({ "password": "autre" });
+    let refused = app
+        .json_from(Some(HORIZON), "POST", "/api/me/oidc", wrong, Some(&lea))
+        .await;
+    assert_eq!(json_body(refused).await["error"], "wrong_password");
+    let right = json!({ "password": "motdepasse2" });
+    let linked = sso_round_trip(&app, &idp, "/api/me/oidc", right.clone(), Some(&lea)).await;
+    assert_eq!(location(&linked), "/#sso=linked");
+    let security = json_body(app.get("/api/me/security", Some(&lea)).await).await;
+    assert_eq!(security["sso_linked"], true);
+
+    let back = sso_round_trip(&app, &idp, "/api/oidc/start", json!({}), None).await;
+    assert_eq!((back.status(), location(&back)), (StatusCode::SEE_OTHER, "/"));
+    let session = cookie_named(&back, "horizon_session").unwrap();
+    let who = json_body(app.get("/api/session", Some(&session)).await).await;
+    assert_eq!(who["user"]["username"], "lea");
+    assert_eq!(who["user"]["has_password"], true);
+
+    // La même personne ne peut pas servir à un second compte.
+    let other = json!({ "password": "motdepasse" });
+    let taken = sso_round_trip(&app, &idp, "/api/me/oidc", other, Some(&c)).await;
+    assert_eq!(location(&taken), "/#sso=sso_taken");
+
+    // Le retour doit venir du navigateur parti, et ne sert qu'une fois.
+    let started = app
+        .json_from(Some(HORIZON), "POST", "/api/oidc/start", json!({}), None)
+        .await;
+    let flow = cookie_named(&started, "horizon_sso").unwrap();
+    let url = json_body(started).await["url"].as_str().unwrap().to_owned();
+    let uri = idp.approve(&url);
+    assert_eq!(location(&app.get(&uri, None).await), "/#sso=sso_expired");
+    assert_eq!(location(&app.get(&uri, Some(&flow)).await), "/#sso=sso_expired");
+
+    let removed = app.json("DELETE", "/api/me/oidc", right, Some(&lea)).await;
+    assert_eq!(json_body(removed).await["sso_linked"], false);
+    let unknown = sso_round_trip(&app, &idp, "/api/oidc/start", json!({}), None).await;
+    assert_eq!(location(&unknown), "/#sso=sso_unknown");
+}
+
+#[tokio::test]
+async fn the_provider_creates_accounts_and_gives_groups() {
+    let idp = idp::Idp::start().await;
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    let group = json_body(app.post("/api/groups", json!({ "name": "Famille" }), Some(&c)).await).await;
+    let family = group["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["name"] == "Famille")
+        .unwrap()["id"]
+        .clone();
+    let mut settings = sso_settings(&idp.issuer());
+    settings["create_accounts"] = json!(true);
+    settings["admin_group"] = json!("Horizon-Admins");
+    settings["sync_groups"] = json!(true);
+    app.json("PUT", "/api/oidc", settings.clone(), Some(&c)).await;
+
+    let sign_in = async |person: Value| {
+        idp.is(person);
+        sso_round_trip(&app, &idp, "/api/oidc/start", json!({}), None).await
+    };
+    let row = async |name: &str| {
+        let view = json_body(app.get("/api/users", Some(&c)).await).await;
+        let users = view["users"].as_array().unwrap();
+        users
+            .iter()
+            .find(|u| u["username"] == name)
+            .cloned()
+            .unwrap_or_default()
+    };
+    // Un compte existant du même nom n'est pas repris.
+    let taken = sign_in(json!({ "sub": "x", "preferred_username": "ADMIN" })).await;
+    assert_eq!(location(&taken), "/#sso=sso_username_taken");
+
+    let groups = json!(["famille", "horizon-admins"]);
+    let tom = sign_in(json!({ "sub": "t", "preferred_username": "tom", "name": "Tom", "groups": groups })).await;
+    assert!(cookie_named(&tom, "horizon_session").is_some());
+    let user = row("tom").await;
+    assert_eq!(
+        (&user["display_name"], &user["is_admin"]),
+        (&json!("Tom"), &json!(true))
+    );
+    assert_eq!((&user["has_password"], &user["sso"]), (&json!(false), &json!(true)));
+    assert!(user["groups"].as_array().unwrap().contains(&family));
+
+    // Un groupe retiré chez le fournisseur l'est ici à la connexion suivante, droits d'administrateur compris.
+    sign_in(json!({ "sub": "t", "preferred_username": "tom" })).await;
+    let user = row("tom").await;
+    assert_eq!(user["is_admin"], false);
+    assert!(!user["groups"].as_array().unwrap().contains(&family));
+
+    // Un administrateur qui a un mot de passe Horizon garde ses droits, un compte désactivé n'entre plus.
+    idp.is(json!({ "sub": "a" }));
+    let password = json!({ "password": "motdepasse" });
+    sso_round_trip(&app, &idp, "/api/me/oidc", password, Some(&c)).await;
+    sign_in(json!({ "sub": "a" })).await;
+    assert_eq!(row("admin").await["is_admin"], true);
+    let off = json!({ "display_name": "Tom", "is_admin": false, "disabled": true, "groups": [] });
+    let uri = format!("/api/users/{}", row("tom").await["id"]);
+    app.json("PATCH", &uri, off, Some(&c)).await;
+    let refused = sign_in(json!({ "sub": "t" })).await;
+    assert_eq!(location(&refused), "/#sso=account_disabled");
+}
+
+#[tokio::test]
+async fn an_invitation_can_be_accepted_with_the_provider() {
+    let idp = idp::Idp::start().await;
+    let app = TestApp::new("/");
+    let c = app.admin().await;
+    app.json("PUT", "/api/oidc", sso_settings(&idp.issuer()), Some(&c))
+        .await;
+    let view = json_body(app.post("/api/users", json!({ "username": "lea" }), Some(&c)).await).await;
+    let token = json!({ "invite": view["link"]["token"] });
+    idp.is(json!({ "sub": "u-lea", "preferred_username": "autre-nom" }));
+    let first = sso_round_trip(&app, &idp, "/api/oidc/start", token.clone(), None).await;
+    let session = cookie_named(&first, "horizon_session").unwrap();
+    let who = json_body(app.get("/api/session", Some(&session)).await).await;
+    assert_eq!(who["user"]["username"], "lea");
+    assert_eq!(who["user"]["has_password"], false);
+    // Le lien est à usage unique.
+    let again = sso_round_trip(&app, &idp, "/api/oidc/start", token, None).await;
+    assert_eq!(location(&again), "/#sso=link_invalid");
+}

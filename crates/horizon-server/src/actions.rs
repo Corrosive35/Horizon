@@ -557,11 +557,7 @@ fn unraid_disks(v: &Value) -> Option<Vec<Item>> {
                 id: name.to_owned(),
                 name: name.to_owned(),
                 state: if ok { State::Ok } else { State::Error },
-                detail: if ok {
-                    temp_c.map(|t| format!("{t} °C"))
-                } else {
-                    Some(status.trim_start_matches("DISK_").to_lowercase())
-                },
+                detail: (!ok).then(|| status.trim_start_matches("DISK_").to_lowercase()),
                 update: false,
                 uptime_s: None,
                 temp_c,
@@ -784,7 +780,7 @@ mod tests {
             "caches": [{ "name": "cache", "status": "DISK_OK", "temp": null }] } } });
         let disks = (list("unraid", "disks").unwrap().parse)(&disks).unwrap();
         assert_eq!(disks.len(), 3);
-        assert_eq!(disks[0].detail.as_deref(), Some("38 °C"));
+        assert_eq!(disks[0].detail, None);
         assert_eq!(disks[0].temp_c, Some(38));
         assert_eq!(
             (disks[1].state, disks[1].detail.as_deref()),

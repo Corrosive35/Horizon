@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -15,6 +15,8 @@ use crate::api::{AdminUser, ApiError, CurrentUser, JsonBody, Viewer};
 use crate::app::AppState;
 
 pub const MAX_ICON_BYTES: usize = 512 * 1024;
+/// Image de fond : l'interface la réduit à la taille d'un grand écran avant l'envoi.
+pub const MAX_WALLPAPER_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PAGE_BYTES: usize = 1024 * 1024;
 const MAX_CANDIDATES: usize = 5;
 /// Un SVG ouvert directement dans un onglet ne doit rien pouvoir exécuter, même s'il a échappé au filtre.
@@ -23,6 +25,10 @@ const ICON_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/icons", post(upload))
+        .route(
+            "/wallpapers",
+            post(upload_wallpaper).layer(DefaultBodyLimit::max(MAX_WALLPAPER_BYTES + 1024)),
+        )
         .route("/icons/{id}", get(serve_upload))
         .route("/icons/catalog/{file}", get(serve_catalog))
         .route("/favicon", post(favicon))
@@ -99,6 +105,25 @@ async fn upload(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<IconRef>, ApiError> {
+    let content_type = check_image(&headers, &body, MAX_ICON_BYTES)?;
+    Ok(Json(IconRef {
+        icon: store(&state, body.to_vec(), content_type).await?,
+    }))
+}
+
+async fn upload_wallpaper(
+    _: AdminUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<IconRef>, ApiError> {
+    let content_type = check_image(&headers, &body, MAX_WALLPAPER_BYTES)?;
+    Ok(Json(IconRef {
+        icon: store(&state, body.to_vec(), content_type).await?,
+    }))
+}
+
+fn check_image(headers: &HeaderMap, body: &[u8], max: usize) -> Result<&'static str, ApiError> {
     // Un type image/* impose une requête préalable CORS : un autre site ne peut pas forger cet envoi.
     let declared = headers
         .get(header::CONTENT_TYPE)
@@ -111,22 +136,19 @@ async fn upload(
             "Le fichier envoyé doit être une image.",
         ));
     }
-    if body.len() > MAX_ICON_BYTES {
+    if body.len() > max {
         return Err(ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             "icon_too_large",
-            "Image trop lourde (512 Ko au plus).",
+            "Image trop lourde.",
         ));
     }
-    let content_type = sniff(&body).ok_or_else(|| {
+    sniff(body).ok_or_else(|| {
         ApiError::invalid(
             "icon_invalid",
             "Format d'image non reconnu : PNG, JPEG, GIF, WebP, ICO ou SVG sans script.",
         )
-    })?;
-    Ok(Json(IconRef {
-        icon: store(&state, body.to_vec(), content_type).await?,
-    }))
+    })
 }
 
 async fn store(state: &AppState, data: Vec<u8>, content_type: &'static str) -> Result<String, ApiError> {
@@ -187,7 +209,7 @@ async fn serve_catalog(
     ))
 }
 
-fn image_response(content_type: &str, data: Vec<u8>, cache: &'static str) -> Response {
+pub(crate) fn image_response(content_type: &str, data: Vec<u8>, cache: &'static str) -> Response {
     let mut response = data.into_response();
     let h = response.headers_mut();
     if let Ok(ct) = HeaderValue::from_str(content_type) {

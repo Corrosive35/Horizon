@@ -6,7 +6,7 @@ use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::api::{ApiError, CurrentUser};
+use crate::api::{ApiError, CurrentUser, LANGUAGES};
 use crate::app::AppState;
 
 const PLACE_NAME_MAX: usize = 100;
@@ -170,11 +170,12 @@ pub async fn search(
         .http
         .clone()
         .ok_or_else(|| ApiError::internal("client HTTP indisponible"))?;
+    let lang = LANGUAGES.iter().find(|l| **l == query.lang).unwrap_or(&"en");
     let mut url = Url::parse("https://geocoding-api.open-meteo.com/v1/search").map_err(ApiError::internal)?;
     url.query_pairs_mut()
         .append_pair("name", name)
         .append_pair("count", "6")
-        .append_pair("language", if query.lang == "en" { "en" } else { "fr" })
+        .append_pair("language", lang)
         .append_pair("format", "json");
     let body: Value = async { client.get(url).send().await?.error_for_status()?.json().await }
         .await

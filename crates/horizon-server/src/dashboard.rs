@@ -17,6 +17,8 @@ use crate::secrets::Secrets;
 use crate::{feed, users};
 
 const BOARD_NAME_MAX: usize = 40;
+const SITE_NAME_MAX: usize = 40;
+const VEIL_MAX: u8 = 90;
 const SECTION_NAME_MAX: usize = 60;
 const TILE_NAME_MAX: usize = 80;
 const DESCRIPTION_MAX: usize = 200;
@@ -178,19 +180,37 @@ pub struct Appearance {
     pub show_clock: bool,
     pub show_greeting: bool,
     pub show_resources: bool,
+    /// Nom affiché à la place d'« Horizon ».
+    pub name: Option<String>,
+    /// Images envoyées, sous la forme `upload:<id>`.
+    pub logo: Option<String>,
+    pub wallpaper: Option<String>,
+    /// Voile de la couleur du thème posé sur l'image de fond, en pourcentage.
+    pub veil: u8,
 }
 
 impl Appearance {
-    pub(crate) fn validated(self) -> Result<Self, ApiError> {
+    pub(crate) fn validated(mut self) -> Result<Self, ApiError> {
+        self.name = self.name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+        let name_ok = self
+            .name
+            .as_deref()
+            .is_none_or(|n| n.chars().count() <= SITE_NAME_MAX && !n.chars().any(char::is_control));
+        let image_ok = |image: &Option<String>| {
+            let id = image.as_deref().map(|i| i.strip_prefix("upload:").unwrap_or_default());
+            id.is_none_or(crate::icons::valid_upload_id)
+        };
         let accent_ok = self
             .accent
             .as_deref()
             .is_none_or(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()));
         if !matches!(
             self.background.as_str(),
-            "horizon" | "dawn" | "ocean" | "forest" | "plain"
+            "horizon" | "dawn" | "ocean" | "forest" | "plain" | "image"
         ) || !matches!(self.tile_size.as_str(), "small" | "medium" | "large")
-            || !accent_ok
+            || !(accent_ok && name_ok && image_ok(&self.logo) && image_ok(&self.wallpaper))
+            || (self.background == "image" && self.wallpaper.is_none())
+            || self.veil > VEIL_MAX
         {
             return Err(ApiError::invalid(
                 "appearance_invalid",
@@ -210,6 +230,10 @@ impl Default for Appearance {
             show_clock: true,
             show_greeting: true,
             show_resources: false,
+            name: None,
+            logo: None,
+            wallpaper: None,
+            veil: 40,
         }
     }
 }
@@ -1043,13 +1067,35 @@ async fn set_appearance(
 ) -> Result<Json<Dashboard>, ApiError> {
     let a = a.validated()?;
     mutate(&state, Audience::Admin, move |tx| {
+        for image in [&a.logo, &a.wallpaper] {
+            if upload_missing(tx, image.as_deref())? {
+                return Ok(Err(ApiError::invalid("icon_invalid", "Image introuvable.")));
+            }
+        }
         save_appearance(tx, &a)?;
         Ok(Ok(()))
     })
     .await
 }
 
+pub(crate) fn load_appearance(conn: &Connection) -> rusqlite::Result<Appearance> {
+    let json: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = 'appearance'", [], |r| r.get(0))
+        .optional()?;
+    Ok(json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+}
+
+/// Une image remplacée disparaît de la base, sauf si une tuile s'en sert : un fond pèse autant que mille icônes.
 pub(crate) fn save_appearance(tx: &Transaction, a: &Appearance) -> Result<(), DbError> {
+    let before = load_appearance(tx)?;
+    for old in [before.logo, before.wallpaper].into_iter().flatten() {
+        if a.logo.as_ref() != Some(&old) && a.wallpaper.as_ref() != Some(&old) {
+            tx.execute(
+                "DELETE FROM icons WHERE 'upload:' || id = ?1 AND NOT EXISTS (SELECT 1 FROM tiles WHERE icon = ?1)",
+                [old],
+            )?;
+        }
+    }
     let json = serde_json::to_string(a).map_err(|e| DbError::Task(e.to_string()))?;
     tx.execute(
         "INSERT INTO settings (key, value) VALUES ('appearance', ?1)
@@ -1291,13 +1337,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
             b.sections.push(section);
         }
     }
-    let appearance = conn
-        .query_row("SELECT value FROM settings WHERE key = 'appearance'", [], |r| {
-            r.get::<_, String>(0)
-        })
-        .optional()?
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default();
+    let appearance = load_appearance(conn)?;
 
     if matches!(audience, Audience::Admin) {
         let groups = conn

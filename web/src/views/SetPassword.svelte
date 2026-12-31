@@ -2,15 +2,18 @@
   import { onMount } from 'svelte';
   import { api, type InviteInfo, type Session } from '../lib/api';
   import AuthCard from '../lib/AuthCard.svelte';
+  import { brand } from '../lib/brand.svelte';
   import PasswordInput from '../lib/PasswordInput.svelte';
   import SecondFactor from '../lib/SecondFactor.svelte';
+  import SsoButton from '../lib/SsoButton.svelte';
   import { errorText, t } from '../lib/i18n';
 
   let {
     token,
+    sso,
     onDone,
     onCancel,
-  }: { token: string; onDone: (session: Session) => void; onCancel: () => void } = $props();
+  }: { token: string; sso: string | null; onDone: (session: Session) => void; onCancel: () => void } = $props();
 
   let info = $state<InviteInfo | null>(null);
   let invalid = $state('');
@@ -51,7 +54,7 @@
 {#if secondFactor}
   <SecondFactor token={secondFactor} {onDone} {onCancel} />
 {:else if invalid}
-  <AuthCard title="Horizon" lead={invalid}>
+  <AuthCard title={brand.name} lead={invalid}>
     <button class="btn btn-primary" type="button" onclick={onCancel}>{t.goHome}</button>
   </AuthCard>
 {:else if info}
@@ -75,6 +78,10 @@
       </div>
       {#if error}<p class="alert" role="alert">{error}</p>{/if}
       <button class="btn btn-primary" type="submit" disabled={busy}>{t.setPassword}</button>
+      {#if sso && info.kind === 'invite'}
+        <span class="or">{t.ssoOr}</span>
+        <SsoButton label={t.ssoAccept(sso)} invite={token} />
+      {/if}
     </form>
   </AuthCard>
 {:else}
@@ -89,5 +96,10 @@
   .hint {
     font-size: 0.82rem;
     color: var(--muted);
+  }
+  .or {
+    color: var(--muted);
+    font-size: 0.85rem;
+    text-align: center;
   }
 </style>

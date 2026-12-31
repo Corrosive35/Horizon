@@ -15,7 +15,7 @@
   import ItemRow from './ItemRow.svelte';
   import TileIcon from './TileIcon.svelte';
   import { dismissable } from './dismiss';
-  import { locale, t } from './i18n';
+  import { localized, region, t } from './i18n';
 
   let {
     tile,
@@ -89,7 +89,7 @@
 
   function logTime(at: string): string {
     const date = new Date(at);
-    return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(locale);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(region);
   }
 
   function select(id: string) {
@@ -164,7 +164,7 @@
           aria-selected={list.id === listId}
           class:on={list.id === listId}
           onclick={() => select(list.id)}
-          >{list.name[locale]}{#if list.id === listId && data}<span class="count">{data.items.length}</span>{/if}</button
+          >{localized(list.name)}{#if list.id === listId && data}<span class="count">{data.items.length}</span>{/if}</button
         >
       {/each}
     </div>

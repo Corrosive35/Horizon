@@ -13,12 +13,12 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::api::{self, ApiError, CurrentUser, JsonBody, UserView};
+use crate::api::{self, ApiError, CurrentUser, JsonBody, Site, UserView};
 use crate::app::AppState;
 use crate::db::{DbError, now_ms};
 use crate::passkey::{self, Expected};
 use crate::secrets::random;
-use crate::{auth, totp, users};
+use crate::{auth, oidc, totp};
 
 const CEREMONY_TTL: Duration = Duration::from_secs(300);
 const TOTP_SETUP_TTL: Duration = Duration::from_secs(600);
@@ -190,7 +190,7 @@ fn wrong_password() -> ApiError {
 
 /// Toute modification de la sécurité du compte redemande le mot de passe : une session volée ne suffit pas à
 /// ajouter sa propre passkey ou à couper la double authentification.
-async fn confirm_password(state: &AppState, me: &UserView, password: String) -> Result<(), ApiError> {
+pub(crate) async fn confirm_password(state: &AppState, me: &UserView, password: String) -> Result<(), ApiError> {
     if let Some(wait) = state.limiter.wait(&me.username) {
         return Err(api::retry_later(wait));
     }
@@ -242,7 +242,7 @@ struct CodeRequest {
 enum CodeOutcome {
     Gone,
     Wrong,
-    SignedIn(UserView, bool),
+    SignedIn(Box<UserView>, Site),
 }
 
 async fn login_code(
@@ -308,9 +308,9 @@ async fn login_code(
             )?;
             api::insert_session(&tx, &session_hash, user_id, now)?;
             let user = api::user_for_session(&tx, &session_hash)?;
-            let guest = users::guest_access(&tx)?;
+            let site = Site::load(&tx)?;
             tx.commit()?;
-            Ok(user.map_or(CodeOutcome::Gone, |u| CodeOutcome::SignedIn(u, guest)))
+            Ok(user.map_or(CodeOutcome::Gone, |u| CodeOutcome::SignedIn(Box::new(u), site)))
         })
         .await?;
     match outcome {
@@ -328,10 +328,10 @@ async fn login_code(
                 "Code incorrect.",
             ))
         }
-        CodeOutcome::SignedIn(user, guest) => {
+        CodeOutcome::SignedIn(user, site) => {
             state.ceremonies.end_pending(&req.token);
             state.limiter.succeeded(&username);
-            Ok(api::signed_in(&state, &headers, &session.cookie_value, user, guest))
+            Ok(api::signed_in(&state, &headers, &session.cookie_value, *user, site))
         }
     }
 }
@@ -441,18 +441,20 @@ async fn passkey_login(
             )?;
             api::insert_session(&tx, &session_hash, user_id, now)?;
             let user = api::user_for_session(&tx, &session_hash)?;
-            let guest = users::guest_access(&tx)?;
+            let site = Site::load(&tx)?;
             tx.commit()?;
-            Ok(user.map(|u| (u, guest, username)).ok_or("compte introuvable"))
+            Ok(user.map(|u| (u, site, username)).ok_or("compte introuvable"))
         })
         .await?;
-    let (user, guest, username) = result.map_err(refused)?;
+    let (user, site, username) = result.map_err(refused)?;
     state.limiter.succeeded(&username);
-    Ok(api::signed_in(&state, &headers, &session.cookie_value, user, guest))
+    Ok(api::signed_in(&state, &headers, &session.cookie_value, user, site))
 }
 
 #[derive(Debug, Serialize)]
-struct SecurityView {
+pub(crate) struct SecurityView {
+    /// Le compte est associé à une identité du fournisseur OpenID activé.
+    sso_linked: bool,
     totp: bool,
     recovery_codes: i64,
     passkeys: Vec<PasskeyRow>,
@@ -466,7 +468,7 @@ struct PasskeyRow {
     last_used_ms: Option<i64>,
 }
 
-fn load_security(conn: &Connection, user_id: i64) -> Result<SecurityView, DbError> {
+pub(crate) fn load_security(conn: &Connection, user_id: i64) -> Result<SecurityView, DbError> {
     let passkeys = conn
         .prepare("SELECT id, name, created_ms, last_used_ms FROM passkeys WHERE user_id = ?1 ORDER BY created_ms, id")?
         .query_map([user_id], |r| {
@@ -479,6 +481,7 @@ fn load_security(conn: &Connection, user_id: i64) -> Result<SecurityView, DbErro
         })?
         .collect::<Result<_, _>>()?;
     Ok(SecurityView {
+        sso_linked: oidc::is_linked(conn, user_id)?,
         totp: has_second_factor(conn, user_id)?,
         recovery_codes: conn.query_row(
             "SELECT COUNT(*) FROM recovery_codes WHERE user_id = ?1",

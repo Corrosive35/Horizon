@@ -105,7 +105,10 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   the engine in My account.
 - **On your phone**: open Horizon over HTTPS, then "Install app" (Android, computer) or "Add to Home Screen" (iPhone)
   in the browser menu.
-- **Customise**: account menu › Appearance (background, color, tile size, clock, server resources). The weather
+- **Customise**: account menu › Appearance (name and logo, background, color, tile size, clock, server resources). The
+  name and logo replace Horizon's at the top of the page, in the tab and on the sign-in page. The background can be your
+  own picture: it is scaled down before upload, only seen by people who can open the dashboard, and an adjustable veil
+  keeps the text readable. The weather
   is chosen in My account, or in edit mode from the bar under the clock: each user has their own, guests have
   none. Click it for the coming days, rain, sunrise and sunset, air quality and pollen. It comes from [Open-Meteo](https://open-meteo.com), queried by the server with the coordinates of the
   chosen place.
@@ -118,7 +121,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 - **Each user's space**: in "Edit" mode, a user adds their own sections and links, visible to them alone. They can also
   move and resize the tiles shared with them: that layout only applies to them, yours does not change. They can
   neither edit nor delete what is shared.
-- **My account**: display name, password, light or dark theme, language, board shown at start.
+- **My account**: display name, password, light or dark theme, language (French, English, German, Spanish, Italian,
+  Dutch, Portuguese), temperatures in °C or °F, board shown at start. Catalog descriptions and the help to find keys only
+  exist in French and English.
 - **Secure sign-in**: account menu › My account › Sign-in security.
   - Two-factor authentication: after the password, Horizon asks for the 6-digit code of an app (Aegis, 2FAS,
     Google Authenticator, Bitwarden…). Keep the recovery codes somewhere safe: each one replaces the code once if
@@ -131,6 +136,29 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 Catalog icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0). Logos remain
 trademarks of their owners and are only used to identify the apps.
+
+## Signing in with Pocket ID, authentik, Keycloak…
+
+Account menu › Single sign-on (SSO), for administrators. Horizon accepts one OpenID Connect provider; signing in with a
+password remains possible.
+
+1. Copy the redirect address shown by Horizon (`https://horizon.example.com/api/oidc/callback`).
+2. At the provider, create a client with this address. Pocket ID: "OIDC Clients" page. authentik: an application and its
+   OAuth2/OpenID provider.
+3. In Horizon, enter the issuer address, the client ID and the client secret. Issuer for Pocket ID: its address; for
+   authentik: `https://auth.example.com/application/o/<application>/`; for Keycloak:
+   `https://auth.example.com/realms/<realm>`. Horizon checks the provider before enabling it.
+
+An existing Horizon account is never matched by name or email address: each person links their own in My account ›
+Sign-in security, or accepts their invitation with the provider. Three options:
+
+- **Create an account at first sign-in**: anyone allowed by the provider gets in without an invitation.
+- **Follow the provider's groups**: at each sign-in, the person joins the Horizon groups named like their own, and leaves
+  those they no longer have.
+- **Administrators group**: its members manage Horizon.
+
+The last two need the provider to send the `groups` list. A Horizon session lasts 30 days: disabling someone at the
+provider does not sign them out. To close their access at once, also disable their account in Users.
 
 ## Behind a reverse proxy
 
@@ -159,7 +187,7 @@ key received unencrypted.
 
 Account menu › Backup (administrators).
 
-- **Configuration**: "Export" downloads a readable YAML file (boards, sections, tiles, icons, appearance) to keep,
+- **Configuration**: "Export" downloads a readable YAML file (boards, sections, tiles, icons, appearance with its images) to keep,
   edit or reuse on another Horizon. "Import a file…" shows what it contains, then replaces the current boards or
   adds them alongside. App keys and accounts are not included: after an import, tiles connected to their app wait
   for their key.

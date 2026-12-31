@@ -13,10 +13,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 use crate::auth;
+use crate::brand::{self, Brand};
 use crate::dashboard::{self, Audience};
 use crate::db::{DbError, now_ms};
 use crate::weather::Place;
-use crate::{icons, security, users};
+use crate::{icons, oidc, security, users};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const USERNAME_MAX_CHARS: usize = 64;
@@ -31,6 +32,8 @@ pub fn router() -> Router<AppState> {
         .route("/logout", post(logout))
         .merge(dashboard::router())
         .merge(icons::router())
+        .merge(brand::router())
+        .merge(oidc::router())
         .merge(users::router())
         .merge(crate::live::router())
         .merge(crate::control::router())
@@ -220,6 +223,8 @@ pub struct UserView {
     pub username: String,
     pub display_name: String,
     pub is_admin: bool,
+    /// Faux pour un compte qui ne se connecte que par le fournisseur OpenID.
+    pub has_password: bool,
     pub prefs: Prefs,
 }
 
@@ -230,10 +235,14 @@ pub struct Prefs {
     pub language: String,
     pub home_board: Option<i64>,
     pub weather: Option<Place>,
+    /// `auto` : selon la région de l'appareil.
+    pub temperature: String,
     /// Moteur proposé quand la recherche ne trouve aucune tuile ; absent : aucun.
     pub search: Option<String>,
 }
 
+/// Langues de l'interface ; le catalogue n'est écrit qu'en français et en anglais.
+pub const LANGUAGES: &[&str] = &["fr", "en", "de", "es", "it", "nl", "pt"];
 const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "qwant", "startpage", "brave", "ecosia"];
 
 impl Default for Prefs {
@@ -243,6 +252,7 @@ impl Default for Prefs {
             language: "auto".to_owned(),
             home_board: None,
             weather: None,
+            temperature: "auto".to_owned(),
             search: None,
         }
     }
@@ -256,9 +266,29 @@ impl Prefs {
     pub fn is_valid(&self) -> bool {
         let search = self.search.as_deref();
         matches!(self.theme.as_str(), "auto" | "light" | "dark")
-            && matches!(self.language.as_str(), "auto" | "fr" | "en")
+            && (self.language == "auto" || LANGUAGES.contains(&self.language.as_str()))
+            && matches!(self.temperature.as_str(), "auto" | "celsius" | "fahrenheit")
             && self.weather.as_ref().is_none_or(Place::is_valid)
             && search.is_none_or(|engine| SEARCH_ENGINES.contains(&engine))
+    }
+}
+
+/// Ce que la page de connexion a besoin de savoir, visible sans compte.
+#[derive(Debug, Serialize)]
+pub struct Site {
+    guest_access: bool,
+    brand: Brand,
+    /// Nom du fournisseur OpenID, quand la connexion par ce service est activée.
+    sso: Option<String>,
+}
+
+impl Site {
+    pub fn load(conn: &rusqlite::Connection) -> Result<Self, DbError> {
+        Ok(Self {
+            guest_access: users::guest_access(conn)?,
+            brand: brand::load(conn)?,
+            sso: oidc::label(conn)?,
+        })
     }
 }
 
@@ -266,7 +296,8 @@ impl Prefs {
 pub struct SessionView {
     pub version: &'static str,
     pub needs_setup: bool,
-    pub guest_access: bool,
+    #[serde(flatten)]
+    pub site: Site,
     pub user: Option<UserView>,
 }
 
@@ -290,7 +321,7 @@ async fn session(State(state): State<AppState>, headers: HeaderMap) -> Result<Js
             Ok(SessionView {
                 version: VERSION,
                 needs_setup,
-                guest_access: users::guest_access(conn)?,
+                site: Site::load(conn)?,
                 user,
             })
         })
@@ -323,7 +354,7 @@ async fn setup(
     let token = auth::new_session_token().map_err(ApiError::internal)?;
     let token_hash = token.hash;
 
-    let user = state
+    let (user, site) = state
         .db
         .call(move |conn| {
             let tx = conn.transaction()?;
@@ -341,14 +372,17 @@ async fn setup(
             users::personal_group(&tx, id)?;
             users::sync_admin_group(&tx)?;
             insert_session(&tx, &token_hash, id, now)?;
+            let site = Site::load(&tx)?;
             tx.commit()?;
-            Ok(Some(UserView {
+            let user = UserView {
                 id,
                 username,
                 display_name,
                 is_admin: true,
+                has_password: true,
                 prefs: Prefs::default(),
-            }))
+            };
+            Ok(Some((user, site)))
         })
         .await?
         .ok_or_else(|| {
@@ -360,7 +394,7 @@ async fn setup(
         })?;
 
     tracing::info!("Compte administrateur « {} » créé.", user.username);
-    Ok(signed_in(&state, &headers, &token.cookie_value, user, false))
+    Ok(signed_in(&state, &headers, &token.cookie_value, user, site))
 }
 
 #[derive(Debug, Deserialize)]
@@ -410,6 +444,7 @@ async fn login(
                                 username: row.get(1)?,
                                 display_name: row.get(2)?,
                                 is_admin: row.get(4)?,
+                                has_password: true,
                                 prefs: Prefs::parse(&row.get::<_, String>(6)?),
                             },
                             row.get::<_, Option<String>>(3)?,
@@ -452,7 +487,7 @@ async fn login(
     let token = auth::new_session_token().map_err(ApiError::internal)?;
     let token_hash = token.hash;
     let user_id = user.id;
-    let guest_access = state
+    let site = state
         .db
         .call(move |conn| {
             let now = now_ms();
@@ -462,10 +497,10 @@ async fn login(
                 "UPDATE users SET last_login_ms = ?1 WHERE id = ?2",
                 params![now, user_id],
             )?;
-            Ok(users::guest_access(conn)?)
+            Site::load(conn)
         })
         .await?;
-    Ok(signed_in(&state, &headers, &token.cookie_value, user, guest_access))
+    Ok(signed_in(&state, &headers, &token.cookie_value, user, site))
 }
 
 async fn logout(
@@ -499,13 +534,13 @@ pub(crate) fn signed_in(
     headers: &HeaderMap,
     cookie_value: &str,
     user: UserView,
-    guest_access: bool,
+    site: Site,
 ) -> Response {
     let cookie = auth::set_session_cookie(cookie_value, &state.config.base_path, auth::is_https(headers));
     let view = SessionView {
         version: VERSION,
         needs_setup: false,
-        guest_access,
+        site,
         user: Some(user),
     };
     (
@@ -528,7 +563,8 @@ pub(crate) fn user_for_session(
 ) -> Result<Option<UserView>, DbError> {
     Ok(conn
         .query_row(
-            "SELECT u.id, u.username, u.display_name, u.is_admin, u.prefs FROM sessions s JOIN users u ON u.id = s.user_id
+            "SELECT u.id, u.username, u.display_name, u.is_admin, u.prefs, u.password_hash IS NOT NULL
+             FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = ?1 AND s.expires_ms > ?2 AND u.disabled = 0",
             params![token_hash.as_slice(), now_ms()],
             |row| {
@@ -537,6 +573,7 @@ pub(crate) fn user_for_session(
                     username: row.get(1)?,
                     display_name: row.get(2)?,
                     is_admin: row.get(3)?,
+                    has_password: row.get(5)?,
                     prefs: Prefs::parse(&row.get::<_, String>(4)?),
                 })
             },

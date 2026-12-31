@@ -217,7 +217,7 @@ const fr = {
   securityLead: 'Chaque modification de cette partie redemande votre mot de passe.',
   passkeys: 'Passkeys',
   passkeysLead:
-    'Connectez-vous sans mot de passe, avec l’empreinte, le visage ou le code de votre appareil, ou avec une clé de sécurité.',
+    'Connectez-vous sans mot de passe, avec l’empreinte, le visage ou le code de votre appareil, avec une clé de sécurité, ou avec un gestionnaire de mots de passe (Bitwarden, 1Password…) qui rend la passkey disponible sur vos autres appareils.',
   passkeyBlocked: {
     insecure:
       'Les passkeys demandent une connexion HTTPS : ouvrez Horizon par son adresse https://, celle de votre reverse proxy.',
@@ -756,7 +756,8 @@ const en: Messages = {
   security: 'Sign-in security',
   securityLead: 'Every change in this part asks for your password again.',
   passkeys: 'Passkeys',
-  passkeysLead: 'Sign in without a password, using your device’s fingerprint, face or PIN, or a security key.',
+  passkeysLead:
+    'Sign in without a password, using your device’s fingerprint, face or PIN, a security key, or a password manager (Bitwarden, 1Password…) that makes it available on your other devices.',
   passkeyBlocked: {
     insecure: 'Passkeys need an HTTPS connection: open Horizon through its https:// address, the one of your reverse proxy.',
     address:

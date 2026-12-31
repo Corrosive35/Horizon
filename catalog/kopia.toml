@@ -1,0 +1,44 @@
+id = "kopia"
+name = "Kopia"
+category = "files"
+website = "https://kopia.io"
+icon = "kopia"
+keywords = ["sauvegarde", "backup", "snapshots", "instantanés", "restauration"]
+description = { fr = "Sauvegardes chiffrées et dédupliquées", en = "Encrypted, deduplicated backups" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 51515
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1/control"
+docs = "https://kopia.io/docs/reference/command-line/common/server-start/"
+auth = "basic"
+key_help = { fr = "Le compte de contrôle du serveur Kopia : lancez-le avec --server-control-password (ou la variable KOPIA_SERVER_CONTROL_PASSWORD). L'utilisateur est server-control, sauf réglage contraire.", en = "The control account of the Kopia server: start it with --server-control-password (or the KOPIA_SERVER_CONTROL_PASSWORD variable). The user is server-control unless changed." }
+least_privilege = { fr = "Ce compte peut aussi arrêter le serveur, mais ne donne pas accès aux fichiers sauvegardés : Horizon ne lit que la liste des sources.", en = "This account can also stop the server, but gives no access to the backed-up files: Horizon only reads the list of sources." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+basic = "username"
+placeholder = "server-control"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "sources"
+name = { fr = "Sources et erreurs", en = "Sources and errors" }
+refresh = "slow"

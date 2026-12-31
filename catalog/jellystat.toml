@@ -1,0 +1,38 @@
+id = "jellystat"
+name = "Jellystat"
+category = "media"
+website = "https://github.com/CyferShepard/Jellystat"
+icon = "jellystat"
+keywords = ["jellyfin", "emby", "statistiques", "statistics", "lectures", "plays"]
+description = { fr = "Statistiques de lecture de Jellyfin", en = "Playback statistics for Jellyfin" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/stats"
+docs = "https://github.com/CyferShepard/Jellystat"
+auth = "header"
+header = "x-api-token"
+key_help = { fr = "Dans Jellystat : Settings › API Key, créez une clé.", en = "In Jellystat: Settings › API Key, create a key." }
+least_privilege = { fr = "Jellystat n'a pas de clé en lecture seule : créez-en une réservée à Horizon, qui ne lit que des totaux.", en = "Jellystat has no read-only key: create one dedicated to Horizon, which only reads totals." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "views"
+name = { fr = "Lectures des 30 derniers jours", en = "Plays in the last 30 days" }
+refresh = "slow"

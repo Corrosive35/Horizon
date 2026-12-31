@@ -1,22 +1,21 @@
 id = "rss"
-name = "Flux RSS"
-label = { fr = "Flux RSS", en = "RSS feed" }
-category = "widgets"
+name = "RSS"
+category = "news"
+website = "https://www.rssboard.org"
 icon = "widget-rss"
-builtin = true
-keywords = ["rss", "atom", "actualités", "news", "flux", "blog", "articles"]
+keywords = ["flux", "feed", "atom", "actualités", "news", "blog", "articles", "podcast"]
 description = { fr = "Derniers articles de vos sites", en = "Latest articles from your sites" }
 
 [access]
-scheme = "http"
-port = 80
+scheme = "https"
+port = 443
 path = "/"
 
 [health]
 path = "/"
 
 [api]
-kind = "builtin"
+kind = "feed"
 base = "/"
 auth = "none"
 key_help = { fr = "Beaucoup de sites proposent un flux RSS ou Atom : cherchez « RSS » en bas de leurs pages.", en = "Many sites offer an RSS or Atom feed: look for \"RSS\" at the bottom of their pages." }
@@ -31,5 +30,5 @@ hint = { fr = "Une adresse par ligne, 8 au plus.", en = "One address per line, 8
 
 [[widgets]]
 id = "main"
-name = { fr = "Flux RSS", en = "RSS feed" }
+name = { fr = "Articles", en = "Articles" }
 refresh = "rare"

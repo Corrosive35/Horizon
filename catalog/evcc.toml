@@ -1,0 +1,33 @@
+id = "evcc"
+name = "evcc"
+category = "home"
+website = "https://evcc.io"
+icon = "evcc"
+keywords = ["solaire", "solar", "photovoltaïque", "recharge", "charging", "voiture", "car", "borne", "wallbox", "énergie", "energy"]
+description = { fr = "Recharge du véhicule sur le surplus solaire", en = "Vehicle charging on solar surplus" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 7070
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.evcc.io/docs/integrations/rest-api"
+auth = "none"
+key_help = { fr = "Rien à saisir : evcc donne son état sans mot de passe.", en = "Nothing to enter: evcc gives its state without a password." }
+least_privilege = { fr = "Horizon ne lit que l'état général.", en = "Horizon only reads the general state." }
+fields = []
+
+[[widgets]]
+id = "power"
+name = { fr = "Production, réseau, maison et recharge", en = "Production, grid, home and charging" }
+refresh = "fast"

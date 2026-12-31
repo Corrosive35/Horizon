@@ -1,0 +1,19 @@
+id = "profilarr"
+name = "Profilarr"
+category = "media"
+website = "https://github.com/Dictionarry-Hub/profilarr"
+icon = "profilarr"
+keywords = ["sonarr", "radarr", "profils", "profiles", "qualité", "quality", "arr"]
+description = { fr = "Profils de qualité pour Radarr et Sonarr", en = "Quality profiles for Radarr and Sonarr" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 6868
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

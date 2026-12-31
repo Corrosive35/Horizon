@@ -1,0 +1,19 @@
+id = "jeedom"
+name = "Jeedom"
+category = "home"
+website = "https://www.jeedom.com"
+icon = "jeedom"
+keywords = ["domotique", "smart home", "scénarios", "scenarios", "zigbee", "z-wave"]
+description = { fr = "Box domotique", en = "Smart home hub" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,19 @@
+id = "readeck"
+name = "Readeck"
+category = "files"
+website = "https://readeck.org"
+icon = "readeck"
+keywords = ["lire plus tard", "read later", "articles", "pocket", "favoris", "bookmarks"]
+description = { fr = "Articles à lire plus tard", en = "Read-it-later articles" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

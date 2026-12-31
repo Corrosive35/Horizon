@@ -1,0 +1,38 @@
+id = "netbird"
+name = "NetBird"
+category = "network"
+website = "https://netbird.io"
+icon = "netbird"
+keywords = ["vpn", "wireguard", "réseau privé", "mesh", "ztna"]
+description = { fr = "Réseau privé entre vos machines", en = "Private network between your machines" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+hint = { fr = "Utilisez le nom de domaine de votre serveur NetBird, celui du tableau de bord.", en = "Use the domain name of your NetBird server, the one of the dashboard." }
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.netbird.io/api"
+auth = "authorization"
+format = "Token {api_key}"
+key_help = { fr = "Dans NetBird : Users › Service Users, créez un utilisateur de service, puis Create Access Token sur sa page.", en = "In NetBird: Users › Service Users, create a service user, then Create Access Token on its page." }
+least_privilege = { fr = "Rôle « Auditor » : lecture seule, sur toutes les machines. Le jeton expire à la date que vous choisissez.", en = "\"Auditor\" role: read-only, for every machine. The token expires on the date you choose." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "peers"
+name = { fr = "Machines connectées", en = "Connected peers" }

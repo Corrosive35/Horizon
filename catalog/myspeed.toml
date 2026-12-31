@@ -1,0 +1,19 @@
+id = "myspeed"
+name = "MySpeed"
+category = "network"
+website = "https://myspeed.dev"
+icon = "myspeed"
+keywords = ["débit", "speed test", "connexion", "bandwidth", "historique", "history"]
+description = { fr = "Tests de débit réguliers et historique", en = "Scheduled speed tests and history" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5216
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

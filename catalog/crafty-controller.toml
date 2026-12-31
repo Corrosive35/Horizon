@@ -1,0 +1,20 @@
+id = "crafty-controller"
+name = "Crafty Controller"
+category = "server"
+website = "https://craftycontrol.com"
+icon = "crafty-controller"
+keywords = ["minecraft", "jeux", "games", "serveur de jeu", "game server"]
+description = { fr = "Gestion de serveurs Minecraft", en = "Minecraft server manager" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "https"
+port = 8443
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

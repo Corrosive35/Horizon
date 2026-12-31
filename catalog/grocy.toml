@@ -1,0 +1,39 @@
+id = "grocy"
+name = "Grocy"
+category = "home"
+website = "https://grocy.info"
+icon = "grocy"
+keywords = ["courses", "groceries", "stock", "réfrigérateur", "fridge", "péremption", "expiry", "maison", "household"]
+description = { fr = "Stocks de la maison et liste de courses", en = "Household stock and shopping list" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 9283
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://demo.grocy.info/api"
+auth = "header"
+header = "GROCY-API-KEY"
+min_version = "3.0"
+key_help = { fr = "Dans Grocy : menu des réglages › Manage API keys › Add.", en = "In Grocy: settings menu › Manage API keys › Add." }
+least_privilege = { fr = "La clé a les droits de son utilisateur : prenez un utilisateur sans droit de modification.", en = "The key has the rights of its user: use a user without edit permissions." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "stock"
+name = { fr = "Produits à consommer et manquants", en = "Products due and missing" }
+refresh = "slow"

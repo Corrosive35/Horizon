@@ -1,0 +1,19 @@
+id = "librespeed"
+name = "LibreSpeed"
+category = "network"
+website = "https://librespeed.org"
+icon = "librespeed"
+keywords = ["débit", "speed test", "connexion", "bandwidth", "réseau local"]
+description = { fr = "Test de débit", en = "Speed test" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

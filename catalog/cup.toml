@@ -1,0 +1,33 @@
+id = "cup"
+name = "Cup"
+category = "monitoring"
+website = "https://cup.sergi0g.dev"
+icon = "cup"
+keywords = ["docker", "images", "mises à jour", "updates", "conteneurs", "containers"]
+description = { fr = "Mises à jour disponibles pour vos images Docker", en = "Available updates for your Docker images" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v3"
+docs = "https://cup.sergi0g.dev/docs"
+auth = "none"
+key_help = { fr = "Rien à saisir : Cup n'a pas de mot de passe.", en = "Nothing to enter: Cup has no password." }
+least_privilege = { fr = "Horizon ne lit que le dernier résultat, sans relancer de vérification.", en = "Horizon only reads the last result, without starting a new check." }
+fields = []
+
+[[widgets]]
+id = "updates"
+name = { fr = "Mises à jour disponibles", en = "Available updates" }
+refresh = "slow"

@@ -1,0 +1,38 @@
+id = "kapowarr"
+name = "Kapowarr"
+category = "media"
+website = "https://casvt.github.io/Kapowarr/"
+icon = "kapowarr"
+keywords = ["comics", "bd", "bandes dessinées", "manga", "arr"]
+description = { fr = "Gestion et téléchargement de comics", en = "Comic book management and downloads" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 5656
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://casvt.github.io/Kapowarr/"
+auth = "query"
+param = "api_key"
+key_help = { fr = "Dans Kapowarr : Settings › General › API Key.", en = "In Kapowarr: Settings › General › API Key." }
+least_privilege = { fr = "Kapowarr n'a qu'une clé, à accès complet : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Kapowarr has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "library"
+name = { fr = "Volumes et numéros", en = "Volumes and issues" }
+refresh = "slow"

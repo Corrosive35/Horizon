@@ -2779,40 +2779,42 @@ async fn add_tile(app: &TestApp, cookie: &str, tile: Value) -> i64 {
 }
 
 #[tokio::test]
-async fn builtin_widgets_have_no_address_and_follow_roles() {
+async fn rss_tiles_read_their_feeds_and_open_a_site() {
+    use axum::routing::get;
+
+    let rss = "<rss><channel><title>Journal</title><item><title>Une</title>\
+               <link>https://exemple.fr/une</link></item></channel></rss>";
+    let source = axum::Router::new()
+        .route("/flux", get(move || async move { rss }))
+        .route("/page", get(|| async { "<html><body>Bonjour</body></html>" }));
+    let url = fake_app(source).await;
+
     let app = TestApp::new("/");
     let c = app.admin().await;
     let section = first_section(&app, &c).await;
-    let note = json!({ "section_id": section, "name": "Wi-Fi", "url": "http://ignorée", "app_id": "note",
-        "status": true, "visibility": "everyone",
-        "integration": { "fields": { "text": "Réseau : Invités\r\nhttps://exemple.fr" }, "widgets": ["main"] } });
-    let id = add_tile(&app, &c, note.clone()).await;
-    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
-    let tile = &d["boards"][0]["sections"][0]["tiles"][0];
-    assert_eq!(tile["url"], "");
-    assert_eq!(tile["status"], false);
-    let view = live(&app, Some(&c)).await;
-    let widget = &view["tiles"][id.to_string()]["widgets"][0];
-    assert_eq!(widget["text"], "Réseau : Invités\nhttps://exemple.fr");
-
-    let mut empty = note.clone();
-    empty["integration"]["fields"]["text"] = json!(" ");
-    let refused = app.post("/api/tiles", empty, Some(&c)).await;
-    assert_eq!(json_body(refused).await["error"], "field_required");
-    let countdown = |date: &str| {
-        let mut tile = note.clone();
-        tile["app_id"] = json!("countdown");
-        tile["integration"]["fields"] = json!({ "date": date });
-        tile
+    let tile = |address: &str, feeds: &str| {
+        json!({ "section_id": section, "name": "Actualités", "url": address, "app_id": "rss", "status": false,
+            "visibility": "everyone", "integration": { "fields": { "feeds": feeds }, "widgets": ["main"] } })
     };
-    let refused = app.post("/api/tiles", countdown("2027-02-30"), Some(&c)).await;
-    assert_eq!(json_body(refused).await["error"], "field_invalid");
-    let id = add_tile(&app, &c, countdown("2027-02-28")).await;
-    let view = live(&app, Some(&c)).await;
-    let row = &view["tiles"][id.to_string()]["widgets"][0]["rows"][0];
-    assert_eq!(row["at"], "2027-02-28");
+    // Un flux en panne n'efface pas les autres.
+    let news = add_tile(&app, &c, tile("", &format!("{url}flux\r\n{url}absent"))).await;
+    let page = add_tile(&app, &c, tile("https://exemple.fr/blog", &format!("{url}page"))).await;
+    let refused = app.post("/api/tiles", tile("", " "), Some(&c)).await;
+    assert_eq!(json_body(refused).await["error"], "field_required");
+    let refused = app.post("/api/tiles", tile("", "exemple.fr/flux"), Some(&c)).await;
+    assert_eq!(json_body(refused).await["error"], "url_invalid");
 
-    // Un utilisateur ajoute une note chez lui, mais aucun widget qui ferait lire une adresse au serveur.
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    let tiles = &d["boards"][0]["sections"][0]["tiles"];
+    assert_eq!(tiles[0]["url"], url);
+    assert_eq!(tiles[1]["url"], "https://exemple.fr/blog");
+    let view = live(&app, Some(&c)).await;
+    let widget = |id: i64| &view["tiles"][id.to_string()]["widgets"][0];
+    assert_eq!(widget(news)["rows"][0]["title"], "Une");
+    assert_eq!(widget(news)["rows"][0]["url"], "https://exemple.fr/une");
+    assert_eq!(widget(page)["error"]["error"], "not_a_feed");
+
+    // Un utilisateur lit les articles sans voir les adresses des flux ; le serveur ne lit pas celles qu'il saisit.
     let lea = invite(&app, &c, "lea", "motdepasse2").await;
     let board = d["boards"][0]["id"].as_i64().unwrap();
     let own = json!({ "board_id": board, "name": "À moi" });
@@ -2820,77 +2822,26 @@ async fn builtin_widgets_have_no_address_and_follow_roles() {
     let sections = d["boards"][0]["sections"].as_array().unwrap();
     assert!(sections[0]["tiles"][0].get("integration").is_none());
     let own = sections.last().unwrap()["id"].as_i64().unwrap();
-    let mut mine = note.clone();
+    let view = live(&app, Some(&lea)).await;
+    let widget = &view["tiles"][news.to_string()]["widgets"][0];
+    assert_eq!(widget["rows"][0]["title"], "Une");
+    let mut mine = tile("", "http://10.0.0.1/flux");
     mine["section_id"] = json!(own);
-    let response = app.post("/api/tiles", mine.clone(), Some(&lea)).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let d = json_body(response).await;
+    let d = json_body(app.post("/api/tiles", mine, Some(&lea)).await).await;
     let sections = d["boards"][0]["sections"].as_array().unwrap();
-    let tile = &sections.last().unwrap()["tiles"][0];
-    assert!(tile["integration"]["fields"]["text"].is_string());
-    mine["app_id"] = json!("rss");
-    mine["integration"]["fields"] = json!({ "feeds": "http://10.0.0.1/" });
-    let refused = app.post("/api/tiles", mine, Some(&lea)).await;
-    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let mine = &sections.last().unwrap()["tiles"][0];
+    assert_eq!(mine["url"], "http://10.0.0.1/");
+    let d = json_body(app.get("/api/dashboard", Some(&c)).await).await;
+    assert!(!d.to_string().contains("http://10.0.0.1/flux"));
 
-    // L'export garde le widget et l'import le recrée.
+    // L'export garde les flux et l'import les recrée.
     let yaml = body_bytes(app.get("/api/config", Some(&c)).await).await;
     let yaml = String::from_utf8(yaml).unwrap();
-    assert!(yaml.contains("Invités"));
+    assert!(yaml.contains("/absent"));
     let response = app
         .yaml("/api/config?mode=replace", &yaml, "application/yaml", &c)
         .await;
     assert_eq!(response.status(), StatusCode::OK);
-}
-
-#[tokio::test]
-async fn feeds_and_calendars_are_read_by_the_server() {
-    use axum::routing::get;
-    use horizon_server::widgets::ymd;
-
-    let tomorrow = horizon_server::db::now_ms().div_euclid(86_400_000) + 1;
-    let day = ymd(tomorrow).replace('-', "");
-    let ics = format!(
-        "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Famille\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Dentiste\r\n\
-         DTSTART;TZID=Europe/Paris:{day}T140000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-    );
-    let rss = "<rss><channel><title>Journal</title><item><title>Une</title>\
-               <link>https://exemple.fr/une</link></item></channel></rss>";
-    let source = axum::Router::new()
-        .route("/flux", get(move || async move { rss }))
-        .route("/secret/agenda.ics", get(move || async move { ics }))
-        .route("/etat", get(|| async { r#"{"lampes":[{"on":3}]}"# }));
-    let url = fake_app(source).await;
-
-    let app = TestApp::new("/");
-    let c = app.admin().await;
-    let section = first_section(&app, &c).await;
-    let tile = |app_id: &str, fields: Value| {
-        let mut tile = json!({ "section_id": section, "name": app_id, "url": "", "app_id": app_id });
-        tile["integration"] = json!({ "fields": fields, "widgets": ["main"] });
-        tile
-    };
-    let feeds = json!({ "feeds": format!("{url}flux\n{url}absent") });
-    let rss = add_tile(&app, &c, tile("rss", feeds)).await;
-    let calendar = json!({ "calendar_1": format!("{url}secret/agenda.ics") });
-    let agenda = add_tile(&app, &c, tile("agenda", calendar)).await;
-    let value = json!({ "address": format!("{url}etat"), "path": "lampes.0.on", "label": "Lampes", "unit": "number" });
-    let value = add_tile(&app, &c, tile("json-api", value)).await;
-
-    let view = live(&app, Some(&c)).await;
-    let widget = |id: i64| &view["tiles"][id.to_string()]["widgets"][0];
-    // Un flux en panne n'efface pas les autres.
-    assert_eq!(widget(rss)["rows"][0]["title"], "Une");
-    assert_eq!(widget(rss)["rows"][0]["url"], "https://exemple.fr/une");
-    let event = &widget(agenda)["rows"][0];
-    assert_eq!(event["title"], "Dentiste");
-    assert_eq!(event["tz"], "Europe/Paris");
-    assert_eq!(event["at"], format!("{}T14:00:00", ymd(tomorrow)));
-    assert_eq!(widget(value)["stats"][0]["value"], 3);
-
-    let d = app.get("/api/dashboard", Some(&c)).await;
-    let d = String::from_utf8(body_bytes(d).await).unwrap();
-    assert!(!d.contains("secret/agenda.ics"));
 }
 
 #[tokio::test]

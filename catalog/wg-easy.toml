@@ -1,0 +1,19 @@
+id = "wg-easy"
+name = "WireGuard Easy"
+category = "network"
+website = "https://wg-easy.github.io/wg-easy/"
+icon = "wireguard"
+keywords = ["vpn", "wireguard", "accès distant", "remote access"]
+description = { fr = "Serveur VPN WireGuard", en = "WireGuard VPN server" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 51821
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

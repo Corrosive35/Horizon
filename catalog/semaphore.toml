@@ -1,0 +1,19 @@
+id = "semaphore"
+name = "Semaphore UI"
+category = "dev"
+website = "https://semaphoreui.com"
+icon = "semaphore"
+keywords = ["ansible", "terraform", "automatisation", "automation", "playbooks"]
+description = { fr = "Interface pour Ansible et Terraform", en = "Interface for Ansible and Terraform" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

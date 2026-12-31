@@ -13,7 +13,6 @@
 
   const kind = $derived.by((): Kind => {
     if (app === 'rss') return 'articles';
-    if (app === 'agenda') return 'dates';
     if (widget.id === 'sessions' || widget.id === 'downloads') return widget.id;
     return widget.id === 'upcoming' || widget.id === 'tasks' ? 'dates' : 'plain';
   });
@@ -22,20 +21,9 @@
     if (kind === 'articles') return newest(rows);
     // Une tâche en retard reste à faire : seuls les événements passés disparaissent.
     if (kind === 'dates' && widget.id !== 'tasks') return upcoming(rows);
-    return rows.map((row) => ({ row, date: parseDate(row.at, row.tz) }));
+    return rows.map((row) => ({ row, date: parseDate(row.at) }));
   });
   const shown = $derived(full ? dated : dated.slice(0, SHOWN));
-  const empty = $derived(
-    kind === 'sessions'
-      ? t.nothingPlaying
-      : kind === 'downloads'
-        ? t.nothingDownloading
-        : kind === 'articles'
-          ? t.nothingToRead
-          : kind === 'dates'
-            ? t.nothingUpcoming
-            : t.nothingNew,
-  );
 
   function when({ row, date }: DatedRow): string {
     if (!date) return '';
@@ -81,7 +69,7 @@
         {/if}
       </svelte:element>
     {:else}
-      <span class="empty">{empty}</span>
+      <span class="empty">{t.nothingUpcoming}</span>
     {/each}
   </span>
 {/if}

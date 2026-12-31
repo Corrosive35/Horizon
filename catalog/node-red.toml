@@ -1,0 +1,19 @@
+id = "node-red"
+name = "Node-RED"
+category = "home"
+website = "https://nodered.org"
+icon = "node-red"
+keywords = ["automatisation", "automation", "flux", "flows", "domotique", "smart home", "mqtt"]
+description = { fr = "Automatisations par blocs", en = "Block-based automation" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 1880
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

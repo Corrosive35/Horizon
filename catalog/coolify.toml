@@ -1,0 +1,19 @@
+id = "coolify"
+name = "Coolify"
+category = "server"
+website = "https://coolify.io"
+icon = "coolify"
+keywords = ["déploiement", "deployment", "paas", "docker", "heroku", "git"]
+description = { fr = "Déploiement d'applications sur vos serveurs", en = "Application deployment on your servers" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,19 @@
+id = "guacamole"
+name = "Apache Guacamole"
+category = "server"
+website = "https://guacamole.apache.org"
+icon = "guacamole"
+keywords = ["bureau à distance", "remote desktop", "rdp", "vnc", "ssh"]
+description = { fr = "Bureau à distance dans le navigateur", en = "Remote desktop in the browser" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/guacamole/"
+
+[health]
+kind = "http"
+path = "/guacamole/"
+expect = "reachable"

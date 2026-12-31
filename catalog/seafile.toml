@@ -1,0 +1,19 @@
+id = "seafile"
+name = "Seafile"
+category = "files"
+website = "https://www.seafile.com"
+icon = "seafile"
+keywords = ["cloud", "fichiers", "files", "synchronisation", "sync", "partage", "sharing"]
+description = { fr = "Stockage et partage de fichiers", en = "File storage and sharing" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

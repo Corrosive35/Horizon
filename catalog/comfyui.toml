@@ -1,0 +1,19 @@
+id = "comfyui"
+name = "ComfyUI"
+category = "ai"
+website = "https://www.comfy.org"
+icon = "comfyui"
+keywords = ["stable diffusion", "flux", "images", "génération", "generation", "ia"]
+description = { fr = "Génération d'images par IA", en = "AI image generation" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8188
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

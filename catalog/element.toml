@@ -1,0 +1,19 @@
+id = "element"
+name = "Element"
+category = "social"
+website = "https://element.io"
+icon = "element"
+keywords = ["matrix", "messagerie", "chat", "discussion", "chiffrée", "encrypted"]
+description = { fr = "Messagerie Matrix", en = "Matrix messaging" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

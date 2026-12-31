@@ -1,0 +1,19 @@
+id = "phpmyadmin"
+name = "phpMyAdmin"
+category = "dev"
+website = "https://www.phpmyadmin.net"
+icon = "phpmyadmin"
+keywords = ["mysql", "mariadb", "base de données", "database", "sql"]
+description = { fr = "Administration de MySQL et MariaDB", en = "MySQL and MariaDB administration" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,19 @@
+id = "librechat"
+name = "LibreChat"
+category = "ai"
+website = "https://www.librechat.ai"
+icon = "librechat"
+keywords = ["chat", "ia", "llm", "chatgpt", "assistant"]
+description = { fr = "Interface de discussion pour modèles IA", en = "Chat interface for AI models" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 3080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

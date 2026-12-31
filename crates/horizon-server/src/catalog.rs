@@ -130,19 +130,11 @@ pub struct Field {
     pub basic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
-    /// `multiline`, `date` ou `choice` ; absent : une ligne de texte.
+    /// `multiline` ; absent : une ligne de texte.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub choices: Vec<Choice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<Localized>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Choice {
-    pub id: String,
-    pub label: Localized,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,7 +155,7 @@ pub enum Refresh {
     Normal,
     /// Bibliothèques, stockage, calendriers, certificats.
     Slow,
-    /// Sites publics : flux RSS, agendas en ligne, calendriers officiels.
+    /// Sites publics : flux RSS.
     Rare,
 }
 
@@ -201,17 +193,8 @@ pub struct ListDef {
 pub struct App {
     pub id: String,
     pub name: String,
-    /// Nom traduit, pour un widget sans application.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<Localized>,
     pub category: String,
     pub icon: String,
-    /// Widget sans application (`builtin`) : la tuile n'a ni adresse ni statut.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub builtin: bool,
-    /// Un utilisateur peut l'ajouter dans ses sections : le serveur n'y lit aucune adresse saisie.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub member: bool,
     pub keywords: Vec<String>,
     pub description: Localized,
     pub access: Access,
@@ -225,6 +208,13 @@ pub struct App {
     pub actions: Vec<ActionDef>,
     #[serde(default)]
     pub lists: Vec<ListDef>,
+}
+
+impl App {
+    /// Tuile RSS : le serveur lit les adresses de flux saisies, pas une application.
+    pub fn is_feed(&self) -> bool {
+        self.api.as_ref().is_some_and(|a| a.kind == "feed")
+    }
 }
 
 /// Site public proposé à l'ajout d'une tuile : un raccourci pré-rempli, sans statut ni API.
@@ -369,9 +359,8 @@ fn check(app: &App) -> Result<(), String> {
     if !api.base.starts_with('/')
         || !matches!(
             api.kind.as_str(),
-            "rest" | "graphql" | "prometheus" | "websocket" | "builtin"
+            "rest" | "graphql" | "prometheus" | "websocket" | "feed"
         )
-        || (api.kind == "builtin") != app.builtin
         || (api.kind == "websocket") != (api.auth == "login")
     {
         return Err("[api] : kind ou base invalide".to_owned());
@@ -384,19 +373,15 @@ fn check(app: &App) -> Result<(), String> {
     if !app.access.url.as_deref().is_none_or(https) || !api.public.as_ref().is_none_or(|p| https(&p.url)) {
         return Err("adresse https:// attendue".to_owned());
     }
-    let inputs_ok = api.fields.iter().all(|f| match f.input.as_deref() {
-        None | Some("multiline" | "date") => f.choices.is_empty(),
-        Some("choice") => !f.choices.is_empty() && !f.secret,
-        Some(_) => false,
-    });
-    if !inputs_ok {
+    let input_ok = |f: &Field| matches!(f.input.as_deref(), None | Some("multiline"));
+    if !api.fields.iter().all(input_ok) {
         return Err("[api] : saisie d'un champ invalide".to_owned());
     }
     if api.auth != "none" && !api.fields.iter().any(|f| f.secret) {
         return Err("[api] : aucun champ secret".to_owned());
     }
     let declared = match api.auth.as_str() {
-        "none" => api.fields.is_empty() || app.builtin,
+        "none" => api.fields.is_empty() || app.is_feed(),
         "header" => api.header.is_some(),
         "bearer" => true,
         "authorization" => api.format.is_some(),
@@ -413,8 +398,8 @@ fn check(app: &App) -> Result<(), String> {
         return Err(format!("[api] : authentification « {} » incomplète", api.auth));
     }
     for widget in &app.widgets {
-        let supported = if app.builtin {
-            crate::builtin::exists(&app.id) && widget.id == crate::builtin::WIDGET
+        let supported = if app.is_feed() {
+            widget.id == crate::feed::WIDGET
         } else {
             crate::widgets::supported(&app.id, &widget.id)
         };

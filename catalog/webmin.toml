@@ -1,0 +1,20 @@
+id = "webmin"
+name = "Webmin"
+category = "server"
+website = "https://webmin.com"
+icon = "webmin"
+keywords = ["linux", "administration", "serveur", "server", "unix"]
+description = { fr = "Administration de serveurs Unix", en = "Unix server administration" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "https"
+port = 10000
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

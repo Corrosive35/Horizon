@@ -32,7 +32,7 @@
     ondelete,
     onclose,
   }: {
-    /** Un utilisateur n'ajoute que des liens et quelques widgets : ni statut, ni connexion à une API, ni favicon. */
+    /** Un utilisateur n'ajoute que des liens : ni statut, ni connexion à une API, ni favicon. */
     admin: boolean;
     catalog: CatalogApp[];
     sites: CatalogSite[];
@@ -49,6 +49,8 @@
     onclose: () => void;
   } = $props();
 
+  const FEED = 'rss';
+
   // Une tuile ajoutée par un administrateur reste entre administrateurs tant qu'il ne la partage pas.
   // svelte-ignore state_referenced_locally
   const adminGroup = admin && !tile ? groups.find((g) => g.admins)?.id : undefined;
@@ -57,6 +59,7 @@
   // svelte-ignore state_referenced_locally
   let step = $state<'pick' | 'suggest' | 'form'>(tile ? 'form' : 'pick');
   let query = $state('');
+  let category = $state('');
   // svelte-ignore state_referenced_locally
   let form = $state<TileInput>({
     section_id: sectionId,
@@ -104,24 +107,31 @@
   );
   const https = $derived(/^https:/i.test(form.probe_url?.trim() || form.url));
   const candidateUrl = $derived(toUrl(query.trim()));
-  const builtin = $derived(!!app?.builtin);
-  const widgetMatches = $derived(filter(catalog.filter((a) => a.builtin && (admin || a.member))));
-  const matches = $derived(filter(catalog.filter((a) => !a.builtin)));
+  // Une tuile RSS lit des flux, pas une application : ses adresses sont toujours à saisir, et son lien est facultatif.
+  const feed = $derived(form.app_id === FEED);
+  const urlHint = $derived(feed ? t.feedUrlHint : hint);
+  const matches = $derived(filter(catalog.filter((a) => admin || a.id !== FEED)));
   const siteMatches = $derived(filter(sites));
+  const categories = $derived(
+    [...new Set([...catalog, ...sites].map((a) => a.category))]
+      .map((id) => ({ id, label: t.categories[id] ?? id }))
+      .sort((a, b) => a.label.localeCompare(b.label, locale)),
+  );
 
   function filter<T extends { name: string; category: string; keywords: string[]; description: CatalogApp['description'] }>(
     list: T[],
   ): T[] {
     const q = normalize(query.trim());
-    if (!q) return list;
-    return list.filter((a) =>
+    const kept = category ? list.filter((a) => a.category === category) : list;
+    if (!q) return kept;
+    return kept.filter((a) =>
       [a.name, a.description[locale], a.category, t.categories[a.category] ?? '', ...a.keywords].some((s) => normalize(s).includes(q)),
     );
   }
 
   function emptyFields(appId: string | null | undefined): Record<string, string> {
     const api = catalog.find((a) => a.id === appId)?.api;
-    return Object.fromEntries((api?.fields ?? []).map((f) => [f.id, f.choices?.[0]?.id ?? '']));
+    return Object.fromEntries((api?.fields ?? []).map((f) => [f.id, '']));
   }
 
   function toUrl(q: string): string | null {
@@ -138,20 +148,6 @@
     const { scheme, port, path } = a.access;
     const defaultPort = (scheme === 'http' && port === 80) || (scheme === 'https' && port === 443);
     return `${scheme}://${host}${defaultPort ? '' : `:${port}`}${path}`;
-  }
-
-  function pickWidget(a: CatalogApp) {
-    form.name = a.label?.[locale] ?? a.name;
-    form.url = '';
-    form.description = '';
-    form.app_id = a.id;
-    form.icon = `catalog:${a.icon}`;
-    form.status = false;
-    hint = '';
-    widgets = a.widgets.map((w) => w.id);
-    fields = emptyFields(a.id);
-    dataEnabled = true;
-    step = 'form';
   }
 
   async function openSuggestions(server: Tile) {
@@ -203,19 +199,20 @@
   }
 
   function pickApp(a: CatalogApp) {
+    const isFeed = a.id === FEED;
     form.name = a.name;
-    form.url = appUrl(a);
+    form.url = isFeed ? '' : appUrl(a);
     form.description = a.description[locale];
     form.app_id = a.id;
     form.icon = `catalog:${a.icon}`;
-    form.status = admin && !a.access.url;
-    hint = a.access.hint?.[locale] ?? (a.access.url ? '' : t.urlPrefilled);
+    form.status = admin && !isFeed && !a.access.url;
+    hint = a.access.hint?.[locale] ?? (a.access.url || isFeed ? '' : t.urlPrefilled);
     // Les titres en cours de lecture et les personnes ne s'affichent que si on le demande.
     widgets = a.widgets
       .filter((w) => w.id !== 'sessions')
       .slice(0, 2)
       .map((w) => w.id);
-    dataEnabled = false;
+    dataEnabled = isFeed;
     fields = emptyFields(a.id);
     selfSigned = a.access.self_signed;
     step = 'form';
@@ -352,29 +349,34 @@
     event.preventDefault();
     if (candidateUrl) pickUrl(candidateUrl);
     else if (matches.length) pickApp(matches[0]!);
-    else if (widgetMatches.length) pickWidget(widgetMatches[0]!);
     else if (siteMatches.length) pickSite(siteMatches[0]!);
   }
 </script>
 
 <Dialog
-  title={tile ? t.editTileTitle : builtin && step === 'form' ? t.newWidgetTitle : t.newTileTitle}
+  title={tile ? t.editTileTitle : t.newTileTitle}
   {onclose}
   wide={step !== 'form'}
   footer={step === 'form' ? formFooter : undefined}
 >
   {#if step === 'pick'}
-    <!-- svelte-ignore a11y_autofocus -->
-    <input
-      class="input"
-      type="search"
-      bind:value={query}
-      placeholder={t.pickPlaceholder}
-      aria-label={t.pickPlaceholder}
-      onkeydown={onPickKeydown}
-      autocomplete="off"
-      autofocus
-    />
+    <div class="find">
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        class="input"
+        type="search"
+        bind:value={query}
+        placeholder={t.pickPlaceholder}
+        aria-label={t.pickPlaceholder}
+        onkeydown={onPickKeydown}
+        autocomplete="off"
+        autofocus
+      />
+      <select class="input" bind:value={category} aria-label={t.category}>
+        <option value="">{t.allCategories}</option>
+        {#each categories as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+      </select>
+    </div>
     <div class="choices">
       {#if candidateUrl}
         <button class="choice wide" type="button" onclick={() => pickUrl(candidateUrl)}>
@@ -386,7 +388,7 @@
         <span class="plus" aria-hidden="true">+</span>
         <span><strong>{t.customLink}</strong><small>{t.customLinkLead}</small></span>
       </button>
-      {#if onadd && !query.trim()}
+      {#if onadd && !query.trim() && !category}
         {#each servers as server (server.id)}
           <button class="choice" type="button" onclick={() => openSuggestions(server)}>
             <TileIcon icon={server.icon} name={server.name} size={36} />
@@ -395,17 +397,6 @@
         {/each}
       {/if}
     </div>
-    {#if widgetMatches.length}
-      <h3 class="group">{t.pickWidgets}</h3>
-      <div class="choices">
-        {#each widgetMatches as a (a.id)}
-          <button class="choice" type="button" onclick={() => pickWidget(a)}>
-            <TileIcon icon="catalog:{a.icon}" name={a.name} size={36} />
-            <span><strong>{a.label?.[locale] ?? a.name}</strong><small>{a.description[locale]}</small></span>
-          </button>
-        {/each}
-      </div>
-    {/if}
     {#if matches.length}
       <h3 class="group">{t.pickApps}</h3>
       <div class="choices">
@@ -428,7 +419,7 @@
         {/each}
       </div>
     {/if}
-    {#if query.trim() && !candidateUrl && !matches.length && !siteMatches.length && !widgetMatches.length}
+    {#if !candidateUrl && !matches.length && !siteMatches.length}
       <p class="none">{t.noResults}</p>
     {/if}
   {:else if step === 'suggest'}
@@ -498,26 +489,24 @@
         <label for="tile-name">{t.name}</label>
         <input id="tile-name" class="input" bind:value={form.name} required maxlength="80" />
       </div>
-      {#if !builtin}
-        <div class="field">
-          <label for="tile-url">{t.url}</label>
-          <input
-            id="tile-url"
-            class="input"
-            type="url"
-            bind:value={form.url}
-            required
-            spellcheck="false"
-            autocapitalize="none"
-            aria-describedby={hint ? 'tile-url-hint' : undefined}
-          />
-          {#if hint}<span class="hint" id="tile-url-hint">{hint}</span>{/if}
-        </div>
-        <div class="field">
-          <label for="tile-description">{t.description} <span class="optional">({t.optional})</span></label>
-          <input id="tile-description" class="input" bind:value={form.description} maxlength="200" />
-        </div>
-      {/if}
+      <div class="field">
+        <label for="tile-url">{t.url} {#if feed}<span class="optional">({t.optional})</span>{/if}</label>
+        <input
+          id="tile-url"
+          class="input"
+          type="url"
+          bind:value={form.url}
+          required={!feed}
+          spellcheck="false"
+          autocapitalize="none"
+          aria-describedby={urlHint ? 'tile-url-hint' : undefined}
+        />
+        {#if urlHint}<span class="hint" id="tile-url-hint">{urlHint}</span>{/if}
+      </div>
+      <div class="field">
+        <label for="tile-description">{t.description} <span class="optional">({t.optional})</span></label>
+        <input id="tile-description" class="input" bind:value={form.description} maxlength="200" />
+      </div>
       {#if sections.length > 1}
         <div class="field">
           <label for="tile-section">{t.section}</label>
@@ -526,18 +515,15 @@
           </select>
         </div>
       {/if}
-      {#if !builtin}
-        <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
-        {#if admin}
-          <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
-        {/if}
+      <label class="check"><input type="checkbox" bind:checked={form.new_tab} /> {t.newTab}</label>
+      {#if admin}
+        <label class="check"><input type="checkbox" bind:checked={form.status} /> {t.statusCheck}</label>
       {/if}
 
-      {#if builtin && appApi}
+      {#if admin && feed && appApi}
         <fieldset class="data">
-          <legend>{t.widgetSettings}</legend>
+          <legend>{t.feedSettings}</legend>
           <p class="hint">{appApi.key_help[locale]}</p>
-          {#if appApi.least_privilege[locale]}<p class="hint">{appApi.least_privilege[locale]}</p>{/if}
           {#each appApi.fields as field (field.id)}{@render fieldInput(field)}{/each}
         </fieldset>
       {:else if admin && app && appApi}
@@ -616,7 +602,7 @@
         </fieldset>
       {/if}
 
-      {#if admin && !builtin}
+      {#if admin && !feed}
         <details bind:open={advancedOpen}>
           <summary>{t.advanced}</summary>
           <div class="field">
@@ -676,17 +662,13 @@
         maxlength="2000"
         bind:value={fields[field.id]}
         placeholder={field.placeholder}
-        spellcheck={field.id === 'text'}
+        spellcheck="false"
       ></textarea>
-    {:else if field.input === 'choice'}
-      <select id="api-{field.id}" class="input" bind:value={fields[field.id]}>
-        {#each field.choices ?? [] as choice (choice.id)}<option value={choice.id}>{choice.label[locale]}</option>{/each}
-      </select>
     {:else}
       <input
         id="api-{field.id}"
         class="input"
-        type={field.input === 'date' ? 'date' : 'text'}
+        type="text"
         bind:value={fields[field.id]}
         placeholder={field.placeholder}
         autocomplete="off"
@@ -710,6 +692,17 @@
 {/snippet}
 
 <style>
+  .find {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .find input {
+    flex: 3 1 240px;
+  }
+  .find select {
+    flex: 1 1 200px;
+  }
   .choices {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

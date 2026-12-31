@@ -1,0 +1,19 @@
+id = "netalertx"
+name = "NetAlertX"
+category = "network"
+website = "https://netalertx.com"
+icon = "netalertx"
+keywords = ["intrus", "intruders", "appareils", "devices", "wifi", "scan", "pi.alert"]
+description = { fr = "Détection des appareils sur votre réseau", en = "Device detection on your network" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 20211
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

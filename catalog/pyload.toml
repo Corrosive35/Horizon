@@ -1,0 +1,19 @@
+id = "pyload"
+name = "pyLoad"
+category = "downloads"
+website = "https://pyload.net"
+icon = "pyload"
+keywords = ["téléchargement direct", "direct download", "ddl", "hébergeurs", "hosters"]
+description = { fr = "Téléchargement direct", en = "Direct download manager" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

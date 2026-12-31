@@ -1,0 +1,19 @@
+id = "dispatcharr"
+name = "Dispatcharr"
+category = "media"
+website = "https://github.com/Dispatcharr/Dispatcharr"
+icon = "dispatcharr"
+keywords = ["iptv", "m3u", "epg", "chaînes", "channels", "proxy"]
+description = { fr = "Gestion de flux IPTV et de guides TV", en = "IPTV stream and TV guide management" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 9191
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

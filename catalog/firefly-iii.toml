@@ -1,0 +1,19 @@
+id = "firefly-iii"
+name = "Firefly III"
+category = "daily"
+website = "https://www.firefly-iii.org"
+icon = "firefly-iii"
+keywords = ["budget", "finances", "comptes", "accounts", "banque", "bank", "argent", "money"]
+description = { fr = "Suivi des finances personnelles", en = "Personal finance manager" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

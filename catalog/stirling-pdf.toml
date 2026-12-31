@@ -1,0 +1,19 @@
+id = "stirling-pdf"
+name = "Stirling PDF"
+category = "tools"
+website = "https://www.stirlingpdf.com"
+icon = "stirling-pdf"
+keywords = ["pdf", "fusion", "merge", "conversion", "signature", "ocr"]
+description = { fr = "Boîte à outils PDF", en = "PDF toolbox" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,19 @@
+id = "jackett"
+name = "Jackett"
+category = "downloads"
+website = "https://github.com/Jackett/Jackett"
+icon = "jackett"
+keywords = ["indexeurs", "indexers", "trackers", "torrent", "torznab"]
+description = { fr = "Recherche dans vos indexeurs torrent", en = "Search across your torrent indexers" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 9117
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

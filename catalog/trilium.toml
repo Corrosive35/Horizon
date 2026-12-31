@@ -1,0 +1,39 @@
+id = "trilium"
+name = "Trilium"
+category = "files"
+website = "https://triliumnotes.org"
+icon = "triliumnext"
+keywords = ["notes", "triliumnext", "wiki", "connaissances", "knowledge", "prise de notes"]
+description = { fr = "Base de notes hiérarchique", en = "Hierarchical note base" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/etapi"
+docs = "https://docs.triliumnotes.org"
+auth = "header"
+header = "Authorization"
+min_version = "0.94"
+key_help = { fr = "Dans Trilium : Options › ETAPI › Create new ETAPI token.", en = "In Trilium: Options › ETAPI › Create new ETAPI token." }
+least_privilege = { fr = "Un jeton ETAPI donne accès à toutes les notes : Horizon le chiffre et ne lit que des totaux.", en = "An ETAPI token gives access to every note: Horizon encrypts it and only reads totals." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton ETAPI", en = "ETAPI token" }
+secret = true
+
+[[widgets]]
+id = "notes"
+name = { fr = "Notes et taille de la base", en = "Notes and database size" }
+refresh = "slow"

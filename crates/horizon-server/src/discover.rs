@@ -22,13 +22,26 @@ const CONTAINERS_OLD: &str = "query { docker { containers { names image ports { 
 
 /// Images dont le nom ne contient pas l'identifiant de la fiche.
 const ALIASES: &[(&str, &str)] = &[
+    ("actual-server", "actual-budget"),
     ("adguardhome", "adguard-home"),
+    ("calibre-web-automated", "calibre-web"),
     ("changedetection.io", "changedetection"),
+    ("crafty-4", "crafty-controller"),
+    ("dns-server", "technitium-dns"),
+    ("element-web", "element"),
+    ("jdownloader-2", "jdownloader"),
     ("jellyseerr", "seerr"),
     ("overseerr", "seerr"),
     ("nginxproxymanager", "nginx-proxy-manager"),
+    ("pgadmin4", "pgadmin"),
     ("pms-docker", "plex"),
+    ("pyload-ng", "pyload"),
     ("qobuzdlx.web", "qbdl-web"),
+    ("rdtclient", "rdt-client"),
+    ("recipes", "tandoor"),
+    ("rtorrent-rutorrent", "rutorrent"),
+    ("s-pdf", "stirling-pdf"),
+    ("seafile-mc", "seafile"),
     ("transmission-openvpn", "transmission"),
     ("wud", "whats-up-docker"),
 ];

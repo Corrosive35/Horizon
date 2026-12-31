@@ -1,0 +1,19 @@
+id = "ersatztv"
+name = "ErsatzTV"
+category = "media"
+website = "https://ersatztv.org"
+icon = "ersatztv"
+keywords = ["iptv", "chaînes", "channels", "tv", "télé", "plex", "jellyfin"]
+description = { fr = "Vos propres chaînes de télévision", en = "Your own TV channels" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8409
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -76,11 +76,6 @@ pub struct Row {
     /// Date telle que la source l'écrit : le navigateur la convertit dans le fuseau et la langue de la personne.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub until: Option<String>,
-    /// Fuseau de `at` et `until` quand ils n'en portent pas (agendas).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tz: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_day: bool,
     /// Clé de l'affiche, servie par `/api/tiles/{id}/poster/{clé}` : le navigateur ne connaît ni l'adresse ni la clé
@@ -209,7 +204,7 @@ fn percent(part: f64, total: f64) -> Option<f64> {
 }
 
 /// Date civile (année, mois, jour) d'un nombre de jours depuis l'époque Unix (algorithme de H. Hinnant).
-pub fn civil(days: i64) -> (i64, i64, i64) {
+fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -220,16 +215,6 @@ pub fn civil(days: i64) -> (i64, i64, i64) {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     (year, month, day)
-}
-
-/// L'inverse de `civil`.
-pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 pub fn ymd(days: i64) -> String {
@@ -259,10 +244,6 @@ mod tests {
         assert_eq!(ymd(11_016), "2000-02-29");
         assert_eq!(ymd(20_804), "2026-12-17");
         assert_eq!(ymd(-1), "1969-12-31");
-        for days in [-1, 0, 11_016, 20_804, 30_000] {
-            let (y, m, d) = civil(days);
-            assert_eq!(days_from_civil(y, m, d), days);
-        }
     }
 
     #[test]

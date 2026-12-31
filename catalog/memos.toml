@@ -1,0 +1,19 @@
+id = "memos"
+name = "Memos"
+category = "files"
+website = "https://usememos.com"
+icon = "memos"
+keywords = ["notes", "mémos", "journal", "pense-bête", "markdown"]
+description = { fr = "Notes rapides", en = "Quick notes" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5230
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

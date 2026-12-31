@@ -1,0 +1,44 @@
+id = "peanut"
+name = "PeaNUT"
+category = "monitoring"
+website = "https://github.com/Brandawg93/PeaNUT"
+icon = "peanut"
+keywords = ["onduleur", "ups", "nut", "batterie", "battery", "courant", "power"]
+description = { fr = "Suivi d'onduleurs par Network UPS Tools", en = "UPS monitoring through Network UPS Tools" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://github.com/Brandawg93/PeaNUT#api"
+auth = "basic"
+key_help = { fr = "Le compte de PeaNUT. Laissez ces champs vides si AUTH_DISABLED vaut true.", en = "The PeaNUT account. Leave these fields empty if AUTH_DISABLED is true." }
+least_privilege = { fr = "PeaNUT n'a qu'un compte : Horizon chiffre le mot de passe et ne l'utilise qu'en lecture.", en = "PeaNUT has a single account: Horizon encrypts the password and only uses it to read." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+optional = true
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "ups"
+name = { fr = "Onduleur", en = "UPS" }

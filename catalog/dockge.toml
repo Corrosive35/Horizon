@@ -1,0 +1,19 @@
+id = "dockge"
+name = "Dockge"
+category = "server"
+website = "https://dockge.kuma.pet"
+icon = "dockge"
+keywords = ["docker", "compose", "stacks", "conteneurs", "containers"]
+description = { fr = "Gestion de stacks Docker Compose", en = "Docker Compose stack manager" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5001
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

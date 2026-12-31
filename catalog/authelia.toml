@@ -1,0 +1,19 @@
+id = "authelia"
+name = "Authelia"
+category = "security"
+website = "https://www.authelia.com"
+icon = "authelia"
+keywords = ["sso", "connexion", "sign-in", "2fa", "oidc", "double authentification"]
+description = { fr = "Portail de connexion et double authentification", en = "Sign-in portal and two-factor authentication" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 9091
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

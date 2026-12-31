@@ -1,0 +1,19 @@
+id = "outline"
+name = "Outline"
+category = "files"
+website = "https://www.getoutline.com"
+icon = "outline"
+keywords = ["wiki", "documentation", "notes", "équipe", "team", "connaissances", "knowledge"]
+description = { fr = "Base de connaissances d'équipe", en = "Team knowledge base" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

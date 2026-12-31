@@ -1,0 +1,19 @@
+id = "openmediavault"
+name = "openmediavault"
+category = "server"
+website = "https://www.openmediavault.org"
+icon = "openmediavault"
+keywords = ["nas", "omv", "stockage", "storage", "raid", "debian"]
+description = { fr = "Système pour NAS", en = "NAS operating system" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

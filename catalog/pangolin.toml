@@ -1,0 +1,20 @@
+id = "pangolin"
+name = "Pangolin"
+category = "network"
+website = "https://pangolin.net"
+icon = "pangolin"
+keywords = ["tunnel", "reverse proxy", "wireguard", "cloudflare", "accès distant", "remote access"]
+description = { fr = "Accès distant à vos applications par tunnel", en = "Remote access to your apps through a tunnel" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "https"
+port = 443
+path = "/"
+hint = { fr = "Utilisez le nom de domaine du tableau de bord de Pangolin.", en = "Use the domain name of the Pangolin dashboard." }
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

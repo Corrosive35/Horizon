@@ -1,0 +1,19 @@
+id = "searxng"
+name = "SearXNG"
+category = "tools"
+website = "https://docs.searxng.org"
+icon = "searxng"
+keywords = ["recherche", "search", "moteur", "engine", "vie privée", "privacy"]
+description = { fr = "Métamoteur de recherche respectueux de la vie privée", en = "Privacy-respecting metasearch engine" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -14,7 +14,7 @@ use crate::app::AppState;
 use crate::catalog::{self, Catalog};
 use crate::db::{DbError, now_ms};
 use crate::secrets::Secrets;
-use crate::{users, widgets};
+use crate::{feed, users};
 
 const BOARD_NAME_MAX: usize = 40;
 const SECTION_NAME_MAX: usize = 60;
@@ -466,29 +466,19 @@ pub(crate) struct ValidTile {
     status: bool,
     probe_url: Option<String>,
     integration: Option<ValidIntegration>,
-    builtin: bool,
-    member: bool,
 }
 
 impl ValidTile {
-    /// Tuile d'un utilisateur : un simple lien, ou un widget qui ne lit aucune adresse saisie. Statut, adresse interne
-    /// et connexion à une API feraient appeler par le serveur des adresses choisies par quelqu'un qui n'est pas
-    /// administrateur.
-    fn for_member(self) -> Result<Self, ApiError> {
-        if self.builtin && !self.member {
-            return Err(ApiError::new(
-                StatusCode::FORBIDDEN,
-                "forbidden",
-                "Ce widget est réservé aux administrateurs.",
-            ));
-        }
-        Ok(Self {
+    /// Tuile d'un utilisateur : un simple lien. Statut, adresse interne et connexion à une API feraient appeler par le
+    /// serveur des adresses choisies par quelqu'un qui n'est pas administrateur.
+    fn link_only(self) -> Self {
+        Self {
             status: false,
             probe_url: None,
-            integration: self.integration.filter(|_| self.member),
+            integration: None,
             access: None,
             ..self
-        })
+        }
     }
 }
 
@@ -502,21 +492,7 @@ fn valid_url(raw: &str) -> Option<String> {
 fn valid_field(field: &catalog::Field, value: &str) -> bool {
     let multiline = field.input.as_deref() == Some("multiline");
     let printable = |c: char| !c.is_control() || (multiline && matches!(c, '\n' | '\t'));
-    let shape = match field.input.as_deref() {
-        Some("date") => valid_date(value),
-        Some("choice") => field.choices.iter().any(|c| c.id == value),
-        _ => true,
-    };
-    value.chars().count() <= FIELD_MAX && value.chars().all(printable) && (value.is_empty() || shape)
-}
-
-/// `AAAA-MM-JJ`, date réelle.
-fn valid_date(value: &str) -> bool {
-    let mut parts = value.splitn(3, '-').map(|p| p.parse::<i64>().unwrap_or(0));
-    let (Some(year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
-        return false;
-    };
-    (1970..=9999).contains(&year) && widgets::ymd(widgets::days_from_civil(year, month, day)) == value
+    value.chars().count() <= FIELD_MAX && value.chars().all(printable)
 }
 
 fn validate_integration(req: IntegrationRequest, app: Option<&catalog::App>) -> Result<ValidIntegration, ApiError> {
@@ -580,8 +556,8 @@ fn validate_integration(req: IntegrationRequest, app: Option<&catalog::App>) -> 
             ));
         }
     }
-    if app.builtin {
-        crate::builtin::check(&app.id, &clear, &secrets)?;
+    if app.is_feed() {
+        feed::check(clear.get(feed::FIELD).map_or("", String::as_str))?;
     }
     Ok(ValidIntegration {
         clear,
@@ -694,24 +670,18 @@ pub(crate) fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<Valid
         ),
         None => None,
     };
-    let builtin = app.is_some_and(|a| a.builtin);
-    let url = if builtin {
-        String::new()
-    } else {
-        valid_url(&req.url).ok_or_else(url_error)?
+    let integration = req.integration.map(|i| validate_integration(i, app)).transpose()?;
+    // Sans adresse, une tuile RSS ouvre le site de son premier flux.
+    let feeds = integration.as_ref().filter(|_| app.is_some_and(|a| a.is_feed()));
+    let site = feeds.and_then(|i| feed::site(i.clear.get(feed::FIELD)?));
+    let url = match site.filter(|_| req.url.trim().is_empty()) {
+        Some(site) => site,
+        None => valid_url(&req.url).ok_or_else(url_error)?,
     };
-    let probe = req.probe_url.as_deref().map(str::trim);
-    let probe_url = match probe.filter(|u| !u.is_empty() && !builtin) {
+    let probe_url = match req.probe_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
         Some(raw) => Some(valid_url(raw).ok_or_else(url_error)?),
         None => None,
     };
-    let integration = req.integration.map(|i| validate_integration(i, app)).transpose()?;
-    if builtin && integration.is_none() {
-        return Err(ApiError::invalid(
-            "field_required",
-            "Renseignez tous les champs de connexion.",
-        ));
-    }
     let icon = req.icon.filter(|i| !i.is_empty());
     let icon_ok = match icon.as_deref() {
         None => true,
@@ -730,9 +700,7 @@ pub(crate) fn validate_tile(req: TileRequest, catalog: &Catalog) -> Result<Valid
         name,
         url,
         description,
-        status: !builtin && req.status.unwrap_or(app_id.is_some()),
-        member: app.is_some_and(|a| a.member),
-        builtin,
+        status: req.status.unwrap_or(app_id.is_some()),
         app_id,
         icon,
         new_tab: req.new_tab,
@@ -760,7 +728,7 @@ async fn create_tile(
     let (user, admin, audience) = editor.split();
     let mut t = validate_tile(req, &state.catalog)?;
     if !admin {
-        t = t.for_member()?;
+        t = t.link_only();
     }
     let secrets = Arc::clone(&state.secrets);
     mutate(&state, audience, move |tx| {
@@ -810,7 +778,7 @@ async fn update_tile(
     let (user, admin, audience) = editor.split();
     let mut t = validate_tile(req, &state.catalog)?;
     if !admin {
-        t = t.for_member()?;
+        t = t.link_only();
     }
     let secrets = Arc::clone(&state.secrets);
     mutate(&state, audience, move |tx| {
@@ -1288,13 +1256,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
         apply_own_layout(conn, user, &mut boards, &mut sections, &mut tiles)?;
     }
 
-    // Un utilisateur règle les widgets de ses propres sections ; ces champs ne contiennent jamais de secret.
-    let editable: HashSet<i64> = sections
-        .iter()
-        .filter(|(_, _, _, s)| s.editable)
-        .map(|(_, _, _, s)| s.id)
-        .collect();
-    if !editable.is_empty() {
+    if matches!(audience, Audience::Admin) {
         let mut integrations: HashMap<i64, IntegrationView> = conn
             .prepare(
                 "SELECT tile_id, fields, widgets, self_signed, tls_pin IS NOT NULL, actions, favorites, length(secret) = 0
@@ -1315,7 +1277,7 @@ pub(crate) fn load(conn: &Connection, audience: &Audience) -> Result<Dashboard, 
                 ))
             })?
             .collect::<Result<_, _>>()?;
-        for (_, tile) in tiles.iter_mut().filter(|(section, _)| editable.contains(section)) {
+        for (_, tile) in &mut tiles {
             tile.integration = integrations.remove(&tile.id);
         }
     }

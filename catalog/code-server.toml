@@ -1,0 +1,19 @@
+id = "code-server"
+name = "code-server"
+category = "dev"
+website = "https://github.com/coder/code-server"
+icon = "vscode"
+keywords = ["vscode", "visual studio code", "éditeur", "editor", "ide"]
+description = { fr = "VS Code dans le navigateur", en = "VS Code in the browser" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8443
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,20 @@
+id = "synology-dsm"
+name = "Synology DSM"
+category = "server"
+website = "https://www.synology.com/dsm"
+icon = "synology-dsm"
+keywords = ["nas", "diskstation", "stockage", "storage", "raid"]
+description = { fr = "Système des NAS Synology", en = "Synology NAS operating system" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "https"
+port = 5001
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

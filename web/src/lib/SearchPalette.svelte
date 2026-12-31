@@ -14,9 +14,7 @@
 
   const all = $derived(
     boards.flatMap((b) =>
-      b.sections.flatMap((s) =>
-        s.tiles.filter((tile) => tile.url).map((tile) => ({ tile, board: boards.length > 1 ? b.name : '' })),
-      ),
+      b.sections.flatMap((s) => s.tiles.map((tile) => ({ tile, board: boards.length > 1 ? b.name : '' }))),
     ),
   );
   const results = $derived.by(() => {

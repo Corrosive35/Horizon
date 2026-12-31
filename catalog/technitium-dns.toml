@@ -1,0 +1,37 @@
+id = "technitium-dns"
+name = "Technitium DNS"
+category = "network"
+website = "https://technitium.com/dns/"
+icon = "technitium"
+keywords = ["dns", "blocage", "blocking", "publicité", "ads", "bloqueur", "résolveur", "resolver"]
+description = { fr = "Serveur DNS avec blocage des publicités", en = "DNS server with ad blocking" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 5380
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/TechnitiumSoftware/DnsServer/blob/master/APIDOCS.md"
+auth = "bearer"
+min_version = "15.0"
+key_help = { fr = "Dans Technitium : Administration › Sessions › Create Token.", en = "In Technitium: Administration › Sessions › Create Token." }
+least_privilege = { fr = "Le jeton a les droits de son utilisateur : créez-en un qui ne voit que le tableau de bord (Dashboard : View).", en = "The token has the rights of its user: create one that can only view the dashboard (Dashboard: View)." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "stats"
+name = { fr = "Requêtes des 24 dernières heures", en = "Queries in the last 24 hours" }

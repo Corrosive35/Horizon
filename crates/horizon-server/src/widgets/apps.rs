@@ -345,6 +345,47 @@ pub fn plan(app: &str, widget: &str, ctx: &Ctx) -> Option<Plan> {
         ("c411", "transfer") => one("/user/profile", c411_transfer),
         ("c411", "freeleech") => one("/user/profile", c411_freeleech),
         ("c411", "account") => one("/user/profile", c411_account),
+        ("jellystat", "views") => one("/getViewsByLibraryType?days=30", jellystat_views),
+        ("photoprism", "library") => one("/config", photoprism_library),
+        ("calibre-web", "library") => one("/stats", calibre_web_library),
+        ("kapowarr", "library") => one("/volumes/stats", kapowarr_library),
+        ("wizarr", "invitations") => one("/status", wizarr_invitations),
+        ("linkding", "bookmarks") => Some(Plan {
+            requests: vec![get("/bookmarks/?limit=1"), get("/bookmarks/?limit=1&q=%21unread")],
+            parse: linkding_bookmarks,
+        }),
+        ("bookstack", "content") => Some(Plan {
+            requests: vec![get("/books?count=1"), get("/pages?count=1")],
+            parse: bookstack_content,
+        }),
+        ("trilium", "notes") => one("/metrics?format=json", trilium_notes),
+        ("tandoor", "today") => {
+            let day = ymd(ctx.today);
+            one(format!("/meal-plan/?from_date={day}&to_date={day}"), mealie_today)
+        }
+        ("tandoor", "recipes") => one("/recipe/?page_size=1", tandoor_recipes),
+        ("grocy", "stock") => one("/stock/volatile", grocy_stock),
+        ("homebox", "inventory") => one("/groups/statistics", homebox_inventory),
+        ("homebridge", "status") => Some(Plan {
+            requests: vec![get("/status/homebridge"), get("/status/homebridge/child-bridges")],
+            parse: homebridge_status,
+        }),
+        ("evcc", "power") => one("/state", evcc_power),
+        ("mainsail" | "fluidd", "printer") => one("/server/info", klipper_printer),
+        ("mainsail" | "fluidd", "job") => one(
+            "/printer/objects/query?print_stats&display_status&virtual_sdcard",
+            klipper_job,
+        ),
+        ("octoprint", "job") => one("/job", octoprint_job),
+        ("netdata", "alarms") => one("/info", netdata_alarms),
+        ("prometheus", "targets") => one("/targets?state=active", prometheus_targets),
+        ("prometheus", "alerts") => one("/alerts", prometheus_alerts),
+        ("peanut", "ups") => one("/devices", peanut_ups),
+        ("cup", "updates") => one("/json", cup_updates),
+        ("kopia", "sources") => one("/sources", kopia_sources),
+        ("technitium-dns", "stats") => one("/dashboard/stats/get?type=LastDay&utc=true", technitium_stats),
+        ("netbird", "peers") => one("/peers", netbird_peers),
+        ("jenkins", "jobs") => one("/json?tree=jobs%5Bname,color%5D", jenkins_jobs),
         _ => None,
     }
 }
@@ -779,8 +820,10 @@ fn pbs_tasks(r: &[Value]) -> Option<Vec<Stat>> {
     ])
 }
 
+/// Mealie et Tandoor : une liste, ou une page (`items`, `results`).
 fn mealie_today(r: &[Value]) -> Option<Vec<Stat>> {
-    let entries = r[0].as_array().or_else(|| r[0]["items"].as_array())?;
+    let lists = [&r[0], &r[0]["items"], &r[0]["results"]];
+    let entries = lists.into_iter().find_map(Value::as_array)?;
     let names: Vec<&str> = entries
         .iter()
         .filter_map(|e| text(e, "/recipe/name").or_else(|| text(e, "/title")))
@@ -2129,6 +2172,325 @@ fn ollama_models(r: &[Value]) -> Option<Vec<Stat>> {
     ])
 }
 
+fn jellystat_views(r: &[Value]) -> Option<Vec<Stat>> {
+    let mut stats = vec![
+        Stat::count("Films (30 j)", "Movies (30 d)", num(&r[0], "/Movie")?),
+        Stat::count("Séries (30 j)", "Shows (30 d)", num(&r[0], "/Series")?),
+    ];
+    let songs = num(&r[0], "/Audio").unwrap_or_default();
+    if songs > 0.0 {
+        stats.push(Stat::count("Musique (30 j)", "Music (30 d)", songs));
+    }
+    Some(stats)
+}
+
+fn photoprism_library(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Photos", "Photos", num(&r[0], "/count/photos")?),
+        Stat::count("Vidéos", "Videos", num(&r[0], "/count/videos")?),
+        Stat::count("Albums", "Albums", num(&r[0], "/count/albums")?),
+    ])
+}
+
+fn calibre_web_library(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Livres", "Books", num(&r[0], "/books")?),
+        Stat::count("Auteurs", "Authors", num(&r[0], "/authors")?),
+        Stat::count("Séries", "Series", num(&r[0], "/series")?),
+    ])
+}
+
+fn kapowarr_library(r: &[Value]) -> Option<Vec<Stat>> {
+    let stats = &r[0]["result"];
+    Some(vec![
+        Stat::count("Volumes", "Volumes", num(stats, "/volumes")?),
+        Stat::count("Numéros", "Issues", num(stats, "/downloaded_issues")?),
+        Stat::new("Taille", "Size", num(stats, "/total_file_size")?, Unit::Bytes),
+    ])
+}
+
+fn wizarr_invitations(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Utilisateurs", "Users", num(&r[0], "/users")?),
+        Stat::count("Invitations en attente", "Pending invitations", num(&r[0], "/pending")?),
+    ])
+}
+
+fn linkding_bookmarks(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Favoris", "Bookmarks", num(&r[0], "/count")?),
+        Stat::count("Non lus", "Unread", num(&r[1], "/count")?),
+    ])
+}
+
+fn bookstack_content(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Livres", "Books", num(&r[0], "/total")?),
+        Stat::count("Pages", "Pages", num(&r[1], "/total")?),
+    ])
+}
+
+fn trilium_notes(r: &[Value]) -> Option<Vec<Stat>> {
+    let mut stats = vec![Stat::count("Notes", "Notes", num(&r[0], "/database/activeNotes")?)];
+    if let Some(size) = num(&r[0], "/statistics/databaseSizeBytes") {
+        stats.push(Stat::new("Base", "Database", size, Unit::Bytes));
+    }
+    Some(stats)
+}
+
+fn tandoor_recipes(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![Stat::count("Recettes", "Recipes", num(&r[0], "/count")?)])
+}
+
+/// `overdue` : date de durabilité dépassée ; `expired` : date limite dépassée. Un produit n'est que dans une liste.
+fn grocy_stock(r: &[Value]) -> Option<Vec<Stat>> {
+    let past = len(&r[0], "/overdue_products")? + len(&r[0], "/expired_products")?;
+    let missing = len(&r[0], "/missing_products")?;
+    Some(vec![
+        Stat::count("À consommer", "Due soon", len(&r[0], "/due_products")?),
+        Stat::count("Date dépassée", "Past date", past).tone_if(past > 0.0, Tone::Bad),
+        Stat::count("Manquants", "Missing", missing).tone_if(missing > 0.0, Tone::Warn),
+    ])
+}
+
+fn homebox_inventory(r: &[Value]) -> Option<Vec<Stat>> {
+    Some(vec![
+        Stat::count("Objets", "Items", num(&r[0], "/totalItems")?),
+        Stat::count("Lieux", "Locations", num(&r[0], "/totalLocations")?),
+        Stat::count("Sous garantie", "Under warranty", num(&r[0], "/totalWithWarranty")?),
+    ])
+}
+
+fn homebridge_status(r: &[Value]) -> Option<Vec<Stat>> {
+    let (fr, en, tone) = match text(&r[0], "/status")? {
+        "down" => ("arrêté", "down", Tone::Bad),
+        "pending" => ("démarrage", "starting", Tone::Warn),
+        _ => ("en marche", "running", Tone::Good),
+    };
+    let mut stats = vec![state("Homebridge", "Homebridge", fr, en).tone(tone)];
+    let children = r[1].as_array()?;
+    if !children.is_empty() {
+        let up = children.iter().filter(|c| c["status"] == "ok").count();
+        stats.push(ratio("Passerelles filles", "Child bridges", up, children.len()));
+    }
+    Some(stats)
+}
+
+/// Puissance en watts, en kilowatts à partir de 1 000. L'ajout de zéro évite « -0 W ».
+fn power(fr: &'static str, en: &'static str, watts: f64) -> Stat {
+    if watts.abs() < 1000.0 {
+        let value = format!("{} W", watts.round() + 0.0);
+        return state(fr, en, &value, &value);
+    }
+    let value = format!("{:.1} kW", watts / 1000.0);
+    state(fr, en, &value.replace('.', ","), &value)
+}
+
+/// Les anciennes versions d'evcc placent l'état sous `result`, et la puissance du réseau dans `gridPower`.
+fn evcc_power(r: &[Value]) -> Option<Vec<Stat>> {
+    let site = r[0].get("result").unwrap_or(&r[0]);
+    let mut stats = Vec::new();
+    if let Some(solar) = num(site, "/pvPower") {
+        stats.push(power("Solaire", "Solar", solar));
+    }
+    if let Some(grid) = num(site, "/grid/power").or_else(|| num(site, "/gridPower")) {
+        stats.push(power("Réseau", "Grid", grid));
+    }
+    stats.push(power("Maison", "Home", num(site, "/homePower")?));
+    let points = site["loadpoints"].as_array()?;
+    let charging = points.iter().filter_map(|p| num(p, "/chargePower")).sum();
+    stats.push(power("Recharge", "Charging", charging));
+    Some(stats)
+}
+
+/// Moonraker répond même quand Klipper, donc l'imprimante, est éteint.
+fn klipper_printer(r: &[Value]) -> Option<Vec<Stat>> {
+    let (fr, en, tone) = match text(&r[0], "/result/klippy_state")? {
+        "ready" => ("prête", "ready", Tone::Good),
+        "startup" => ("démarrage", "starting", Tone::Warn),
+        "disconnected" => ("éteinte", "off", Tone::Warn),
+        "shutdown" => ("arrêt d'urgence", "shut down", Tone::Bad),
+        _ => ("erreur", "error", Tone::Bad),
+    };
+    Some(vec![state("Imprimante", "Printer", fr, en).tone(tone)])
+}
+
+fn klipper_job(r: &[Value]) -> Option<Vec<Stat>> {
+    let status = r[0].pointer("/result/status")?;
+    let printing = text(status, "/print_stats/state")?;
+    let (fr, en) = match printing {
+        "printing" => ("en cours", "printing"),
+        "paused" => ("en pause", "paused"),
+        "complete" => ("terminée", "complete"),
+        "cancelled" => ("annulée", "cancelled"),
+        "error" => ("en erreur", "failed"),
+        _ => ("aucune", "none"),
+    };
+    let mut stats = vec![state("Impression", "Print", fr, en).tone_if(printing == "error", Tone::Bad)];
+    let progress = num(status, "/display_status/progress").or_else(|| num(status, "/virtual_sdcard/progress"));
+    if let Some(progress) = progress.filter(|_| matches!(printing, "printing" | "paused")) {
+        stats.push(Stat::new("Avancement", "Progress", progress * 100.0, Unit::Percent));
+    }
+    Some(stats)
+}
+
+/// `state` est une phrase en anglais, « Offline after error » par exemple.
+fn octoprint_job(r: &[Value]) -> Option<Vec<Stat>> {
+    let raw = text(&r[0], "/state")?;
+    let lower = raw.to_lowercase();
+    let is = |start: &str| lower.starts_with(start);
+    let (fr, en, tone) = if is("printing") {
+        ("impression", "printing", Tone::Good)
+    } else if is("operational") {
+        ("prête", "ready", Tone::Good)
+    } else if is("paus") {
+        ("en pause", "paused", Tone::Warn)
+    } else if is("offline") {
+        ("éteinte", "off", Tone::Warn)
+    } else {
+        (raw, raw, Tone::Warn)
+    };
+    let mut stats = vec![state("Imprimante", "Printer", fr, en).tone(tone)];
+    if is("printing") || is("paus") {
+        if let Some(done) = num(&r[0], "/progress/completion") {
+            stats.push(Stat::new("Avancement", "Progress", done, Unit::Percent));
+        }
+        if let Some(left) = num(&r[0], "/progress/printTimeLeft") {
+            stats.push(Stat::text("Reste", "Left", format!("{} min", (left / 60.0).round())));
+        }
+    }
+    Some(stats)
+}
+
+fn netdata_alarms(r: &[Value]) -> Option<Vec<Stat>> {
+    let critical = num(&r[0], "/alarms/critical")?;
+    let warning = num(&r[0], "/alarms/warning")?;
+    Some(vec![
+        Stat::count("Critiques", "Critical", critical).tone_if(critical > 0.0, Tone::Bad),
+        Stat::count("Avertissements", "Warnings", warning).tone_if(warning > 0.0, Tone::Warn),
+    ])
+}
+
+fn prometheus_targets(r: &[Value]) -> Option<Vec<Stat>> {
+    let targets = r[0].pointer("/data/activeTargets")?.as_array()?;
+    let up = targets.iter().filter(|t| t["health"] == "up").count();
+    Some(vec![ratio("Cibles en ligne", "Targets up", up, targets.len())])
+}
+
+fn prometheus_alerts(r: &[Value]) -> Option<Vec<Stat>> {
+    let alerts = r[0].pointer("/data/alerts")?.as_array()?;
+    let firing = alerts.iter().filter(|a| a["state"] == "firing").count() as f64;
+    Some(vec![
+        Stat::count("Alertes", "Alerts", firing).tone_if(firing > 0.0, Tone::Bad),
+    ])
+}
+
+/// `ups.status` réunit plusieurs codes de NUT : `OL CHRG` (sur secteur, en charge), `OB DISCHRG` (sur batterie), `LB`
+/// (batterie faible). De plusieurs onduleurs, celui qui n'est plus sur secteur est montré.
+fn peanut_ups(r: &[Value]) -> Option<Vec<Stat>> {
+    let devices = r[0].as_array()?;
+    let has = |ups: &Value, code: &str| text(ups, "/ups.status").is_some_and(|s| s.split(' ').any(|c| c == code));
+    let Some(ups) = devices.iter().find(|u| !has(u, "OL")).or_else(|| devices.first()) else {
+        return Some(vec![state("Onduleur", "UPS", "absent", "none")]);
+    };
+    let (fr, en, tone) = if has(ups, "LB") {
+        ("batterie faible", "low battery", Tone::Bad)
+    } else if has(ups, "OB") {
+        ("sur batterie", "on battery", Tone::Bad)
+    } else if has(ups, "OL") {
+        ("sur secteur", "on mains", Tone::Good)
+    } else {
+        ("inconnu", "unknown", Tone::Warn)
+    };
+    let mut stats = vec![state("Onduleur", "UPS", fr, en).tone(tone)];
+    if let Some(charge) = num(ups, "/battery.charge") {
+        stats.push(Stat::new("Batterie", "Battery", charge, Unit::Percent).tone_if(charge < 50.0, Tone::Warn));
+    }
+    if let Some(runtime) = num(ups, "/battery.runtime").filter(|s| *s > 0.0) {
+        let minutes = (runtime / 60.0).round();
+        stats.push(Stat::text("Autonomie", "Runtime", format!("{minutes} min")));
+    }
+    if let Some(load) = num(ups, "/ups.load") {
+        stats.push(Stat::new("Charge", "Load", load, Unit::Percent).tone_if(load >= 80.0, Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn cup_updates(r: &[Value]) -> Option<Vec<Stat>> {
+    let updates = num(&r[0], "/metrics/updates_available")?;
+    let mut stats = vec![
+        Stat::count("Images", "Images", num(&r[0], "/metrics/monitored_images")?),
+        Stat::count("Mises à jour", "Updates", updates).tone_if(updates > 0.0, Tone::Warn),
+    ];
+    let failing = num(&r[0], "/metrics/unknown").unwrap_or_default();
+    if failing > 0.0 {
+        stats.push(Stat::count("Vérifications en échec", "Failed checks", failing).tone(Tone::Bad));
+    }
+    Some(stats)
+}
+
+fn kopia_sources(r: &[Value]) -> Option<Vec<Stat>> {
+    let sources = r[0]["sources"].as_array()?;
+    let failing = sources
+        .iter()
+        .filter(|s| num(s, "/lastSnapshot/stats/errorCount").is_some_and(|n| n > 0.0))
+        .count() as f64;
+    let never = sources.iter().filter(|s| s["lastSnapshot"].is_null()).count() as f64;
+    let mut stats = vec![
+        Stat::count("Sources", "Sources", sources.len() as f64),
+        Stat::count("En erreur", "With errors", failing).tone_if(failing > 0.0, Tone::Bad),
+    ];
+    if never > 0.0 {
+        stats.push(Stat::count("Jamais sauvegardées", "Never backed up", never).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+fn technitium_stats(r: &[Value]) -> Option<Vec<Stat>> {
+    let stats = r[0].pointer("/response/stats")?;
+    let queries = num(stats, "/totalQueries")?;
+    let blocked = percent(num(stats, "/totalBlocked")?, queries).unwrap_or_default();
+    Some(vec![
+        Stat::count("Requêtes", "Queries", queries),
+        Stat::new("Bloquées", "Blocked", blocked, Unit::Percent),
+        Stat::count("Clients", "Clients", num(stats, "/totalClients")?),
+    ])
+}
+
+/// Un téléphone éteint n'est pas une panne : pas de couleur d'alerte.
+fn netbird_peers(r: &[Value]) -> Option<Vec<Stat>> {
+    let peers = r[0].as_array()?;
+    let connected = peers.iter().filter(|p| p["connected"] == true).count();
+    let expired = peers.iter().filter(|p| p["login_expired"] == true).count() as f64;
+    let mut stats = vec![Stat::text(
+        "Connectées",
+        "Connected",
+        format!("{connected}/{}", peers.len()),
+    )];
+    if expired > 0.0 {
+        stats.push(Stat::count("Connexions expirées", "Expired logins", expired).tone(Tone::Warn));
+    }
+    Some(stats)
+}
+
+/// Jenkins donne l'état d'un job par une couleur, suivie de `_anime` pendant un build ; un dossier n'en a pas.
+fn jenkins_jobs(r: &[Value]) -> Option<Vec<Stat>> {
+    let jobs = r[0]["jobs"].as_array()?;
+    let colors: Vec<&str> = jobs.iter().filter_map(|j| text(j, "/color")).collect();
+    let count = |test: fn(&str) -> bool| colors.iter().filter(|c| test(c)).count() as f64;
+    let failing = count(|c| c.starts_with("red"));
+    let unstable = count(|c| c.starts_with("yellow"));
+    let mut stats = vec![
+        Stat::count("Jobs", "Jobs", colors.len() as f64),
+        Stat::count("En échec", "Failing", failing).tone_if(failing > 0.0, Tone::Bad),
+    ];
+    if unstable > 0.0 {
+        stats.push(Stat::count("Instables", "Unstable", unstable).tone(Tone::Warn));
+    }
+    stats.push(Stat::count("En cours", "Running", count(|c| c.ends_with("_anime"))));
+    Some(stats)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -2887,6 +3249,133 @@ mod tests {
         let reclaimable = run("maintainerr", "reclaimable", std::slice::from_ref(&metrics));
         assert_eq!(value(&reclaimable, "Reclaimable"), 2048.0);
         assert_eq!(run("maintainerr", "cleaned", &[metrics]).len(), 1);
+    }
+
+    #[test]
+    fn libraries_and_notes() {
+        let body = json!({ "Audio": 0, "Movie": 12, "Series": 30, "Other": 1 });
+        let views = run("jellystat", "views", &[body]);
+        assert_eq!((views.len(), value(&views, "Shows (30 d)")), (2, json!(30.0)));
+        let body = json!({ "mode": "user", "count": { "photos": 900, "videos": 40, "albums": 7 } });
+        assert_eq!(value(&run("photoprism", "library", &[body]), "Photos"), 900.0);
+        let body = json!({ "books": 210, "authors": 90, "categories": 12, "series": 31 });
+        assert_eq!(value(&run("calibre-web", "library", &[body]), "Series"), 31.0);
+        let body = json!({ "error": null, "result": {
+            "volumes": 4, "monitored": 3, "issues": 80, "downloaded_issues": 62, "total_file_size": 2048,
+        } });
+        assert_eq!(value(&run("kapowarr", "library", &[body]), "Issues"), 62.0);
+        let body = json!({ "users": 5, "invites": 9, "pending": 2, "expired": 1 });
+        assert_eq!(
+            value(&run("wizarr", "invitations", &[body]), "Pending invitations"),
+            2.0
+        );
+        let page = |count: u32| json!({ "count": count, "next": null, "results": [] });
+        assert_eq!(
+            value(&run("linkding", "bookmarks", &[page(120), page(8)]), "Unread"),
+            8.0
+        );
+        assert_eq!(value(&run("tandoor", "recipes", &[page(64)]), "Recipes"), 64.0);
+        let total = |total: u32| json!({ "data": [], "total": total });
+        assert_eq!(
+            value(&run("bookstack", "content", &[total(6), total(140)]), "Pages"),
+            140.0
+        );
+        let body = json!({ "database": { "activeNotes": 512 }, "statistics": { "databaseSizeBytes": 4096 } });
+        assert_eq!(value(&run("trilium", "notes", &[body]), "Database"), 4096.0);
+    }
+
+    #[test]
+    fn household_apps() {
+        let body = json!({ "count": 1, "results": [{ "title": "", "recipe": { "name": "Tarte aux pommes" } }] });
+        let today = run("tandoor", "today", &[body]);
+        assert_eq!(value(&today, "On the menu"), "Tarte aux pommes");
+        let body = json!({ "due_products": [{}, {}], "overdue_products": [{}], "expired_products": [{}],
+            "missing_products": [] });
+        let stock = run("grocy", "stock", &[body]);
+        assert_eq!(value(&stock, "Due soon"), 2.0);
+        assert_eq!(value(&stock, "Past date"), 2.0);
+        let body = json!({ "totalItems": 48, "totalLocations": 6, "totalWithWarranty": 11, "totalItemPrice": 950.5 });
+        assert_eq!(value(&run("homebox", "inventory", &[body]), "Under warranty"), 11.0);
+        let children = json!([{ "status": "ok" }, { "status": "down" }]);
+        let homebridge = run("homebridge", "status", &[json!({ "status": "ok" }), children]);
+        assert_eq!(value(&homebridge, "Homebridge")["en"], "running");
+        assert_eq!(value(&homebridge, "Child bridges"), "1/2");
+
+        let site = json!({ "pvPower": 3240.0, "grid": { "power": -0.4 }, "homePower": 410,
+            "loadpoints": [{ "chargePower": 1500 }, { "chargePower": 900 }] });
+        let evcc = run("evcc", "power", std::slice::from_ref(&site));
+        assert_eq!(value(&evcc, "Solar"), json!({ "fr": "3,2 kW", "en": "3.2 kW" }));
+        assert_eq!(value(&evcc, "Grid")["en"], "0 W");
+        assert_eq!(value(&evcc, "Charging")["en"], "2.4 kW");
+        let older = json!({ "result": { "gridPower": 300, "homePower": 300, "loadpoints": [] } });
+        assert_eq!(value(&run("evcc", "power", &[older]), "Grid")["en"], "300 W");
+    }
+
+    #[test]
+    fn printers() {
+        let body = json!({ "result": { "klippy_connected": false, "klippy_state": "disconnected" } });
+        assert_eq!(value(&run("mainsail", "printer", &[body]), "Printer")["fr"], "éteinte");
+        let job = |state: &str| {
+            json!({ "result": { "status": {
+                "print_stats": { "state": state }, "display_status": { "progress": 0.42 },
+            } } })
+        };
+        let printing = run("fluidd", "job", &[job("printing")]);
+        assert_eq!(value(&printing, "Progress"), 42.0);
+        assert_eq!(run("fluidd", "job", &[job("standby")]).len(), 1);
+        let body = json!({ "state": "Printing", "progress": { "completion": 23.5, "printTimeLeft": 912 } });
+        let octoprint = run("octoprint", "job", &[body]);
+        assert_eq!(value(&octoprint, "Progress"), 23.5);
+        assert_eq!(value(&octoprint, "Left"), "15 min");
+        let body = json!({ "state": "Offline after error", "progress": { "completion": null } });
+        assert_eq!(value(&run("octoprint", "job", &[body]), "Printer")["en"], "off");
+    }
+
+    #[test]
+    fn monitoring_and_network() {
+        let body = json!({ "alarms": { "normal": 90, "warning": 2, "critical": 1 } });
+        assert_eq!(value(&run("netdata", "alarms", &[body]), "Critical"), 1.0);
+        let body = json!({ "data": { "activeTargets": [{ "health": "up" }, { "health": "down" }] } });
+        assert_eq!(value(&run("prometheus", "targets", &[body]), "Targets up"), "1/2");
+        let body = json!({ "data": { "alerts": [{ "state": "firing" }, { "state": "pending" }] } });
+        assert_eq!(value(&run("prometheus", "alerts", &[body]), "Alerts"), 1.0);
+
+        let body = json!([
+            { "ups.status": "OL CHRG", "battery.charge": 100 },
+            { "ups.status": "OB DISCHRG", "battery.charge": 71, "battery.runtime": 1260, "ups.load": 18 }
+        ]);
+        let ups = run("peanut", "ups", &[body]);
+        assert_eq!(value(&ups, "UPS")["en"], "on battery");
+        assert_eq!(value(&ups, "Runtime"), "21 min");
+        assert_eq!(run("peanut", "ups", &[json!([])]).len(), 1);
+
+        let body = json!({ "metrics": { "monitored_images": 20, "updates_available": 3, "unknown": 1 } });
+        let cup = run("cup", "updates", &[body]);
+        assert_eq!((value(&cup, "Updates"), cup.len()), (json!(3.0), 3));
+        let body = json!({ "sources": [
+            { "lastSnapshot": { "stats": { "errorCount": 2 } } },
+            { "lastSnapshot": { "stats": { "errorCount": 0 } } },
+            { "status": "IDLE" }
+        ] });
+        let kopia = run("kopia", "sources", &[body]);
+        assert_eq!(value(&kopia, "With errors"), 1.0);
+        assert_eq!(value(&kopia, "Never backed up"), 1.0);
+
+        let stats = json!({ "totalQueries": 200, "totalBlocked": 30, "totalClients": 6 });
+        let body = json!({ "status": "ok", "response": { "stats": stats } });
+        assert_eq!(value(&run("technitium-dns", "stats", &[body]), "Blocked"), 15.0);
+        let body =
+            json!([{ "connected": true, "login_expired": false }, { "connected": false, "login_expired": true }]);
+        let netbird = run("netbird", "peers", &[body]);
+        assert_eq!(value(&netbird, "Connected"), "1/2");
+        assert_eq!(value(&netbird, "Expired logins"), 1.0);
+        let body = json!({ "jobs": [{ "color": "red_anime" }, { "color": "blue" }, { "name": "dossier" }] });
+        let jenkins = run("jenkins", "jobs", &[body]);
+        assert_eq!(
+            (value(&jenkins, "Jobs"), value(&jenkins, "Failing")),
+            (json!(2.0), json!(1.0))
+        );
+        assert_eq!(value(&jenkins, "Running"), 1.0);
     }
 
     #[test]

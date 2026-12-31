@@ -1,0 +1,19 @@
+id = "metube"
+name = "MeTube"
+category = "downloads"
+website = "https://github.com/alexta69/metube"
+icon = "metube"
+keywords = ["youtube", "yt-dlp", "vidéo", "video", "téléchargement", "download"]
+description = { fr = "Téléchargement de vidéos avec yt-dlp", en = "Video downloads with yt-dlp" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8081
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,19 @@
+id = "nocodb"
+name = "NocoDB"
+category = "tools"
+website = "https://nocodb.com"
+icon = "nocodb"
+keywords = ["tableur", "spreadsheet", "airtable", "base de données", "database"]
+description = { fr = "Base de données en forme de tableur", en = "Database as a spreadsheet" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

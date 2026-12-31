@@ -1,0 +1,19 @@
+id = "lldap"
+name = "LLDAP"
+category = "security"
+website = "https://github.com/lldap/lldap"
+icon = "lldap"
+keywords = ["ldap", "annuaire", "directory", "utilisateurs", "users", "groupes", "groups"]
+description = { fr = "Annuaire d'utilisateurs simplifié", en = "Lightweight user directory" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 17170
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

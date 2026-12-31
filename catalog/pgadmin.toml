@@ -1,0 +1,19 @@
+id = "pgadmin"
+name = "pgAdmin"
+category = "dev"
+website = "https://www.pgadmin.org"
+icon = "pgadmin"
+keywords = ["postgresql", "postgres", "base de données", "database", "sql"]
+description = { fr = "Administration de PostgreSQL", en = "PostgreSQL administration" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

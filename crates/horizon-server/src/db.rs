@@ -20,6 +20,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0011_user_spaces.sql"),
     include_str!("../migrations/0012_admin_group.sql"),
     include_str!("../migrations/0013_user_weather.sql"),
+    include_str!("../migrations/0014_rss_tile.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -191,6 +192,28 @@ mod tests {
         assert_eq!(boards, 1);
         drop(copy);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rss_tiles_get_an_address_and_retired_tiles_go() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..13] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 13).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO sections (id, board_id, name, position) VALUES (1, 1, '', 0);
+               INSERT INTO tiles (id, section_id, position, name, url, app_id) VALUES
+                 (1, 1, 0, 'Flux', '', 'rss'), (2, 1, 1, 'Note', '', 'note'), (3, 1, 2, 'Lien', 'http://a/', NULL);
+               INSERT INTO integrations (tile_id, fields, secret, updated_ms) VALUES
+                 (1, '{"feeds": "https://moi:secret@a.example/rss.xml\nhttps://b.example/"}', x'00', 1);"#,
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let urls: String = conn
+            .query_row("SELECT group_concat(url, ' ') FROM tiles", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(urls, "https://a.example/ http://a/");
     }
 
     #[test]

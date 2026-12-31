@@ -1,0 +1,19 @@
+id = "duplicati"
+name = "Duplicati"
+category = "files"
+website = "https://duplicati.com"
+icon = "duplicati"
+keywords = ["sauvegarde", "backup", "chiffrement", "encryption", "cloud"]
+description = { fr = "Sauvegardes chiffrées vers le cloud", en = "Encrypted backups to the cloud" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8200
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

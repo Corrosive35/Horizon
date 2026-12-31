@@ -1,0 +1,47 @@
+id = "homebox"
+name = "Homebox"
+category = "home"
+website = "https://homebox.software"
+icon = "homebox"
+keywords = ["inventaire", "inventory", "objets", "items", "garantie", "warranty", "maison", "household"]
+description = { fr = "Inventaire de vos biens", en = "Home inventory" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 3100
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://homebox.software"
+auth = "session"
+key_help = { fr = "L'adresse e-mail et le mot de passe d'un compte Homebox.", en = "The email address and password of a Homebox account." }
+least_privilege = { fr = "Homebox n'a pas de compte en lecture seule : Horizon chiffre le mot de passe et ne lit que des totaux.", en = "Homebox has no read-only account: Horizon encrypts the password and only reads totals." }
+
+[api.session]
+login = "POST /api/v1/users/login"
+body = "{\"username\": \"{email}\", \"password\": \"{password}\"}"
+token = "token"
+header = "Authorization"
+
+[[api.fields]]
+id = "email"
+label = { fr = "Adresse e-mail", en = "Email address" }
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+
+[[widgets]]
+id = "inventory"
+name = { fr = "Objets, lieux et garanties", en = "Items, locations and warranties" }
+refresh = "slow"

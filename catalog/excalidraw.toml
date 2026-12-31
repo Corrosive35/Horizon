@@ -1,0 +1,19 @@
+id = "excalidraw"
+name = "Excalidraw"
+category = "tools"
+website = "https://excalidraw.com"
+icon = "excalidraw"
+keywords = ["dessin", "drawing", "tableau blanc", "whiteboard", "schéma", "diagram"]
+description = { fr = "Tableau blanc pour schémas", en = "Whiteboard for diagrams" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

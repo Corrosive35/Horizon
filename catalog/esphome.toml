@@ -1,0 +1,19 @@
+id = "esphome"
+name = "ESPHome"
+category = "home"
+website = "https://esphome.io"
+icon = "esphome"
+keywords = ["esp32", "esp8266", "domotique", "smart home", "capteurs", "sensors", "home assistant"]
+description = { fr = "Micrologiciels pour objets connectés", en = "Firmware for connected devices" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 6052
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

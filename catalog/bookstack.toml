@@ -1,0 +1,42 @@
+id = "bookstack"
+name = "BookStack"
+category = "files"
+website = "https://www.bookstackapp.com"
+icon = "bookstack"
+keywords = ["wiki", "documentation", "notes", "livres", "books", "connaissances", "knowledge"]
+description = { fr = "Wiki organisé en livres et chapitres", en = "Wiki organised in books and chapters" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 6875
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://demo.bookstackapp.com/api/docs"
+auth = "authorization"
+format = "Token {token_id}:{token_secret}"
+key_help = { fr = "Dans BookStack, sur votre profil : API Tokens › Create Token. Votre rôle doit avoir la permission « Access System API ».", en = "In BookStack, on your profile: API Tokens › Create Token. Your role needs the \"Access System API\" permission." }
+least_privilege = { fr = "Le jeton a les droits de son compte : prenez un compte en lecture seule.", en = "The token has the rights of its account: use a read-only account." }
+
+[[api.fields]]
+id = "token_id"
+label = { fr = "Token ID", en = "Token ID" }
+
+[[api.fields]]
+id = "token_secret"
+label = { fr = "Token Secret", en = "Token Secret" }
+secret = true
+
+[[widgets]]
+id = "content"
+name = { fr = "Livres et pages", en = "Books and pages" }
+refresh = "slow"

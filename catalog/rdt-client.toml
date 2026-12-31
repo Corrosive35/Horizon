@@ -1,0 +1,19 @@
+id = "rdt-client"
+name = "RDT Client"
+category = "downloads"
+website = "https://github.com/rogerfar/rdt-client"
+icon = "rdt-client"
+keywords = ["real-debrid", "debrid", "alldebrid", "torrent", "premiumize"]
+description = { fr = "Téléchargements par Real-Debrid et équivalents", en = "Downloads through Real-Debrid and similar" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 6500
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

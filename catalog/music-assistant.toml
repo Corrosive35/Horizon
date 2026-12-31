@@ -1,0 +1,19 @@
+id = "music-assistant"
+name = "Music Assistant"
+category = "media"
+website = "https://www.music-assistant.io"
+icon = "music-assistant"
+keywords = ["musique", "music", "enceintes", "speakers", "multiroom", "spotify", "home assistant"]
+description = { fr = "Musique sur toutes vos enceintes", en = "Music on all your speakers" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8095
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

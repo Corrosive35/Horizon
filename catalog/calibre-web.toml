@@ -1,0 +1,46 @@
+id = "calibre-web"
+name = "Calibre-Web"
+category = "media"
+website = "https://github.com/janeczku/calibre-web"
+icon = "calibre-web"
+keywords = ["livres", "books", "ebooks", "epub", "bibliothèque", "library", "liseuse", "calibre"]
+description = { fr = "Bibliothèque de livres numériques", en = "E-book library" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 8083
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/opds"
+docs = "https://github.com/janeczku/calibre-web/wiki"
+auth = "basic"
+min_version = "0.6.21"
+key_help = { fr = "Un compte Calibre-Web. Avec la navigation anonyme activée, laissez ces champs vides.", en = "A Calibre-Web account. With anonymous browsing enabled, leave these fields empty." }
+least_privilege = { fr = "Un compte simple, sans droit d'envoi ni de modification, suffit.", en = "A regular account without upload or edit rights is enough." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+optional = true
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "library"
+name = { fr = "Livres, auteurs et séries", en = "Books, authors and series" }
+refresh = "slow"

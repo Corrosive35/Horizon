@@ -1,0 +1,47 @@
+id = "homebridge"
+name = "Homebridge"
+category = "home"
+website = "https://homebridge.io"
+icon = "homebridge"
+keywords = ["homekit", "apple", "domotique", "smart home", "siri"]
+description = { fr = "Passerelle vers HomeKit", en = "HomeKit bridge" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 8581
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/homebridge/homebridge-config-ui-x/wiki"
+auth = "session"
+key_help = { fr = "Un compte de l'interface d'Homebridge, sans double authentification : User Accounts › Add User.", en = "An account of the Homebridge UI, without two-factor authentication: User Accounts › Add User." }
+least_privilege = { fr = "Un compte qui n'est pas administrateur suffit.", en = "A non-administrator account is enough." }
+
+[api.session]
+login = "POST /api/auth/login"
+body = "{\"username\": \"{username}\", \"password\": \"{password}\"}"
+token = "access_token"
+header = "Authorization"
+prefix = "Bearer "
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+
+[[widgets]]
+id = "status"
+name = { fr = "État des passerelles", en = "Bridge status" }

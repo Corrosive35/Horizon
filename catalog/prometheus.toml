@@ -1,0 +1,48 @@
+id = "prometheus"
+name = "Prometheus"
+category = "monitoring"
+website = "https://prometheus.io"
+icon = "prometheus"
+keywords = ["métriques", "metrics", "alertes", "alerts", "supervision", "grafana"]
+description = { fr = "Collecte de métriques et alertes", en = "Metrics collection and alerting" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 9090
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://prometheus.io/docs/prometheus/latest/querying/api/"
+auth = "basic"
+key_help = { fr = "Sans protection, laissez ces champs vides. Sinon, un compte déclaré dans web.config.file ou sur votre proxy.", en = "Without protection, leave these fields empty. Otherwise, an account declared in web.config.file or on your proxy." }
+least_privilege = { fr = "Horizon ne lit que l'état des cibles et des alertes.", en = "Horizon only reads the state of targets and alerts." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+optional = true
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Mot de passe", en = "Password" }
+secret = true
+optional = true
+basic = "password"
+
+[[widgets]]
+id = "targets"
+name = { fr = "Cibles en ligne", en = "Targets up" }
+
+[[widgets]]
+id = "alerts"
+name = { fr = "Alertes déclenchées", en = "Firing alerts" }

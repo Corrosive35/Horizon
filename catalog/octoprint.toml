@@ -1,0 +1,37 @@
+id = "octoprint"
+name = "OctoPrint"
+category = "home"
+website = "https://octoprint.org"
+icon = "octoprint"
+keywords = ["impression 3d", "3d printing", "imprimante", "printer", "gcode"]
+description = { fr = "Pilotage d'imprimante 3D", en = "3D printer control" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.octoprint.org/en/main/api/"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Dans OctoPrint : User Settings › Application Keys, créez une clé nommée « Horizon ».", en = "In OctoPrint: User Settings › Application Keys, create a key named \"Horizon\"." }
+least_privilege = { fr = "La clé a les droits de son utilisateur : la permission « Status » suffit.", en = "The key has the rights of its user: the \"Status\" permission is enough." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "job"
+name = { fr = "Imprimante et impression en cours", en = "Printer and current print" }

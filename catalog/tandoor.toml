@@ -1,0 +1,42 @@
+id = "tandoor"
+name = "Tandoor"
+category = "home"
+website = "https://tandoor.dev"
+icon = "tandoor-recipes"
+keywords = ["recettes", "recipes", "cuisine", "cooking", "repas", "meals", "menus", "courses", "shopping"]
+description = { fr = "Recettes et menus de la semaine", en = "Recipes and meal planning" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://docs.tandoor.dev"
+auth = "bearer"
+key_help = { fr = "Dans Tandoor : Settings › API › Generate.", en = "In Tandoor: Settings › API › Generate." }
+least_privilege = { fr = "Portée du jeton : « read ».", en = "Token scope: \"read\"." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "today"
+name = { fr = "Au menu aujourd'hui", en = "Today's meals" }
+refresh = "slow"
+
+[[widgets]]
+id = "recipes"
+name = { fr = "Recettes", en = "Recipes" }
+refresh = "slow"

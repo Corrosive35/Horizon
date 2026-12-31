@@ -1,0 +1,37 @@
+id = "photoprism"
+name = "PhotoPrism"
+category = "files"
+website = "https://www.photoprism.app"
+icon = "photoprism"
+keywords = ["photos", "images", "vidéos", "videos", "galerie", "gallery"]
+description = { fr = "Photothèque avec reconnaissance des images", en = "Photo library with image recognition" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 2342
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://docs.photoprism.dev"
+auth = "bearer"
+key_help = { fr = "Dans PhotoPrism : Settings › Account › Apps and Devices, créez un mot de passe d'application.", en = "In PhotoPrism: Settings › Account › Apps and Devices, create an app password." }
+least_privilege = { fr = "Créez-le avec un compte réservé à Horizon si possible : il ne lit que le nombre d'éléments.", en = "Create it with an account dedicated to Horizon if possible: it only reads item counts." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Mot de passe d'application", en = "App password" }
+secret = true
+
+[[widgets]]
+id = "library"
+name = { fr = "Photos, vidéos et albums", en = "Photos, videos and albums" }
+refresh = "slow"

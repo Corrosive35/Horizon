@@ -1,0 +1,19 @@
+id = "fileflows"
+name = "FileFlows"
+category = "media"
+website = "https://fileflows.com"
+icon = "fileflows"
+keywords = ["conversion", "transcodage", "transcoding", "automatisation", "automation", "ffmpeg"]
+description = { fr = "Traitement automatique de fichiers", en = "Automated file processing" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 19200
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

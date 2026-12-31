@@ -1,0 +1,42 @@
+id = "mainsail"
+name = "Mainsail"
+category = "home"
+website = "https://docs.mainsail.xyz"
+icon = "mainsail"
+keywords = ["impression 3d", "3d printing", "klipper", "moonraker", "imprimante", "printer"]
+description = { fr = "Interface pour imprimante 3D sous Klipper", en = "Interface for Klipper 3D printers" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/"
+docs = "https://moonraker.readthedocs.io"
+auth = "header"
+header = "X-Api-Key"
+key_help = { fr = "Laissez ce champ vide si Moonraker accepte l'adresse du serveur Horizon (trusted_clients). Sinon, la clé affichée par « Authorization › API Key » dans les réglages de l'interface.", en = "Leave this field empty if Moonraker trusts the address of the Horizon server (trusted_clients). Otherwise, the key shown under \"Authorization › API Key\" in the interface settings." }
+least_privilege = { fr = "Moonraker n'a qu'une clé, à accès complet : Horizon la chiffre et ne l'utilise qu'en lecture.", en = "Moonraker has a single full-access key: Horizon encrypts it and only uses it to read." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+optional = true
+
+[[widgets]]
+id = "printer"
+name = { fr = "État de l'imprimante", en = "Printer state" }
+
+[[widgets]]
+id = "job"
+name = { fr = "Impression en cours", en = "Current print" }

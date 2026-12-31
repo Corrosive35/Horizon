@@ -1,0 +1,19 @@
+id = "rutorrent"
+name = "ruTorrent"
+category = "downloads"
+website = "https://github.com/Novik/ruTorrent"
+icon = "rutorrent"
+keywords = ["rtorrent", "torrent", "bittorrent", "seedbox"]
+description = { fr = "Interface web de rTorrent", en = "Web interface for rTorrent" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

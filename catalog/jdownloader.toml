@@ -1,0 +1,19 @@
+id = "jdownloader"
+name = "JDownloader"
+category = "downloads"
+website = "https://jdownloader.org"
+icon = "jdownloader"
+keywords = ["téléchargement direct", "direct download", "ddl", "hébergeurs", "hosters"]
+description = { fr = "Téléchargement direct", en = "Direct download manager" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5800
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,19 @@
+id = "filebrowser"
+name = "File Browser"
+category = "files"
+website = "https://filebrowser.org"
+icon = "filebrowser"
+keywords = ["fichiers", "files", "explorateur", "explorer", "partage", "sharing"]
+description = { fr = "Explorateur de fichiers dans le navigateur", en = "File explorer in the browser" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 80
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

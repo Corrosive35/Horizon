@@ -21,10 +21,10 @@ use tokio::task::JoinSet;
 use crate::actions::{self, Item, Kind, Toggle};
 use crate::api::{ApiError, Viewer};
 use crate::app::AppState;
-use crate::builtin;
 use crate::catalog::{Api, Catalog, Refresh};
 use crate::dashboard::{self, Appearance, Audience};
 use crate::db::DbError;
+use crate::feed;
 use crate::net::{self, Pin, Trust};
 use crate::rpc::Rpc;
 use crate::system::{Resources, Sampler};
@@ -45,8 +45,6 @@ pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_SMALL_BODY: usize = 64 * 1024;
 const MAX_IMAGE: usize = 2 * 1024 * 1024;
-/// Un widget sans application n'a pas d'adresse ; celle-ci n'est jamais contactée.
-const BUILTIN_ROOT: &str = "http://builtin.invalid/";
 const COMMAND_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const PARALLEL: usize = 8;
 
@@ -257,8 +255,6 @@ pub struct WidgetLive {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     rows: Vec<Row>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<Problem>,
 }
 
@@ -268,7 +264,6 @@ impl WidgetLive {
             id: id.to_owned(),
             stats: Vec::new(),
             rows: Vec::new(),
-            text: None,
             error: Some(problem),
         }
     }
@@ -465,11 +460,7 @@ fn targets(conn: &Connection, audience: &Audience, catalog: &Catalog) -> Result<
         let url: String = r.get(1)?;
         let app = r.get::<_, Option<String>>(2)?.and_then(|a| catalog.get(&a));
         let address = r.get::<_, Option<String>>(4)?.unwrap_or(url);
-        let root = if app.is_some_and(|a| a.builtin) {
-            Url::parse(BUILTIN_ROOT).ok()
-        } else {
-            app_root(&address, app.map(|a| a.access.path.as_str()))
-        };
+        let root = app_root(&address, app.map(|a| a.access.path.as_str()));
         let probe = match (r.get::<_, bool>(3)?, &root) {
             (true, Some(root)) => match app {
                 Some(app) => join(root, &app.health.path).map(|u| (u, app.health.maintenance.clone())),
@@ -605,8 +596,8 @@ async fn refresh(state: &AppState, targets: &[Target]) {
             let http = state.http.clone();
             jobs.spawn(async move {
                 let _permit = limit.acquire_owned().await;
-                if catalog.get(&job.app_id).is_some_and(|a| a.builtin) {
-                    job.run_builtin(&live, http.as_ref()).await
+                if catalog.get(&job.app_id).is_some_and(|a| a.is_feed()) {
+                    job.run_feed(http.as_ref()).await
                 } else {
                     job.run(&live, &catalog).await
                 }
@@ -768,6 +759,15 @@ fn envelope_error(value: &Value) -> Option<&'static str> {
             "bad_response"
         });
     }
+    // Technitium répond 200 à un jeton refusé, ou qui n'a pas le droit demandé.
+    let refused = |m: &str| m.to_lowercase().contains("access was denied");
+    if value["status"] == "invalid-token" || value["errorMessage"].as_str().is_some_and(refused) {
+        return Some("auth_failed");
+    }
+    // PhotoPrism donne à une clé refusée la configuration publique, où tous les totaux sont à zéro.
+    if value["mode"] == "public" && value.get("count").is_some() {
+        return Some("auth_failed");
+    }
     let response = value.get("response").filter(|r| r["result"] == "error")?;
     let message = response["message"].as_str().unwrap_or_default().to_lowercase();
     Some(if message.contains("apikey") || message.contains("api key") {
@@ -875,7 +875,6 @@ fn parsed(app: &str, widget: &str, plan: &widgets::Plan, bodies: &[Value], ctx: 
             id: widget.to_owned(),
             stats,
             rows,
-            text: None,
             error: None,
         },
         _ => WidgetLive::failed(widget, Problem::new("bad_response")),
@@ -883,18 +882,16 @@ fn parsed(app: &str, widget: &str, plan: &widgets::Plan, bodies: &[Value], ctx: 
 }
 
 impl Job {
-    async fn run_builtin(self, live: &Live, http: Option<&Client>) -> Done {
-        let today = crate::db::now_ms().div_euclid(86_400_000);
-        let strict = live.api_client.as_ref();
-        let widget = match builtin::run(&self.app_id, &self.fields, http, strict, today).await {
-            Ok(content) => WidgetLive {
-                id: builtin::WIDGET.to_owned(),
-                stats: content.stats,
-                rows: content.rows,
-                text: content.text,
+    async fn run_feed(self, http: Option<&Client>) -> Done {
+        let feeds = self.fields.get(feed::FIELD).map_or("", String::as_str);
+        let widget = match feed::fetch(http, feeds).await {
+            Ok(rows) => WidgetLive {
+                id: feed::WIDGET.to_owned(),
+                stats: Vec::new(),
+                rows,
                 error: None,
             },
-            Err(problem) => WidgetLive::failed(builtin::WIDGET, problem),
+            Err(problem) => WidgetLive::failed(feed::WIDGET, problem),
         };
         Done::Widgets {
             id: self.id,
@@ -1486,7 +1483,6 @@ mod tests {
             id: id.to_owned(),
             stats: Vec::new(),
             rows: Vec::new(),
-            text: None,
             error: None,
         };
         let down = |id: &str| WidgetLive::failed(id, Problem::new("unreachable"));
@@ -1539,6 +1535,15 @@ mod tests {
         assert_eq!(envelope_error(&tautulli), Some("auth_failed"));
         assert_eq!(envelope_error(&json!({ "response": { "result": "success" } })), None);
         assert_eq!(envelope_error(&json!([1, 2])), None);
+        let technitium = json!({ "status": "error", "errorMessage": "Access was denied." });
+        assert_eq!(envelope_error(&technitium), Some("auth_failed"));
+        assert_eq!(
+            envelope_error(&json!({ "status": "invalid-token" })),
+            Some("auth_failed")
+        );
+        let photoprism = |mode| json!({ "mode": mode, "count": { "photos": 0 } });
+        assert_eq!(envelope_error(&photoprism("public")), Some("auth_failed"));
+        assert_eq!(envelope_error(&photoprism("user")), None);
         let deluge = |message| json!({ "result": null, "error": { "message": message, "code": 1 }, "id": 1 });
         assert_eq!(envelope_error(&deluge("Not authenticated")), Some("auth_failed"));
         assert_eq!(envelope_error(&deluge("Unknown method")), Some("bad_response"));

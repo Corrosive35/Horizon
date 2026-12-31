@@ -43,7 +43,6 @@ export interface GroupRef {
 export interface Tile {
   id: number;
   name: string;
-  /** Vide pour un widget sans application. */
   url: string;
   description: string;
   app_id: string | null;
@@ -204,12 +203,6 @@ export interface Localized {
 export interface CatalogApp {
   id: string;
   name: string;
-  /** Nom traduit d'un widget sans application. */
-  label?: Localized;
-  /** Widget sans application : ni adresse ni statut. */
-  builtin?: boolean;
-  /** Un utilisateur peut l'ajouter dans ses sections. */
-  member?: boolean;
   category: string;
   icon: string;
   keywords: string[];
@@ -314,8 +307,7 @@ export interface CatalogField {
   secret: boolean;
   optional: boolean;
   placeholder?: string;
-  input?: 'multiline' | 'date' | 'choice';
-  choices?: { id: string; label: Localized }[];
+  input?: 'multiline';
   hint?: Localized;
 }
 
@@ -372,8 +364,6 @@ export interface Row {
   progress?: number;
   url?: string;
   at?: string;
-  until?: string;
-  tz?: string;
   all_day?: boolean;
   poster?: string;
 }
@@ -382,7 +372,6 @@ export interface WidgetLive {
   id: string;
   stats?: Stat[];
   rows?: Row[];
-  text?: string;
   error?: Problem;
 }
 

@@ -1,0 +1,20 @@
+id = "cockpit"
+name = "Cockpit"
+category = "server"
+website = "https://cockpit-project.org"
+icon = "cockpit"
+keywords = ["linux", "administration", "serveur", "server", "systemd", "machines virtuelles"]
+description = { fr = "Administration de serveurs Linux", en = "Linux server administration" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "https"
+port = 9090
+path = "/"
+self_signed = true
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -1,0 +1,32 @@
+id = "netdata"
+name = "Netdata"
+category = "monitoring"
+website = "https://www.netdata.cloud"
+icon = "netdata"
+keywords = ["métriques", "metrics", "serveur", "server", "alertes", "alerts", "performances"]
+description = { fr = "Métriques en temps réel de vos serveurs", en = "Real-time server metrics" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 19999
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api/v1"
+docs = "https://learn.netdata.cloud/docs/developer-and-contributor-corner/rest-api"
+auth = "none"
+key_help = { fr = "Rien à saisir : l'agent Netdata donne ses alertes sans mot de passe.", en = "Nothing to enter: the Netdata agent gives its alerts without a password." }
+least_privilege = { fr = "Horizon ne lit que le nombre d'alertes.", en = "Horizon only reads the number of alerts." }
+fields = []
+
+[[widgets]]
+id = "alarms"
+name = { fr = "Alertes", en = "Alerts" }

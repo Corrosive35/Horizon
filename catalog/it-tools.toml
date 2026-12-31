@@ -1,0 +1,19 @@
+id = "it-tools"
+name = "IT-Tools"
+category = "tools"
+website = "https://it-tools.tech"
+icon = "it-tools"
+keywords = ["développeur", "developer", "convertisseur", "converter", "encodage", "uuid", "hash", "json"]
+description = { fr = "Petits outils pour développeurs", en = "Handy tools for developers" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

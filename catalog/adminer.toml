@@ -1,0 +1,19 @@
+id = "adminer"
+name = "Adminer"
+category = "dev"
+website = "https://www.adminer.org"
+icon = "adminer"
+keywords = ["base de données", "database", "sql", "mysql", "postgresql", "sqlite"]
+description = { fr = "Administration de bases de données", en = "Database administration" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

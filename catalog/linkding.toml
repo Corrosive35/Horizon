@@ -1,0 +1,38 @@
+id = "linkding"
+name = "linkding"
+category = "files"
+website = "https://linkding.link"
+icon = "linkding"
+keywords = ["favoris", "bookmarks", "liens", "links", "signets", "lire plus tard", "read later"]
+description = { fr = "Gestionnaire de favoris", en = "Bookmark manager" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 9090
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://linkding.link/api/"
+auth = "authorization"
+format = "Token {api_key}"
+key_help = { fr = "Dans linkding : Settings › Integrations, section REST API.", en = "In linkding: Settings › Integrations, REST API section." }
+least_privilege = { fr = "Le jeton a les droits de votre compte : Horizon ne lit que le nombre de favoris.", en = "The token has your account rights: Horizon only reads the number of bookmarks." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+
+[[widgets]]
+id = "bookmarks"
+name = { fr = "Favoris et non lus", en = "Bookmarks and unread" }
+refresh = "slow"

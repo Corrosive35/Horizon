@@ -1,0 +1,42 @@
+id = "jenkins"
+name = "Jenkins"
+category = "dev"
+website = "https://www.jenkins.io"
+icon = "jenkins"
+keywords = ["ci", "intégration continue", "build", "déploiement", "deployment"]
+description = { fr = "Automatisation des builds", en = "Build automation" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://www.jenkins.io/doc/book/using/remote-access-api/"
+auth = "basic"
+key_help = { fr = "Votre identifiant Jenkins et un jeton : cliquez sur votre nom › Security › API Token.", en = "Your Jenkins username and a token: click your name › Security › API Token." }
+least_privilege = { fr = "Un compte limité à la lecture (Overall/Read et Job/Read) suffit.", en = "An account limited to reading (Overall/Read and Job/Read) is enough." }
+
+[[api.fields]]
+id = "username"
+label = { fr = "Utilisateur", en = "User" }
+basic = "username"
+
+[[api.fields]]
+id = "password"
+label = { fr = "Jeton d'API", en = "API token" }
+secret = true
+basic = "password"
+
+[[widgets]]
+id = "jobs"
+name = { fr = "Jobs en échec et en cours", en = "Failing and running jobs" }

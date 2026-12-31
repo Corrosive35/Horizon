@@ -1,0 +1,19 @@
+id = "zigbee2mqtt"
+name = "Zigbee2MQTT"
+category = "home"
+website = "https://www.zigbee2mqtt.io"
+icon = "zigbee2mqtt"
+keywords = ["zigbee", "mqtt", "domotique", "smart home", "capteurs", "sensors"]
+description = { fr = "Passerelle Zigbee vers MQTT", en = "Zigbee to MQTT bridge" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

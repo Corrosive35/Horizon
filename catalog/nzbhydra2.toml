@@ -1,0 +1,19 @@
+id = "nzbhydra2"
+name = "NZBHydra 2"
+category = "downloads"
+website = "https://github.com/theotherp/nzbhydra2"
+icon = "nzbhydra2"
+keywords = ["indexeurs", "indexers", "usenet", "newznab", "nzb"]
+description = { fr = "Recherche dans vos indexeurs Usenet", en = "Search across your Usenet indexers" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5076
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

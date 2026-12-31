@@ -9,9 +9,7 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 
 ### Ajouts
 
-- Widgets, des tuiles sans application : flux RSS, agenda (iCal), note, compte à rebours, infos du jour pour la France
-  (jours fériés, vacances scolaires, couleur Tempo), valeur lue dans une API. Un utilisateur peut ajouter les trois
-  qui ne lisent aucune adresse : note, compte à rebours, infos du jour.
+- Tuile RSS : les derniers articles de vos sites, jusqu'à huit flux par tuile.
 - Listes sur les tuiles : qui regarde quoi, avec l'affiche (Plex, Jellyfin, Emby, Tautulli, à cocher) ; prochaines
   sorties (Sonarr, Radarr, Lidarr) ; téléchargements en cours (qBittorrent, Transmission).
 - Unraid : proposition de tuiles à partir de vos conteneurs, sans accès au socket Docker ; journal d'un conteneur dans
@@ -24,6 +22,12 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 - Catalogue : slskd, SaveSync-Server, Dockhand, Arcane, Komodo, FreshRSS, Miniflux, Karakeep, Komga, Kavita, ntfy,
   Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID,
   QBDL.Web, C411, UNIT3D (compte sur un tracker), autobrr, qui, Tdarr et Maintainerr.
+- Catalogue, avec des chiffres sur la tuile : Jellystat, PhotoPrism, Calibre-Web, Kapowarr, Wizarr, linkding,
+  BookStack, Trilium, Tandoor, Grocy, Homebox, Homebridge, evcc, OctoPrint, Mainsail, Fluidd, Netdata, Prometheus,
+  PeaNUT, Cup, Kopia, Technitium DNS, NetBird et Jenkins.
+- Catalogue, avec lien et statut : 62 applications de plus, dont Stirling PDF, Authelia, Node-RED, Zigbee2MQTT, Jeedom,
+  Dockge, Cockpit, Synology DSM, Seafile, Actual Budget, Firefly III, Memos, SearXNG et ComfyUI.
+- Fenêtre d'ajout : choix d'une catégorie, à côté de la recherche.
 - Unraid : sur la tuile, durée de fonctionnement des conteneurs épinglés et température des disques épinglés.
 
 ### Changements
@@ -31,6 +35,11 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 - La météo est propre à chaque utilisateur (Mon compte, ou « Ajouter la météo » en mode Modifier) ; les
   visiteurs n'en ont plus. Le lieu choisi jusqu'ici est repris pour chaque compte.
 - Unraid et TrueNAS : plus de limite au nombre d'éléments épinglés sur une tuile.
+
+### Retraits
+
+- Les raccourcis impots.gouv.fr, ameli.fr, laposte.net et france.tv ne sont plus proposés ; vos tuiles existantes
+  restent en place.
 
 ## [0.1.0] - 2026-12-19
 

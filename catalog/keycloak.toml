@@ -1,0 +1,19 @@
+id = "keycloak"
+name = "Keycloak"
+category = "security"
+website = "https://www.keycloak.org"
+icon = "keycloak"
+keywords = ["sso", "oidc", "saml", "identité", "identity", "connexion", "sign-in"]
+description = { fr = "Gestion des identités et connexion unique", en = "Identity management and single sign-on" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

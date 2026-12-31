@@ -1,0 +1,19 @@
+id = "handbrake"
+name = "HandBrake"
+category = "media"
+website = "https://handbrake.fr"
+icon = "handbrake"
+keywords = ["conversion", "transcodage", "transcoding", "vidéo", "video", "h265"]
+description = { fr = "Conversion de vidéos", en = "Video transcoder" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5800
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

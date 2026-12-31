@@ -1,6 +1,6 @@
 id = "ollama"
 name = "Ollama"
-category = "dev"
+category = "ai"
 website = "https://ollama.com"
 icon = "ollama"
 keywords = ["ia", "ai", "llm", "modèles", "models"]

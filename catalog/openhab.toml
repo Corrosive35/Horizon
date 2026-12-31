@@ -1,0 +1,19 @@
+id = "openhab"
+name = "openHAB"
+category = "home"
+website = "https://www.openhab.org"
+icon = "openhab"
+keywords = ["domotique", "smart home", "automatisation", "automation"]
+description = { fr = "Plateforme domotique", en = "Smart home platform" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8080
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

@@ -54,14 +54,6 @@ keywords = ["tv", "télé", "documentaires", "documentaries", "replay"]
 description = { fr = "Programmes et documentaires en replay", en = "Shows and documentaries on demand" }
 
 [[sites]]
-id = "france-tv"
-name = "france.tv"
-category = "entertainment"
-url = "https://www.france.tv"
-keywords = ["france télévisions", "tv", "télé", "replay", "direct"]
-description = { fr = "Chaînes de France Télévisions en direct et en replay", en = "France Télévisions channels live and on demand" }
-
-[[sites]]
 id = "twitch"
 name = "Twitch"
 category = "entertainment"
@@ -329,14 +321,6 @@ keywords = ["sfr", "neuf", "red", "mail", "courriel", "email"]
 description = { fr = "Messagerie de SFR", en = "SFR email" }
 
 [[sites]]
-id = "laposte-mail"
-name = "laposte.net"
-category = "cloud"
-url = "https://www.laposte.net"
-keywords = ["la poste", "laposte", "mail", "courriel", "email"]
-description = { fr = "Messagerie de La Poste", en = "La Poste email" }
-
-[[sites]]
 id = "gmx"
 name = "GMX"
 category = "cloud"
@@ -560,22 +544,6 @@ category = "daily"
 url = "https://www.doctolib.fr"
 keywords = ["médecin", "doctor", "santé", "health", "rendez-vous", "appointment"]
 description = { fr = "Rendez-vous médicaux", en = "Medical appointments" }
-
-[[sites]]
-id = "impots"
-name = "impots.gouv.fr"
-category = "daily"
-url = "https://www.impots.gouv.fr"
-keywords = ["impôts", "taxes", "déclaration", "administration"]
-description = { fr = "Espace particulier des impôts", en = "French tax portal" }
-
-[[sites]]
-id = "ameli"
-name = "ameli.fr"
-category = "daily"
-url = "https://www.ameli.fr"
-keywords = ["assurance maladie", "santé", "health", "remboursements", "administration"]
-description = { fr = "Compte de l'Assurance Maladie", en = "French health insurance account" }
 
 [[sites]]
 id = "wikipedia"

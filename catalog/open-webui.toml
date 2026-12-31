@@ -1,6 +1,6 @@
 id = "open-webui"
 name = "Open WebUI"
-category = "dev"
+category = "ai"
 website = "https://openwebui.com"
 icon = "open-webui"
 keywords = ["ia", "ai", "chat", "llm", "ollama"]

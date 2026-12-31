@@ -1,0 +1,19 @@
+id = "umami"
+name = "Umami"
+category = "monitoring"
+website = "https://umami.is"
+icon = "umami"
+keywords = ["statistiques", "analytics", "visites", "visits", "site web", "website", "audience"]
+description = { fr = "Mesure d'audience de sites web", en = "Website analytics" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

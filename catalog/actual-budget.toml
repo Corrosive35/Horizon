@@ -1,0 +1,19 @@
+id = "actual-budget"
+name = "Actual Budget"
+category = "daily"
+website = "https://actualbudget.org"
+icon = "actual-budget"
+keywords = ["budget", "finances", "comptes", "accounts", "argent", "money"]
+description = { fr = "Budget personnel par enveloppes", en = "Envelope budgeting" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 5006
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

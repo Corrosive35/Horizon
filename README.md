@@ -46,15 +46,14 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 ## Utilisation
 
 - **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
-  (plus de quatre-vingts : Jellyfin, Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) ou un site connu (YouTube, Gmail,
-  Mail Orange, Netflix, impots.gouv.fr… près de soixante-dix) : nom,
-  icône et adresse sont déjà remplis. Pour n'importe quel autre site, collez son adresse : Horizon récupère son nom
-  et son icône.
+  (plus de cent soixante-dix : Jellyfin, Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) ou un site connu
+  (YouTube, Gmail, Mail Orange, Netflix… plus de soixante) : nom, icône et adresse sont déjà remplis. La recherche et
+  le choix d'une catégorie raccourcissent la liste. Pour n'importe quel autre site, collez son adresse : Horizon
+  récupère son nom et son icône.
 - **Proposer mes conteneurs** : une fois la tuile Unraid connectée, « + » propose vos conteneurs qui ont une interface
   web et pas encore de tuile, avec leur adresse. Horizon les lit par l'API d'Unraid, sans accès au socket Docker.
-- **Widgets** : des tuiles sans application, dans « + ». Flux RSS (jusqu'à huit par tuile), agenda (adresses iCal de
-  Nextcloud, Google, Outlook… chiffrées comme des clés), note, compte à rebours, infos du jour pour la France (prochain
-  jour férié, vacances scolaires par zone, couleur Tempo) et valeur lue dans l'API de votre choix.
+- **Flux RSS** : la tuile « RSS » montre les derniers articles de vos sites, jusqu'à huit flux par tuile. Son nom ouvre
+  l'adresse de votre choix, ou le site du premier flux.
 - **Organiser** : sections et tableaux (onglets). En mode « Modifier », glissez une tuile sur la case de votre choix,
   à côté ou en dessous d'une autre : celles qu'elle rencontre se décalent pour lui laisser la place. Sur écran
   tactile, glissez sa poignée ; au clavier, utilisez les flèches sur la poignée.
@@ -73,21 +72,27 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   bloquées, lectures en cours…). Horizon interroge l'application depuis le serveur, en lecture seule ; la fenêtre
   indique où trouver la clé et comment la limiter au strict nécessaire. Chaque donnée a son rythme : débits, lectures
   en cours et charge du processeur toutes les 10 secondes, files et alertes chaque minute, bibliothèques, stockage et
-  calendriers toutes les 5 minutes, flux RSS et agendas toutes les 15 minutes.
+  calendriers toutes les 5 minutes, flux RSS toutes les 15 minutes.
 - **Listes** : Plex, Jellyfin, Emby et Tautulli peuvent montrer qui regarde quoi (titre, personne, progression,
   affiche) ; cette liste est à cocher, car toutes les personnes qui voient la tuile la voient aussi. Sonarr, Radarr et
   Lidarr : sorties des 14 prochains jours. qBittorrent et Transmission : téléchargements et progression. Une tuile en
   hauteur automatique montre cinq lignes ; agrandie, elle les montre toutes.
 - **Supervision** : What's Up Docker (images à mettre à jour, vérifications en échec), Beszel (serveurs en ligne,
   processeur, mémoire et disque les plus chargés, alertes déclenchées), Gotify (messages en attente, dont ceux de
-  priorité haute), ntfy (dernière notification), Healthchecks et Gatus (contrôles en échec), Backrest (sauvegardes) ;
-  Dozzle avec son statut.
-- **Conteneurs** : Dockhand, Arcane et Komodo (en marche, mises à jour, serveurs), Gluetun (état et pays du VPN).
+  priorité haute), ntfy (dernière notification), Healthchecks et Gatus (contrôles en échec), Netdata et Prometheus
+  (alertes, cibles en ligne), PeaNUT (onduleur), Backrest et Kopia (sauvegardes), Jenkins (jobs en échec) ; Dozzle avec
+  son statut.
+- **Conteneurs** : Dockhand, Arcane et Komodo (en marche, mises à jour, serveurs), Cup (mises à jour), Gluetun (état et
+  pays du VPN).
+- **Réseau** : Technitium DNS (requêtes, part bloquée), NetBird (machines connectées).
+- **Maison** : evcc (solaire, réseau, recharge), Homebridge, Grocy (produits à consommer ou manquants), Tandoor (menu du
+  jour), Homebox ; imprimantes 3D avec OctoPrint, Mainsail et Fluidd (état et avancement).
 - **Lecture et loisirs** : FreshRSS et Miniflux (articles non lus), Karakeep, Komga, Kavita, RomM, slskd (connexion à
-  Soulseek et transferts), Vikunja (tâches à échéance), n8n, changedetection.io, Ollama.
+  Soulseek et transferts), Vikunja (tâches à échéance), n8n, changedetection.io, Ollama, Jellystat, PhotoPrism,
+  Calibre-Web, Kapowarr, Wizarr, linkding, BookStack, Trilium.
 - **Messagerie** : Mail-in-a-Box (vérifications d'état en erreur et en avertissement), Mailpit (messages captés et
   non lus) ; Roundcube, SnappyMail, SOGo, Stalwart et Mailu avec leur statut. Côté sites : Fastmail, Tuta, Yahoo
-  Mail, Zoho Mail, Mail Orange, Free, SFR, laposte.net, GMX, OVHcloud, Infomaniak, mailbox.org et Posteo, en plus
+  Mail, Zoho Mail, Mail Orange, Free, SFR, GMX, OVHcloud, Infomaniak, mailbox.org et Posteo, en plus
   de Gmail, Outlook, Proton Mail et iCloud.
 - **GitHub** : avec un jeton d'accès personnel, la tuile GitHub affiche vos notifications non lues, les pull requests
   à relire et celles que vous avez ouvertes, les tickets qui vous sont assignés, et pour un dépôt suivi, le résultat
@@ -123,9 +128,9 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   « Administrateurs » réunit d'office les comptes administrateurs : une tuile que vous ajoutez lui est réservée
   tant que vous ne choisissez pas une autre visibilité. Un accès sans compte (désactivé par défaut) affiche
   uniquement ce que vous marquez « Public ».
-- **Espace de chaque utilisateur** : en mode « Modifier », un utilisateur ajoute ses propres sections, liens et
-  widgets (note, compte à rebours, infos du jour), visibles de lui seul. Il peut aussi déplacer et redimensionner les tuiles qui lui sont partagées : cette
-  disposition ne vaut que pour lui, la vôtre ne change pas. Il ne peut ni modifier ni supprimer ce qui est partagé.
+- **Espace de chaque utilisateur** : en mode « Modifier », un utilisateur ajoute ses propres sections et liens,
+  visibles de lui seul. Il peut aussi déplacer et redimensionner les tuiles qui lui sont partagées : cette disposition
+  ne vaut que pour lui, la vôtre ne change pas. Il ne peut ni modifier ni supprimer ce qui est partagé.
 - **Mon compte** : nom affiché, mot de passe, thème clair ou sombre, langue, tableau affiché à l'ouverture.
 - **Sécuriser la connexion** : menu du compte › Mon compte › Sécurité de la connexion.
   - Double authentification : après le mot de passe, Horizon demande le code à 6 chiffres d'une application

@@ -9,9 +9,7 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 
 ### Added
 
-- Widgets, tiles without an app: RSS feeds, calendar (iCal), note, countdown, day info for France (public holidays,
-  school breaks, Tempo colour), value read from an API. A user can add the three that read no address: note,
-  countdown, day info.
+- RSS tile: the latest articles from your sites, up to eight feeds per tile.
 - Lists on tiles: who is watching what, with the poster (Plex, Jellyfin, Emby, Tautulli, to be ticked); upcoming
   releases (Sonarr, Radarr, Lidarr); current downloads (qBittorrent, Transmission).
 - Unraid: tiles suggested from your containers, without access to the Docker socket; container logs in the panel; UPS
@@ -24,6 +22,12 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 - Catalog: slskd, SaveSync-Server, Dockhand, Arcane, Komodo, FreshRSS, Miniflux, Karakeep, Komga, Kavita, ntfy,
   Healthchecks, Gatus, Backrest, Gluetun, Vikunja, RomM, changedetection.io, n8n, Ollama, Open WebUI, Pocket ID,
   QBDL.Web, C411, UNIT3D (tracker account), autobrr, qui, Tdarr and Maintainerr.
+- Catalog, with figures on the tile: Jellystat, PhotoPrism, Calibre-Web, Kapowarr, Wizarr, linkding, BookStack,
+  Trilium, Tandoor, Grocy, Homebox, Homebridge, evcc, OctoPrint, Mainsail, Fluidd, Netdata, Prometheus, PeaNUT, Cup,
+  Kopia, Technitium DNS, NetBird and Jenkins.
+- Catalog, with link and status: 62 more apps, including Stirling PDF, Authelia, Node-RED, Zigbee2MQTT, Jeedom, Dockge,
+  Cockpit, Synology DSM, Seafile, Actual Budget, Firefly III, Memos, SearXNG and ComfyUI.
+- Add window: pick a category, next to the search.
 - Unraid: on the tile, how long pinned containers have been running and the temperature of pinned disks.
 
 ### Changed
@@ -31,6 +35,11 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 - The weather belongs to each user (My account, or "Add the weather" in edit mode); guests no longer get
   one. The place chosen until now is kept for every account.
 - Unraid and TrueNAS: no more limit on the number of items pinned on a tile.
+
+### Removed
+
+- The impots.gouv.fr, ameli.fr, laposte.net and france.tv shortcuts are no longer suggested; your existing tiles stay
+  in place.
 
 ## [0.1.0] - 2026-12-19
 

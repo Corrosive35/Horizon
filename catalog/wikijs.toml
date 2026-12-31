@@ -1,0 +1,19 @@
+id = "wikijs"
+name = "Wiki.js"
+category = "files"
+website = "https://js.wiki"
+icon = "wikijs"
+keywords = ["wiki", "documentation", "markdown", "connaissances", "knowledge"]
+description = { fr = "Wiki moderne", en = "Modern wiki" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 3000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

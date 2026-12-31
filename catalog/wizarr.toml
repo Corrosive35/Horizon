@@ -1,0 +1,38 @@
+id = "wizarr"
+name = "Wizarr"
+category = "media"
+website = "https://github.com/wizarrrr/wizarr"
+icon = "wizarr"
+keywords = ["invitations", "invites", "plex", "jellyfin", "emby", "utilisateurs", "users"]
+description = { fr = "Invitations pour votre serveur multimédia", en = "Invitations for your media server" }
+studied = "2026-12-31"
+level = 3
+
+[access]
+scheme = "http"
+port = 5690
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"
+
+[api]
+kind = "rest"
+base = "/api"
+docs = "https://github.com/wizarrrr/wizarr"
+auth = "header"
+header = "X-API-Key"
+key_help = { fr = "Dans Wizarr : Settings › API Keys, créez une clé.", en = "In Wizarr: Settings › API Keys, create a key." }
+least_privilege = { fr = "Une clé donne un accès complet : réservez-en une à Horizon, qui ne lit que des totaux.", en = "A key grants full access: dedicate one to Horizon, which only reads totals." }
+
+[[api.fields]]
+id = "api_key"
+label = { fr = "Clé d'API", en = "API key" }
+secret = true
+
+[[widgets]]
+id = "invitations"
+name = { fr = "Utilisateurs et invitations", en = "Users and invitations" }
+refresh = "slow"

@@ -44,14 +44,14 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 
 ## Usage
 
-- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (more than eighty: Jellyfin, Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) or a
-  well-known website (YouTube, Gmail, Netflix… nearly seventy): name, icon and address are already filled in. For any
-  other site, paste its address: Horizon fetches its name and icon.
+- **Add an app**: "Edit" button, then "+". Pick the app from the catalog (more than one hundred and seventy: Jellyfin,
+  Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) or a well-known website (YouTube, Gmail, Netflix… more than
+  sixty): name, icon and address are already filled in. Search and the category list narrow it down. For any other
+  site, paste its address: Horizon fetches its name and icon.
 - **Suggest my containers**: once the Unraid tile is connected, "+" suggests your containers that have a web interface
   and no tile yet, with their address. Horizon reads them through the Unraid API, without access to the Docker socket.
-- **Widgets**: tiles without an app, under "+". RSS feeds (up to eight per tile), calendar (iCal addresses from
-  Nextcloud, Google, Outlook… encrypted like keys), note, countdown, day info for France (next public holiday, school
-  breaks by zone, Tempo colour) and a value read from the API of your choice.
+- **RSS feeds**: the "RSS" tile shows the latest articles from your sites, up to eight feeds per tile. Its name opens
+  the address of your choice, or the site of the first feed.
 - **Organise**: sections and boards (tabs). In "Edit" mode, drag a tile onto the cell of your choice, next to or
   below another one: the tiles in its way shift to make room. On a touch screen, drag its handle; with the keyboard,
   use the arrow keys on the handle.
@@ -67,20 +67,26 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   its useful figures (download queue, blocked queries, now playing…). Horizon queries the app from the server,
   read-only; the dialog tells you where to find the key and how to restrict it to the bare minimum. Each figure has
   its own pace: transfer speeds, now playing and CPU load every 10 seconds, queues and alerts every minute,
-  libraries, storage and calendars every 5 minutes, RSS feeds and online calendars every 15 minutes.
+  libraries, storage and calendars every 5 minutes, RSS feeds every 15 minutes.
 - **Lists**: Plex, Jellyfin, Emby and Tautulli can show who is watching what (title, person, progress, poster); this
   list has to be ticked, because everyone who sees the tile sees it too. Sonarr, Radarr and Lidarr: releases of the
   next 14 days. qBittorrent and Transmission: downloads and progress. A tile with automatic height shows five lines;
   enlarged, it shows them all.
 - **Monitoring**: What's Up Docker (images to update, failed checks), Beszel (servers online, busiest CPU, memory
   and disk, triggered alerts), Gotify (pending messages, including high-priority ones), ntfy (latest notification),
-  Healthchecks and Gatus (failing checks), Backrest (backups); Dozzle with its status.
-- **Containers**: Dockhand, Arcane and Komodo (running, updates, servers), Gluetun (VPN status and country).
+  Healthchecks and Gatus (failing checks), Netdata and Prometheus (alerts, targets up), PeaNUT (UPS), Backrest and
+  Kopia (backups), Jenkins (failing jobs); Dozzle with its status.
+- **Containers**: Dockhand, Arcane and Komodo (running, updates, servers), Cup (updates), Gluetun (VPN status and
+  country).
+- **Network**: Technitium DNS (queries, blocked share), NetBird (connected machines).
+- **Home**: evcc (solar, grid, charging), Homebridge, Grocy (products due or missing), Tandoor (today's meals), Homebox;
+  3D printers with OctoPrint, Mainsail and Fluidd (state and progress).
 - **Reading and leisure**: FreshRSS and Miniflux (unread articles), Karakeep, Komga, Kavita, RomM, slskd (Soulseek
-  connection and transfers), Vikunja (tasks with a due date), n8n, changedetection.io, Ollama.
+  connection and transfers), Vikunja (tasks with a due date), n8n, changedetection.io, Ollama, Jellystat, PhotoPrism,
+  Calibre-Web, Kapowarr, Wizarr, linkding, BookStack, Trilium.
 - **Mail**: Mail-in-a-Box (status checks in error and warning), Mailpit (caught and unread messages); Roundcube,
   SnappyMail, SOGo, Stalwart and Mailu with their status. As websites: Fastmail, Tuta, Yahoo Mail, Zoho Mail,
-  Orange, Free, SFR, laposte.net, GMX, OVHcloud, Infomaniak, mailbox.org and Posteo, besides Gmail, Outlook,
+  Orange, Free, SFR, GMX, OVHcloud, Infomaniak, mailbox.org and Posteo, besides Gmail, Outlook,
   Proton Mail and iCloud.
 - **GitHub**: with a personal access token, the GitHub tile shows your unread notifications, pull requests to review
   and the ones you opened, issues assigned to you, and for a followed repository, the result of the latest Actions
@@ -110,10 +116,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   person. The "Administrators" group always holds the administrator accounts: a tile you add is reserved to it
   until you pick another visibility. Access without an account (off by default) only shows what you mark
   "Public".
-- **Each user's space**: in "Edit" mode, a user adds their own sections, links and widgets (note, countdown, day
-  info), visible to them alone. They can
-  also move and resize the tiles shared with them: that layout only applies to them, yours does not change. They
-  can neither edit nor delete what is shared.
+- **Each user's space**: in "Edit" mode, a user adds their own sections and links, visible to them alone. They can also
+  move and resize the tiles shared with them: that layout only applies to them, yours does not change. They can
+  neither edit nor delete what is shared.
 - **My account**: display name, password, light or dark theme, language, board shown at start.
 - **Secure sign-in**: account menu › My account › Sign-in security.
   - Two-factor authentication: after the password, Horizon asks for the 6-digit code of an app (Aegis, 2FAS,

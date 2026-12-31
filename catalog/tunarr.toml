@@ -1,0 +1,19 @@
+id = "tunarr"
+name = "Tunarr"
+category = "media"
+website = "https://tunarr.com"
+icon = "tunarr"
+keywords = ["iptv", "chaînes", "channels", "tv", "télé", "plex", "jellyfin"]
+description = { fr = "Vos propres chaînes de télévision", en = "Your own TV channels" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 8000
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

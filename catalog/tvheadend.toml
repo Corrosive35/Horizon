@@ -1,0 +1,19 @@
+id = "tvheadend"
+name = "Tvheadend"
+category = "media"
+website = "https://tvheadend.org"
+icon = "tvheadend"
+keywords = ["tnt", "dvb", "tv", "télé", "enregistreur", "recorder", "iptv"]
+description = { fr = "Serveur de télévision et enregistreur", en = "TV server and recorder" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 9981
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

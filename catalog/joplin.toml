@@ -1,0 +1,19 @@
+id = "joplin"
+name = "Joplin Server"
+category = "files"
+website = "https://joplinapp.org"
+icon = "joplin"
+keywords = ["notes", "synchronisation", "sync", "markdown"]
+description = { fr = "Synchronisation des notes Joplin", en = "Joplin notes sync" }
+studied = "2026-12-31"
+level = 2
+
+[access]
+scheme = "http"
+port = 22300
+path = "/"
+
+[health]
+kind = "http"
+path = "/"
+expect = "reachable"

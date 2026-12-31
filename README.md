@@ -47,7 +47,7 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
 
 - **Ajouter une application** : bouton « Modifier », puis « + ». Choisissez l'application dans le catalogue
   (plus de cent soixante-dix : Jellyfin, Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) ou un site connu
-  (YouTube, Gmail, Mail Orange, Netflix… plus de soixante) : nom, icône et adresse sont déjà remplis. La recherche et
+  (YouTube, Gmail, Netflix… plus de cent vingt) : nom, icône et adresse sont déjà remplis. La recherche et
   le choix d'une catégorie raccourcissent la liste. Pour n'importe quel autre site, collez son adresse : Horizon
   récupère son nom et son icône.
 - **Proposer mes conteneurs** : une fois la tuile Unraid connectée, « + » propose vos conteneurs qui ont une interface
@@ -92,8 +92,7 @@ Installez le gabarit `unraid/horizon.xml` (Community Applications), puis ouvrez 
   Calibre-Web, Kapowarr, Wizarr, linkding, BookStack, Trilium.
 - **Messagerie** : Mail-in-a-Box (vérifications d'état en erreur et en avertissement), Mailpit (messages captés et
   non lus) ; Roundcube, SnappyMail, SOGo, Stalwart et Mailu avec leur statut. Côté sites : Fastmail, Tuta, Yahoo
-  Mail, Zoho Mail, Mail Orange, Free, SFR, GMX, OVHcloud, Infomaniak, mailbox.org et Posteo, en plus
-  de Gmail, Outlook, Proton Mail et iCloud.
+  Mail, Zoho Mail et OVHcloud, en plus de Gmail, Outlook, Proton Mail et iCloud.
 - **GitHub** : avec un jeton d'accès personnel, la tuile GitHub affiche vos notifications non lues, les pull requests
   à relire et celles que vous avez ouvertes, les tickets qui vous sont assignés, et pour un dépôt suivi, le résultat
   de la dernière exécution des Actions et ses étoiles. Forgejo et Gitea affichent aussi la dernière exécution des

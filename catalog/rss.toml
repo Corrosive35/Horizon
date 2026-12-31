@@ -25,7 +25,7 @@ least_privilege = { fr = "", en = "" }
 id = "feeds"
 label = { fr = "Adresses des flux", en = "Feed addresses" }
 input = "multiline"
-placeholder = "https://www.lemonde.fr/rss/une.xml"
+placeholder = "https://example.org/feed.xml"
 hint = { fr = "Une adresse par ligne, 8 au plus.", en = "One address per line, 8 at most." }
 
 [[widgets]]

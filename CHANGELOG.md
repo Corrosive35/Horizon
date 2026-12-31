@@ -27,6 +27,8 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
   PeaNUT, Cup, Kopia, Technitium DNS, NetBird et Jenkins.
 - Catalogue, avec lien et statut : 62 applications de plus, dont Stirling PDF, Authelia, Node-RED, Zigbee2MQTT, Jeedom,
   Dockge, Cockpit, Synology DSM, Seafile, Actual Budget, Firefly III, Memos, SearXNG et ComfyUI.
+- Sites proposés : 70 de plus, utilisables partout, dont Apple Music, HBO Max, Steam, TikTok, Google Docs, Proton
+  Drive, Microsoft Copilot, Todoist, OpenStreetMap, AWS, PayPal, Booking.com, Duolingo et Internet Archive.
 - Fenêtre d'ajout : choix d'une catégorie, à côté de la recherche.
 - Unraid : sur la tuile, durée de fonctionnement des conteneurs épinglés et température des disques épinglés.
 
@@ -35,11 +37,13 @@ Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque ve
 - La météo est propre à chaque utilisateur (Mon compte, ou « Ajouter la météo » en mode Modifier) ; les
   visiteurs n'en ont plus. Le lieu choisi jusqu'ici est repris pour chaque compte.
 - Unraid et TrueNAS : plus de limite au nombre d'éléments épinglés sur une tuile.
+- Amazon, Vinted et Wikipedia sont proposés à leur adresse internationale.
 
 ### Retraits
 
-- Les raccourcis impots.gouv.fr, ameli.fr, laposte.net et france.tv ne sont plus proposés ; vos tuiles existantes
-  restent en place.
+- Les raccourcis vers des sites propres à un pays ne sont plus proposés : impots.gouv.fr, ameli.fr, Doctolib, Leboncoin,
+  Le Monde, france.tv, Canal+, et les messageries Orange, Free, SFR, laposte.net, GMX, Infomaniak, mailbox.org et
+  Posteo. Vos tuiles existantes restent en place.
 
 ## [0.1.0] - 2026-12-19
 

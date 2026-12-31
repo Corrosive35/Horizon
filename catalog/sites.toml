@@ -38,14 +38,6 @@ keywords = ["disney", "films", "movies", "séries", "series", "streaming"]
 description = { fr = "Films et séries Disney, Pixar, Marvel", en = "Disney, Pixar and Marvel movies and series" }
 
 [[sites]]
-id = "canal-plus"
-name = "Canal+"
-category = "entertainment"
-url = "https://www.canalplus.com"
-keywords = ["canal", "mycanal", "tv", "télé", "films", "sport"]
-description = { fr = "Chaînes et programmes Canal+", en = "Canal+ channels and shows" }
-
-[[sites]]
 id = "arte"
 name = "Arte"
 category = "entertainment"
@@ -88,6 +80,122 @@ url = "https://www.deezer.com"
 icon = "deezer"
 keywords = ["musique", "music", "podcasts"]
 description = { fr = "Musique et podcasts", en = "Music and podcasts" }
+
+[[sites]]
+id = "youtube-music"
+name = "YouTube Music"
+category = "entertainment"
+url = "https://music.youtube.com"
+icon = "youtube-music"
+keywords = ["musique", "music", "streaming", "google"]
+description = { fr = "Musique en streaming", en = "Music streaming" }
+
+[[sites]]
+id = "apple-music"
+name = "Apple Music"
+category = "entertainment"
+url = "https://music.apple.com"
+icon = "apple-music"
+keywords = ["musique", "music", "streaming", "apple"]
+description = { fr = "Musique en streaming", en = "Music streaming" }
+
+[[sites]]
+id = "tidal"
+name = "TIDAL"
+category = "entertainment"
+url = "https://tidal.com"
+icon = "tidal"
+keywords = ["musique", "music", "streaming", "hi-fi"]
+description = { fr = "Musique en haute qualité", en = "High-quality music streaming" }
+
+[[sites]]
+id = "qobuz"
+name = "Qobuz"
+category = "entertainment"
+url = "https://play.qobuz.com"
+icon = "qobuz"
+keywords = ["musique", "music", "streaming", "hi-res"]
+description = { fr = "Musique en haute résolution", en = "High-resolution music streaming" }
+
+[[sites]]
+id = "soundcloud"
+name = "SoundCloud"
+category = "entertainment"
+url = "https://soundcloud.com"
+icon = "soundcloud"
+keywords = ["musique", "music", "podcasts", "artistes", "artists"]
+description = { fr = "Musique d'artistes indépendants", en = "Music from independent artists" }
+
+[[sites]]
+id = "apple-tv"
+name = "Apple TV"
+category = "entertainment"
+url = "https://tv.apple.com"
+icon = "apple-tv-plus"
+keywords = ["films", "movies", "séries", "series", "streaming", "apple"]
+description = { fr = "Films et séries d'Apple", en = "Apple movies and series" }
+
+[[sites]]
+id = "hbo-max"
+name = "HBO Max"
+category = "entertainment"
+url = "https://www.hbomax.com"
+icon = "hbo"
+keywords = ["films", "movies", "séries", "series", "streaming", "max", "warner"]
+description = { fr = "Films et séries en streaming", en = "Movies and series streaming" }
+
+[[sites]]
+id = "paramount-plus"
+name = "Paramount+"
+category = "entertainment"
+url = "https://www.paramountplus.com"
+icon = "paramount-plus"
+keywords = ["films", "movies", "séries", "series", "streaming"]
+description = { fr = "Films et séries en streaming", en = "Movies and series streaming" }
+
+[[sites]]
+id = "kick"
+name = "Kick"
+category = "entertainment"
+url = "https://kick.com"
+icon = "kick"
+keywords = ["live", "streaming", "direct", "jeux", "games"]
+description = { fr = "Diffusions en direct", en = "Live streams" }
+
+[[sites]]
+id = "steam"
+name = "Steam"
+category = "entertainment"
+url = "https://store.steampowered.com"
+icon = "steam"
+keywords = ["jeux", "games", "valve", "boutique", "store"]
+description = { fr = "Boutique de jeux vidéo", en = "Video game store" }
+
+[[sites]]
+id = "epic-games"
+name = "Epic Games"
+category = "entertainment"
+url = "https://store.epicgames.com"
+icon = "epic-games"
+keywords = ["jeux", "games", "boutique", "store", "fortnite"]
+description = { fr = "Boutique de jeux vidéo", en = "Video game store" }
+
+[[sites]]
+id = "imdb"
+name = "IMDb"
+category = "entertainment"
+url = "https://www.imdb.com"
+keywords = ["films", "movies", "séries", "series", "acteurs", "actors", "notes", "ratings"]
+description = { fr = "Base de données du cinéma", en = "Movie database" }
+
+[[sites]]
+id = "trakt"
+name = "Trakt"
+category = "entertainment"
+url = "https://trakt.tv"
+icon = "trakt"
+keywords = ["films", "movies", "séries", "series", "suivi", "tracking"]
+description = { fr = "Suivi de vos films et séries", en = "Track your movies and series" }
 
 [[sites]]
 id = "facebook"
@@ -168,6 +276,51 @@ url = "https://web.telegram.org"
 icon = "telegram"
 keywords = ["messagerie", "messaging", "chat"]
 description = { fr = "Messagerie, version web", en = "Messaging, web version" }
+
+[[sites]]
+id = "tiktok"
+name = "TikTok"
+category = "social"
+url = "https://www.tiktok.com"
+icon = "tiktok"
+keywords = ["vidéos", "videos", "courtes", "short"]
+description = { fr = "Vidéos courtes", en = "Short videos" }
+
+[[sites]]
+id = "threads"
+name = "Threads"
+category = "social"
+url = "https://www.threads.com"
+icon = "threads"
+keywords = ["meta", "instagram", "messages"]
+description = { fr = "Réseau social de Meta", en = "Meta social network" }
+
+[[sites]]
+id = "messenger"
+name = "Messenger"
+category = "social"
+url = "https://www.facebook.com/messages"
+icon = "facebook-messenger"
+keywords = ["facebook", "meta", "messagerie", "chat"]
+description = { fr = "Messagerie de Facebook", en = "Facebook messaging" }
+
+[[sites]]
+id = "mastodon"
+name = "Mastodon"
+category = "social"
+url = "https://mastodon.social"
+icon = "mastodon"
+keywords = ["fédiverse", "fediverse", "décentralisé", "decentralized"]
+description = { fr = "Réseau social décentralisé", en = "Decentralised social network" }
+
+[[sites]]
+id = "pinterest"
+name = "Pinterest"
+category = "social"
+url = "https://www.pinterest.com"
+icon = "pinterest"
+keywords = ["idées", "ideas", "images", "inspiration"]
+description = { fr = "Idées en images", en = "Visual ideas" }
 
 [[sites]]
 id = "gmail"
@@ -251,6 +404,51 @@ keywords = ["microsoft", "réunions", "meetings", "visio", "chat"]
 description = { fr = "Réunions et discussions d'équipe", en = "Team meetings and chat" }
 
 [[sites]]
+id = "google-docs"
+name = "Google Docs"
+category = "office"
+url = "https://docs.google.com/document/"
+icon = "google-docs"
+keywords = ["google", "documents", "texte", "word"]
+description = { fr = "Documents de Google", en = "Google documents" }
+
+[[sites]]
+id = "google-sheets"
+name = "Google Sheets"
+category = "office"
+url = "https://docs.google.com/spreadsheets/"
+icon = "google-sheets"
+keywords = ["google", "tableur", "spreadsheet", "excel"]
+description = { fr = "Tableur de Google", en = "Google spreadsheets" }
+
+[[sites]]
+id = "google-keep"
+name = "Google Keep"
+category = "office"
+url = "https://keep.google.com"
+icon = "google-keep"
+keywords = ["google", "notes", "listes", "lists", "rappels", "reminders"]
+description = { fr = "Notes et listes de Google", en = "Google notes and lists" }
+
+[[sites]]
+id = "google-meet"
+name = "Google Meet"
+category = "office"
+url = "https://meet.google.com"
+icon = "google-meet"
+keywords = ["google", "visioconférence", "video calls", "réunions", "meetings"]
+description = { fr = "Réunions vidéo de Google", en = "Google video meetings" }
+
+[[sites]]
+id = "zoom"
+name = "Zoom"
+category = "office"
+url = "https://app.zoom.us"
+icon = "zoom"
+keywords = ["visioconférence", "video calls", "réunions", "meetings"]
+description = { fr = "Réunions vidéo", en = "Video meetings" }
+
+[[sites]]
 id = "proton-mail"
 name = "Proton Mail"
 category = "cloud"
@@ -296,39 +494,6 @@ keywords = ["zoho", "mail", "courriel", "email"]
 description = { fr = "Messagerie de Zoho", en = "Zoho email" }
 
 [[sites]]
-id = "orange-mail"
-name = "Mail Orange"
-category = "cloud"
-url = "https://messagerie.orange.fr"
-icon = "orange"
-keywords = ["orange", "wanadoo", "mail", "courriel", "email", "messagerie"]
-description = { fr = "Messagerie d'Orange", en = "Orange email" }
-
-[[sites]]
-id = "free-mail"
-name = "Webmail Free"
-category = "cloud"
-url = "https://webmail.free.fr"
-keywords = ["free", "freebox", "mail", "courriel", "email", "zimbra"]
-description = { fr = "Messagerie de Free", en = "Free (French ISP) email" }
-
-[[sites]]
-id = "sfr-mail"
-name = "SFR Mail"
-category = "cloud"
-url = "https://webmail.sfr.fr"
-keywords = ["sfr", "neuf", "red", "mail", "courriel", "email"]
-description = { fr = "Messagerie de SFR", en = "SFR email" }
-
-[[sites]]
-id = "gmx"
-name = "GMX"
-category = "cloud"
-url = "https://www.gmx.fr"
-keywords = ["gmx", "mail", "courriel", "email"]
-description = { fr = "Messagerie de GMX", en = "GMX email" }
-
-[[sites]]
 id = "ovh-webmail"
 name = "OVHcloud Webmail"
 category = "cloud"
@@ -336,30 +501,6 @@ url = "https://mail.ovh.net"
 icon = "ovh"
 keywords = ["ovh", "ovhcloud", "mail", "courriel", "email", "roundcube"]
 description = { fr = "Webmail des adresses OVHcloud", en = "Webmail for OVHcloud addresses" }
-
-[[sites]]
-id = "infomaniak-mail"
-name = "Infomaniak Mail"
-category = "cloud"
-url = "https://mail.infomaniak.com"
-keywords = ["infomaniak", "kmail", "mail", "courriel", "email"]
-description = { fr = "Messagerie suisse d'Infomaniak", en = "Infomaniak's Swiss email" }
-
-[[sites]]
-id = "mailbox-org"
-name = "mailbox.org"
-category = "cloud"
-url = "https://login.mailbox.org"
-keywords = ["mailbox", "mail", "courriel", "email"]
-description = { fr = "Messagerie allemande sans publicité", en = "Ad-free German email" }
-
-[[sites]]
-id = "posteo"
-name = "Posteo"
-category = "cloud"
-url = "https://posteo.de/webmail/"
-keywords = ["posteo", "mail", "courriel", "email"]
-description = { fr = "Messagerie allemande sans publicité", en = "Ad-free German email" }
 
 [[sites]]
 id = "icloud"
@@ -378,6 +519,42 @@ url = "https://www.dropbox.com/home"
 icon = "dropbox"
 keywords = ["fichiers", "files", "stockage", "storage", "partage", "sharing"]
 description = { fr = "Stockage et partage de fichiers", en = "File storage and sharing" }
+
+[[sites]]
+id = "proton-drive"
+name = "Proton Drive"
+category = "cloud"
+url = "https://drive.proton.me"
+icon = "proton-drive"
+keywords = ["proton", "fichiers", "files", "chiffré", "encrypted"]
+description = { fr = "Stockage chiffré de fichiers", en = "Encrypted file storage" }
+
+[[sites]]
+id = "proton-calendar"
+name = "Proton Calendar"
+category = "cloud"
+url = "https://calendar.proton.me"
+icon = "proton-calendar"
+keywords = ["proton", "agenda", "calendrier", "chiffré", "encrypted"]
+description = { fr = "Agenda chiffré", en = "Encrypted calendar" }
+
+[[sites]]
+id = "pcloud"
+name = "pCloud"
+category = "cloud"
+url = "https://my.pcloud.com"
+icon = "pcloud"
+keywords = ["fichiers", "files", "stockage", "storage"]
+description = { fr = "Stockage de fichiers", en = "File storage" }
+
+[[sites]]
+id = "mega"
+name = "MEGA"
+category = "cloud"
+url = "https://mega.nz"
+icon = "mega-nz"
+keywords = ["fichiers", "files", "stockage", "storage", "chiffré", "encrypted"]
+description = { fr = "Stockage chiffré de fichiers", en = "Encrypted file storage" }
 
 [[sites]]
 id = "chatgpt"
@@ -423,6 +600,42 @@ url = "https://www.perplexity.ai"
 icon = "perplexity"
 keywords = ["ia", "ai", "recherche", "search"]
 description = { fr = "Recherche assistée par IA", en = "AI-assisted search" }
+
+[[sites]]
+id = "copilot"
+name = "Microsoft Copilot"
+category = "ai"
+url = "https://copilot.microsoft.com"
+icon = "microsoft-copilot"
+keywords = ["microsoft", "ia", "assistant", "gpt"]
+description = { fr = "Assistant conversationnel de Microsoft", en = "Microsoft AI assistant" }
+
+[[sites]]
+id = "grok"
+name = "Grok"
+category = "ai"
+url = "https://grok.com"
+icon = "grok"
+keywords = ["xai", "ia", "assistant"]
+description = { fr = "Assistant conversationnel de xAI", en = "xAI assistant" }
+
+[[sites]]
+id = "deepseek"
+name = "DeepSeek"
+category = "ai"
+url = "https://chat.deepseek.com"
+icon = "deepseek"
+keywords = ["ia", "assistant", "modèle", "model"]
+description = { fr = "Assistant conversationnel de DeepSeek", en = "DeepSeek assistant" }
+
+[[sites]]
+id = "hugging-face"
+name = "Hugging Face"
+category = "ai"
+url = "https://huggingface.co"
+icon = "hugging-face"
+keywords = ["ia", "modèles", "models", "datasets", "machine learning"]
+description = { fr = "Modèles et jeux de données d'IA", en = "AI models and datasets" }
 
 [[sites]]
 id = "notion"
@@ -478,6 +691,114 @@ keywords = ["traduction", "translation", "traducteur", "translator"]
 description = { fr = "Traduction automatique", en = "Machine translation" }
 
 [[sites]]
+id = "google-translate"
+name = "Google Translate"
+category = "tools"
+url = "https://translate.google.com"
+icon = "google-translate"
+keywords = ["google", "traduction", "translation", "langues", "languages"]
+description = { fr = "Traduction de Google", en = "Google translation" }
+
+[[sites]]
+id = "todoist"
+name = "Todoist"
+category = "tools"
+url = "https://app.todoist.com"
+icon = "todoist"
+keywords = ["tâches", "tasks", "to-do", "listes", "lists"]
+description = { fr = "Listes de tâches", en = "To-do lists" }
+
+[[sites]]
+id = "evernote"
+name = "Evernote"
+category = "tools"
+url = "https://www.evernote.com/client/web"
+icon = "evernote"
+keywords = ["notes", "documents", "scanner"]
+description = { fr = "Prise de notes", en = "Note taking" }
+
+[[sites]]
+id = "airtable"
+name = "Airtable"
+category = "tools"
+url = "https://airtable.com"
+icon = "airtable"
+keywords = ["base de données", "database", "tableur", "spreadsheet"]
+description = { fr = "Bases de données collaboratives", en = "Collaborative databases" }
+
+[[sites]]
+id = "miro"
+name = "Miro"
+category = "tools"
+url = "https://miro.com/app/dashboard/"
+icon = "miro"
+keywords = ["tableau blanc", "whiteboard", "schémas", "diagrams"]
+description = { fr = "Tableau blanc collaboratif", en = "Collaborative whiteboard" }
+
+[[sites]]
+id = "asana"
+name = "Asana"
+category = "tools"
+url = "https://app.asana.com"
+icon = "asana"
+keywords = ["projets", "projects", "tâches", "tasks", "équipe", "team"]
+description = { fr = "Gestion de projets", en = "Project management" }
+
+[[sites]]
+id = "clickup"
+name = "ClickUp"
+category = "tools"
+url = "https://app.clickup.com"
+icon = "clickup"
+keywords = ["projets", "projects", "tâches", "tasks", "équipe", "team"]
+description = { fr = "Gestion de projets", en = "Project management" }
+
+[[sites]]
+id = "1password"
+name = "1Password"
+category = "tools"
+url = "https://my.1password.com"
+icon = "1password"
+keywords = ["mots de passe", "passwords", "coffre", "vault"]
+description = { fr = "Gestionnaire de mots de passe", en = "Password manager" }
+
+[[sites]]
+id = "proton-pass"
+name = "Proton Pass"
+category = "tools"
+url = "https://pass.proton.me"
+icon = "proton-pass"
+keywords = ["mots de passe", "passwords", "coffre", "vault", "proton"]
+description = { fr = "Gestionnaire de mots de passe", en = "Password manager" }
+
+[[sites]]
+id = "virustotal"
+name = "VirusTotal"
+category = "tools"
+url = "https://www.virustotal.com"
+icon = "virustotal"
+keywords = ["antivirus", "sécurité", "security", "analyse", "scan"]
+description = { fr = "Analyse de fichiers et de liens suspects", en = "Suspicious file and link scanner" }
+
+[[sites]]
+id = "photopea"
+name = "Photopea"
+category = "tools"
+url = "https://www.photopea.com"
+icon = "photopea"
+keywords = ["photo", "image", "retouche", "editing", "photoshop", "psd"]
+description = { fr = "Retouche d'images dans le navigateur", en = "Image editor in the browser" }
+
+[[sites]]
+id = "openstreetmap"
+name = "OpenStreetMap"
+category = "tools"
+url = "https://www.openstreetmap.org"
+icon = "openstreetmap"
+keywords = ["cartes", "maps", "plan", "libre", "open"]
+description = { fr = "Carte libre du monde", en = "Free world map" }
+
+[[sites]]
 id = "gitlab"
 name = "GitLab"
 category = "dev"
@@ -513,51 +834,266 @@ keywords = ["dns", "tunnel", "domaines", "domains", "cdn"]
 description = { fr = "DNS, tunnels et domaines", en = "DNS, tunnels and domains" }
 
 [[sites]]
+id = "aws"
+name = "AWS"
+category = "dev"
+url = "https://console.aws.amazon.com"
+icon = "aws"
+keywords = ["amazon", "cloud", "serveurs", "servers", "s3", "ec2"]
+description = { fr = "Console Amazon Web Services", en = "Amazon Web Services console" }
+
+[[sites]]
+id = "azure"
+name = "Microsoft Azure"
+category = "dev"
+url = "https://portal.azure.com"
+icon = "azure"
+keywords = ["microsoft", "cloud", "serveurs", "servers"]
+description = { fr = "Portail Azure", en = "Azure portal" }
+
+[[sites]]
+id = "google-cloud"
+name = "Google Cloud"
+category = "dev"
+url = "https://console.cloud.google.com"
+icon = "google-cloud"
+keywords = ["google", "gcp", "cloud", "serveurs", "servers"]
+description = { fr = "Console Google Cloud", en = "Google Cloud console" }
+
+[[sites]]
+id = "digitalocean"
+name = "DigitalOcean"
+category = "dev"
+url = "https://cloud.digitalocean.com"
+icon = "digital-ocean"
+keywords = ["cloud", "serveurs", "servers", "vps", "droplets"]
+description = { fr = "Serveurs cloud", en = "Cloud servers" }
+
+[[sites]]
+id = "hetzner"
+name = "Hetzner Cloud"
+category = "dev"
+url = "https://console.hetzner.com"
+icon = "hetzner"
+keywords = ["cloud", "serveurs", "servers", "vps", "dédié", "dedicated"]
+description = { fr = "Serveurs cloud", en = "Cloud servers" }
+
+[[sites]]
+id = "vercel"
+name = "Vercel"
+category = "dev"
+url = "https://vercel.com"
+icon = "vercel"
+keywords = ["hébergement", "hosting", "next.js", "déploiement", "deployment"]
+description = { fr = "Déploiement de sites et d'applications", en = "Site and app deployment" }
+
+[[sites]]
+id = "netlify"
+name = "Netlify"
+category = "dev"
+url = "https://app.netlify.com"
+icon = "netlify"
+keywords = ["hébergement", "hosting", "jamstack", "déploiement", "deployment"]
+description = { fr = "Déploiement de sites", en = "Site deployment" }
+
+[[sites]]
+id = "tailscale"
+name = "Tailscale"
+category = "dev"
+url = "https://login.tailscale.com/admin/machines"
+icon = "tailscale"
+keywords = ["vpn", "wireguard", "réseau", "network", "mesh"]
+description = { fr = "Réseau privé entre vos machines", en = "Private network between your machines" }
+
+[[sites]]
+id = "jira"
+name = "Jira"
+category = "dev"
+url = "https://home.atlassian.com"
+icon = "jira"
+keywords = ["atlassian", "tickets", "issues", "projets", "projects", "agile"]
+description = { fr = "Suivi de tickets et de projets", en = "Issue and project tracking" }
+
+[[sites]]
+id = "codeberg"
+name = "Codeberg"
+category = "dev"
+url = "https://codeberg.org"
+icon = "codeberg"
+keywords = ["git", "forgejo", "code", "libre", "open source"]
+description = { fr = "Hébergement de code libre", en = "Open source code hosting" }
+
+[[sites]]
 id = "amazon"
 name = "Amazon"
 category = "daily"
-url = "https://www.amazon.fr"
+url = "https://www.amazon.com"
 icon = "amazon"
 keywords = ["achats", "shopping", "commandes", "orders"]
 description = { fr = "Achats en ligne", en = "Online shopping" }
 
 [[sites]]
-id = "leboncoin"
-name = "Leboncoin"
-category = "daily"
-url = "https://www.leboncoin.fr"
-keywords = ["annonces", "ads", "occasion", "second-hand", "achats"]
-description = { fr = "Petites annonces", en = "Classified ads" }
-
-[[sites]]
 id = "vinted"
 name = "Vinted"
 category = "daily"
-url = "https://www.vinted.fr"
+url = "https://www.vinted.com"
 keywords = ["vêtements", "clothes", "occasion", "second-hand"]
 description = { fr = "Vêtements et objets d'occasion", en = "Second-hand clothes and items" }
 
 [[sites]]
-id = "doctolib"
-name = "Doctolib"
+id = "ebay"
+name = "eBay"
 category = "daily"
-url = "https://www.doctolib.fr"
-keywords = ["médecin", "doctor", "santé", "health", "rendez-vous", "appointment"]
-description = { fr = "Rendez-vous médicaux", en = "Medical appointments" }
+url = "https://www.ebay.com"
+icon = "ebay"
+keywords = ["achats", "shopping", "enchères", "auctions", "occasion", "second-hand"]
+description = { fr = "Achats et enchères", en = "Shopping and auctions" }
+
+[[sites]]
+id = "aliexpress"
+name = "AliExpress"
+category = "daily"
+url = "https://www.aliexpress.com"
+icon = "aliexpress"
+keywords = ["achats", "shopping", "commandes", "orders"]
+description = { fr = "Achats en ligne", en = "Online shopping" }
+
+[[sites]]
+id = "paypal"
+name = "PayPal"
+category = "daily"
+url = "https://www.paypal.com"
+icon = "paypal"
+keywords = ["paiement", "payment", "argent", "money"]
+description = { fr = "Paiements en ligne", en = "Online payments" }
+
+[[sites]]
+id = "airbnb"
+name = "Airbnb"
+category = "daily"
+url = "https://www.airbnb.com"
+keywords = ["voyage", "travel", "logement", "accommodation", "vacances", "holidays"]
+description = { fr = "Logements de vacances", en = "Holiday homes" }
+
+[[sites]]
+id = "booking"
+name = "Booking.com"
+category = "daily"
+url = "https://www.booking.com"
+keywords = ["voyage", "travel", "hôtel", "hotel", "réservation", "vacances", "holidays"]
+description = { fr = "Réservation d'hôtels", en = "Hotel booking" }
+
+[[sites]]
+id = "strava"
+name = "Strava"
+category = "daily"
+url = "https://www.strava.com"
+icon = "strava"
+keywords = ["sport", "course", "running", "vélo", "cycling"]
+description = { fr = "Suivi d'activités sportives", en = "Sports activity tracking" }
+
+[[sites]]
+id = "garmin-connect"
+name = "Garmin Connect"
+category = "daily"
+url = "https://connect.garmin.com"
+icon = "garmin"
+keywords = ["sport", "santé", "health", "montre", "watch"]
+description = { fr = "Données de votre montre Garmin", en = "Data from your Garmin watch" }
+
+[[sites]]
+id = "duolingo"
+name = "Duolingo"
+category = "daily"
+url = "https://www.duolingo.com"
+icon = "duolingo"
+keywords = ["langues", "languages", "apprendre", "learn", "anglais", "english"]
+description = { fr = "Apprentissage des langues", en = "Language learning" }
+
+[[sites]]
+id = "goodreads"
+name = "Goodreads"
+category = "daily"
+url = "https://www.goodreads.com"
+icon = "goodreads"
+keywords = ["livres", "books", "lecture", "reading", "avis", "reviews"]
+description = { fr = "Livres lus et avis de lecteurs", en = "Books and reader reviews" }
+
+[[sites]]
+id = "flightradar24"
+name = "Flightradar24"
+category = "daily"
+url = "https://www.flightradar24.com"
+icon = "flightradar24"
+keywords = ["avions", "planes", "vols", "flights", "suivi", "tracking"]
+description = { fr = "Vols en temps réel", en = "Live flight tracking" }
 
 [[sites]]
 id = "wikipedia"
-name = "Wikipédia"
+name = "Wikipedia"
 category = "news"
-url = "https://fr.wikipedia.org"
+url = "https://www.wikipedia.org"
 icon = "wikipedia"
-keywords = ["wikipedia", "encyclopédie", "encyclopedia"]
+keywords = ["wikipédia", "encyclopédie", "encyclopedia"]
 description = { fr = "Encyclopédie libre", en = "Free encyclopedia" }
 
 [[sites]]
-id = "le-monde"
-name = "Le Monde"
+id = "google-news"
+name = "Google News"
 category = "news"
-url = "https://www.lemonde.fr"
-keywords = ["actualités", "news", "journal", "newspaper", "presse"]
-description = { fr = "Actualités", en = "News" }
+url = "https://news.google.com"
+icon = "google-news"
+keywords = ["actualités", "news", "presse", "google"]
+description = { fr = "Actualités de votre pays", en = "News from your country" }
+
+[[sites]]
+id = "hacker-news"
+name = "Hacker News"
+category = "news"
+url = "https://news.ycombinator.com"
+icon = "hacker-news"
+keywords = ["actualités", "news", "technologie", "tech", "startups"]
+description = { fr = "Actualités de la tech", en = "Tech news" }
+
+[[sites]]
+id = "medium"
+name = "Medium"
+category = "news"
+url = "https://medium.com"
+icon = "medium"
+keywords = ["articles", "blogs", "lecture", "reading"]
+description = { fr = "Articles et blogs", en = "Articles and blogs" }
+
+[[sites]]
+id = "feedly"
+name = "Feedly"
+category = "news"
+url = "https://feedly.com"
+icon = "feedly"
+keywords = ["rss", "flux", "feeds", "actualités", "news", "veille"]
+description = { fr = "Lecteur de flux RSS", en = "RSS feed reader" }
+
+[[sites]]
+id = "internet-archive"
+name = "Internet Archive"
+category = "news"
+url = "https://archive.org"
+icon = "archivedotorg"
+keywords = ["archives", "wayback machine", "livres", "books", "web"]
+description = { fr = "Archives du web, livres et médias", en = "Web, book and media archives" }
+
+[[sites]]
+id = "khan-academy"
+name = "Khan Academy"
+category = "news"
+url = "https://www.khanacademy.org"
+keywords = ["cours", "courses", "école", "school", "maths", "apprendre", "learn"]
+description = { fr = "Cours gratuits", en = "Free courses" }
+
+[[sites]]
+id = "coursera"
+name = "Coursera"
+category = "news"
+url = "https://www.coursera.org"
+keywords = ["cours", "courses", "université", "university", "formation", "apprendre", "learn"]
+description = { fr = "Cours d'universités en ligne", en = "Online university courses" }

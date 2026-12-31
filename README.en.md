@@ -45,9 +45,9 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
 ## Usage
 
 - **Add an app**: "Edit" button, then "+". Pick the app from the catalog (more than one hundred and seventy: Jellyfin,
-  Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) or a well-known website (YouTube, Gmail, Netflix… more than
-  sixty): name, icon and address are already filled in. Search and the category list narrow it down. For any other
-  site, paste its address: Horizon fetches its name and icon.
+  Unraid, Grafana, mailcow, Dockhand, FreshRSS, slskd…) or a well-known website (YouTube, Gmail, Netflix… more than one
+  hundred and twenty): name, icon and address are already filled in. Search and the category list narrow it down. For
+  any other site, paste its address: Horizon fetches its name and icon.
 - **Suggest my containers**: once the Unraid tile is connected, "+" suggests your containers that have a web interface
   and no tile yet, with their address. Horizon reads them through the Unraid API, without access to the Docker socket.
 - **RSS feeds**: the "RSS" tile shows the latest articles from your sites, up to eight feeds per tile. Its name opens
@@ -85,9 +85,8 @@ Install the `unraid/horizon.xml` template (Community Applications), then open th
   connection and transfers), Vikunja (tasks with a due date), n8n, changedetection.io, Ollama, Jellystat, PhotoPrism,
   Calibre-Web, Kapowarr, Wizarr, linkding, BookStack, Trilium.
 - **Mail**: Mail-in-a-Box (status checks in error and warning), Mailpit (caught and unread messages); Roundcube,
-  SnappyMail, SOGo, Stalwart and Mailu with their status. As websites: Fastmail, Tuta, Yahoo Mail, Zoho Mail,
-  Orange, Free, SFR, GMX, OVHcloud, Infomaniak, mailbox.org and Posteo, besides Gmail, Outlook,
-  Proton Mail and iCloud.
+  SnappyMail, SOGo, Stalwart and Mailu with their status. As websites: Fastmail, Tuta, Yahoo Mail, Zoho Mail
+  and OVHcloud, besides Gmail, Outlook, Proton Mail and iCloud.
 - **GitHub**: with a personal access token, the GitHub tile shows your unread notifications, pull requests to review
   and the ones you opened, issues assigned to you, and for a followed repository, the result of the latest Actions
   run and its stars. Forgejo and Gitea also show the latest Actions run of a repository.

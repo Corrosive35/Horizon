@@ -27,6 +27,8 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
   Kopia, Technitium DNS, NetBird and Jenkins.
 - Catalog, with link and status: 62 more apps, including Stirling PDF, Authelia, Node-RED, Zigbee2MQTT, Jeedom, Dockge,
   Cockpit, Synology DSM, Seafile, Actual Budget, Firefly III, Memos, SearXNG and ComfyUI.
+- Suggested websites: 70 more, usable everywhere, including Apple Music, HBO Max, Steam, TikTok, Google Docs, Proton
+  Drive, Microsoft Copilot, Todoist, OpenStreetMap, AWS, PayPal, Booking.com, Duolingo and Internet Archive.
 - Add window: pick a category, next to the search.
 - Unraid: on the tile, how long pinned containers have been running and the temperature of pinned disks.
 
@@ -35,11 +37,13 @@ Version numbers follow [SemVer](https://semver.org/). Each version publishes the
 - The weather belongs to each user (My account, or "Add the weather" in edit mode); guests no longer get
   one. The place chosen until now is kept for every account.
 - Unraid and TrueNAS: no more limit on the number of items pinned on a tile.
+- Amazon, Vinted and Wikipedia are suggested at their international address.
 
 ### Removed
 
-- The impots.gouv.fr, ameli.fr, laposte.net and france.tv shortcuts are no longer suggested; your existing tiles stay
-  in place.
+- Shortcuts to websites specific to one country are no longer suggested: impots.gouv.fr, ameli.fr, Doctolib, Leboncoin,
+  Le Monde, france.tv, Canal+, and the Orange, Free, SFR, laposte.net, GMX, Infomaniak, mailbox.org and Posteo
+  webmails. Your existing tiles stay in place.
 
 ## [0.1.0] - 2026-12-19
 

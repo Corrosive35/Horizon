@@ -5,7 +5,7 @@
 Les numéros de version suivent [SemVer](https://semver.org/lang/fr/). Chaque version publie l'image
 `ghcr.io/corrosive35/horizon:<version>` ; `latest` suit la dernière.
 
-## [Non publié]
+## [0.2.0] - 2027-01-01
 
 ### Ajouts
 
@@ -98,4 +98,5 @@ Première version publiée.
 - Export et import de la configuration en YAML ; copie quotidienne de la base (7 gardées) et avant chaque mise à
   jour du schéma.
 
+[0.2.0]: https://github.com/Corrosive35/Horizon/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Corrosive35/Horizon/tree/v0.1.0

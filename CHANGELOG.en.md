@@ -5,7 +5,7 @@
 Version numbers follow [SemVer](https://semver.org/). Each version publishes the image
 `ghcr.io/corrosive35/horizon:<version>`; `latest` follows the newest one.
 
-## [Unreleased]
+## [0.2.0] - 2027-01-01
 
 ### Added
 
@@ -95,4 +95,5 @@ First published version.
 - `horizon reset-admin` command when access is lost.
 - Configuration export and import as YAML; daily database copy (7 kept) and one before each schema update.
 
+[0.2.0]: https://github.com/Corrosive35/Horizon/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Corrosive35/Horizon/tree/v0.1.0

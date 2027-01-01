@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0013_user_weather.sql"),
     include_str!("../migrations/0014_rss_tile.sql"),
     include_str!("../migrations/0015_oidc.sql"),
+    include_str!("../migrations/0016_repair_weather.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -138,6 +139,7 @@ pub fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::Prefs;
 
     #[test]
     fn migrations_apply_and_are_idempotent() {
@@ -193,6 +195,34 @@ mod tests {
         assert_eq!(boards, 1);
         drop(copy);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_shared_weather_place_reaches_every_account_with_its_preferences() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..12] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 12).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO users (id, username, display_name, password_hash, is_admin, prefs, created_ms) VALUES
+                 (1, 'a', 'A', 'x', 1, '{"theme":"dark","language":"en","home_board":1}', 1), (2, 'b', 'B', 'x', 0, '{}', 1);
+               INSERT OR REPLACE INTO settings (key, value) VALUES
+                 ('appearance', '{"weather":{"name":"Oslo","latitude":59.91,"longitude":10.75}}');"#,
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let prefs = |id: i64| -> Prefs {
+            let json: String = conn
+                .query_row("SELECT prefs FROM users WHERE id = ?1", [id], |r| r.get(0))
+                .unwrap();
+            Prefs::parse(&json)
+        };
+        let first = prefs(1);
+        assert_eq!((first.theme.as_str(), first.language.as_str()), ("dark", "en"));
+        assert_eq!(first.home_board, Some(1));
+        assert_eq!(first.weather.unwrap().name, "Oslo");
+        assert_eq!(prefs(2).weather.unwrap().name, "Oslo");
     }
 
     #[test]
